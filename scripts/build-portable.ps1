@@ -224,8 +224,8 @@ if ($rcedit -and (Test-Path $targetExe)) {
         '--set-version-string', '"FileDescription"', "`"$appName - chibi desktop companion`"",
         '--set-version-string', '"CompanyName"', "`"$appName`"",
         '--set-version-string', '"LegalCopyright"', '"MIT License"',
-        '--set-file-version', '"1.6.0"',
-        '--set-product-version', '"1.6.0"'
+        '--set-file-version', '"1.6.1"',
+        '--set-product-version', '"1.6.1"'
     )
     $p = Start-Process -FilePath $rcedit -ArgumentList ($rcArgs -join ' ') -PassThru -WindowStyle Hidden
     $null = $p.Handle

@@ -1874,28 +1874,18 @@
       box(g, lx, ty, 3, 3, C.white, C.out);             // white sock
       box(g, lx - 1, ty + 3, 4, 2, C.out, C.out);       // navy shoe
     }
-    // stretched whale tail used while she is picked up by it: the fluke stays
-    // anchored at the top of the canvas (under the cursor) while the long
-    // peduncle curves down behind her to her hip
-    function drawTailHang(g, sway) {
-      const s = sway || 0;
-      const m = s === 0 ? 0 : (s > 0 ? 1 : -1);
-      const spans = [];
-      const push = (a, b, off) => spans.push([a + (off || 0), b + (off || 0)]);
-      push(33, 35); push(32, 36); push(32, 36); push(32, 36); push(32, 36); push(31, 36);  // fluke
-      for (let i = 0; i < 9; i++) push(31, 36, m);
-      for (let i = 0; i < 8; i++) push(30, 35, m);
-      for (let i = 0; i < 6; i++) push(29, 34, m);
-      for (let i = 0; i < 6; i++) push(28, 33, s);
-      for (let i = 0; i < 5; i++) push(27, 32, s);
-      for (let i = 0; i < 4; i++) push(27, 31, s);
+    // the same whale tail as always (normal length), standing upright at the
+    // top of the canvas while she is held up by it: fluke anchored at row 0,
+    // peduncle running down to her (upside-down) hip around rows 8-10
+    function drawTailHandle(g) {
+      const spans = [
+        [33, 35], [32, 36], [32, 36], [32, 36], [31, 36],   // fluke (rows 0-4)
+        [30, 35], [29, 34], [28, 33], [27, 32], [27, 31],   // peduncle down to the hip
+      ];
       shape(g, spans, 0, C.tail, C.out);
-      rect(g, 34, 0, 1, 3, C.out);                    // notch between the fluke lobes
+      rect(g, 34, 0, 1, 2, C.out);                    // notch between the two fluke lobes
       rect(g, 33, 1, 2, 3, C.tailLt);                 // light on the fluke
-      rect(g, 32, 6, 2, 2, C.tailLt);                 // light on the peduncle
-      rect(g, 31 + m, 18, 2, 2, C.tailLt);
-      rect(g, 29 + m, 31, 2, 2, C.tailLt);
-      rect(g, 28 + s, 40, 2, 2, C.tailLt);
+      rect(g, 30, 5, 2, 2, C.tailLt);                 // light on the peduncle
     }
     function drawLegHang(g, x, lift) {
       // short dangling leg while she hangs from her ahoge
@@ -2027,13 +2017,17 @@
       if (p.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); }
       g.clearRect(0, 0, W, H);
       if (tailHang) {
-        // picked up by her tail: the stretched tail rises behind her to the top
-        // of the canvas while her body hangs below it and swings side to side
-        drawTailHang(g, sway);
+        // picked up by her tail: the tail keeps its normal length and stands
+        // upright at the top of the canvas (fluke at row 0) while her whole
+        // body flips upside down and swings below it, feet up in the air
         g.save();
-        g.translate(sway, 2);
-        drawLegHang(g, 14, 0);
-        drawLegHang(g, 22, 0);
+        g.translate(sway, 0);
+        drawTailHandle(g);
+        g.save();
+        g.translate(0, H);
+        g.scale(1, -1);
+        drawLeg(g, 14, 0, 0);
+        drawLeg(g, 22, 0, 0);
         drawDress(g);
         box(g, 12, 34, 2, 4, C.dress, C.out);
         box(g, 11, 38, 3, 3, C.skin, C.out);
@@ -2041,6 +2035,7 @@
         box(g, 25, 38, 3, 3, C.skin, C.out);
         rect(g, 18, 30, 2, 2, C.skinSh);
         drawHead(g, p);
+        g.restore();
         g.restore();
         if (p.flip) g.restore();
         return;
@@ -2191,6 +2186,12 @@
       el.pixelBubble.classList.remove('show');
       PIX.talkUntil = 0;
     }, dur);
+    // an explicit line (click, pickup, nap, chat…) also pushes the next ambient
+    // murmur back so it never talks over her straight away
+    if (PIX.active) {
+      clearTimeout(PIX.sayTimer);
+      PIX.sayTimer = setTimeout(pixelAmbientSay, PIX.sleeping ? (8000 + Math.random() * 7000) : (13000 + Math.random() * 16000));
+    }
     // stop walking while she talks
     if (window.desktop && typeof window.desktop.pixelHold === 'function') {
       try { window.desktop.pixelHold(dur); } catch (e) { /* ignore */ }

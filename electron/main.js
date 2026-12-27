@@ -1266,8 +1266,8 @@ async function runSmoke() {
     pxAhoge.landedOnGround = Math.abs(win.getBounds().y - pxGroundY) <= 1;
     pxAhoge.afterReset = pxAhoge.after.hang === false && pxAhoge.after.lookDown === false && pxAhoge.after.held === false && pxAhoge.after.falling === false;
 
-    // --- grabbed by her tail: she dangles from it (stretched tail rising to the
-    // top of the canvas behind her, body swaying below) and says a tail line
+    // --- grabbed by her tail: she flips upside down and hangs from it (normal-length
+    // tail upright at the top of the canvas as the handle, body below) and says a tail line
     const pxTail = await js(`(() => {
       const cv = document.querySelector('#pixelCanvas');
       const r = cv.getBoundingClientRect();

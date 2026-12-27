@@ -27,6 +27,10 @@ talk through her using your own API key.
 | --- |
 | ![Personality menu](docs/screenshot-personality.png) |
 
+| Cozy Winter outfit | Summer Breeze outfit | Magical Girl outfit |
+| --- | --- | --- |
+| ![Winter outfit](docs/screenshot-outfit-winter.png) | ![Summer outfit](docs/screenshot-outfit-summer.png) | ![Magical girl outfit](docs/screenshot-outfit-magic.png) |
+
 | Picked up by her tail |
 | --- |
 | ![Pixel pet dangling from her tail](docs/screenshot-pixel-tail.png) |
@@ -60,7 +64,7 @@ whale icon in the system tray.
 | 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
 | 🎭 **Personality menu** — in **Settings → Personality** pick which kind of *dere* Moe is: **Deredere** (the default: sweet, sunny, openly affectionate classic Moe), **Tsundere** (prickly outside, soft inside, "b-baka!"), **Kuudere** (cool, calm, deadpan and quietly caring), **Dandere** (shy, stammering, easily flustered), **Himedere** (a princess who expects praise and headpats) or **Yandere** (sweetly, comically obsessive). Her choice is remembered and switches her voice everywhere: offline chat replies, the dock buttons (pat/hug/boop/snack/play), idle murmurs, the greeting, pixel-pet babble/pickup/wake/sleep lines, and the AI system prompt when AI chat is on. Switching plays an in-character line so you hear the new voice straight away. | 🚪 **Close prompt** — clicking the ✕ in the title bar (or pressing Alt+F4 / the taskbar close button) asks whether to **leave Moe running in the background** (she hides in the system tray and keeps going) or to **close her completely**, with Cancel / `Esc` to back out. In pixel-pet mode Alt+F4 shows the same choice as a native dialog. |
 | 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: she says one of her pickup lines when you lift her, her eyes look down and glance around while she's in the air, and when you drop her she floats back down to the bottom. Grab her **by her ahoge** (the loose strand on top of her head) and she instead dangles from it — the ahoge stretches, her body hangs below and sways, her legs dangle — with her own set of ahoge complaints. Grab her **by her whale tail** and she flips upside down instead: the tail keeps its normal length and stands upright at the top of the canvas as the handle, her whole body hangs below it feet-up and sways, and she protests with a handful of tail lines. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. Only the sprite itself catches the mouse — the space around her is click-through. |
-| 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. | |
+| 🧥 **Outfit menu** — in **Settings → Outfit** dress Moe up: **Classic Maid** (the default navy dress, white apron and frilly headdress), **Cozy Winter** (a warm cream duffle jacket with fluffy fur trim and wooden toggles, coral scarf and a blue pompom beanie), **Summer Breeze** (a wide straw sun hat with a sky-blue ribbon and a white & sky-blue sundress) or **Magical Girl** (a pink starry dress with a golden star tiara and wing clips, a big back bow, a pink brooch bow and a star wand that waves with her arm). Switching outfits swaps just her clothes — hair, fin ears, tail, ahoge and expressions stay — plays an outfit line, is remembered in your local save and is mentioned to the AI chat model. | 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. |
 | ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (Moe's persona prompt — including the personality you picked — your name and recent chat history go along with them) and shown in her speech bubble. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
 
 ### Three modes
@@ -202,6 +206,15 @@ dist/                    Build output (git-ignored; created by the build script)
   `localStorage` (`deepseek-moe:v1`) and validated on load (unknown ids fall back to deredere;
   *Reset Moe* restores the default). `window.Moe` exposes `personalities`, `personalityPackage`,
   `getPersonality`, `setPersonality` and `aiPrompt` for debugging and the self-test.
+* **Outfits** – every outfit is a group of extra SVG garment paths in `index.html` marked
+  `class="outfit outfit-<id>"` (coat/scarf, sundress, magical dress + tiara + wand, and their sleeves),
+  while the original maid garment groups are marked `.o-maid`. CSS in `styles.css` hides all `.outfit`
+  groups and the maid layers by default and reveals the active one through `#char[data-outfit]`, so
+  switching outfits is purely a `data-` attribute change (the tail, hair, ears, ahoge and face stay
+  live and animated). `OUTFITS` in `app.js` lists the four looks (id, name, emoji, blurb, the
+  description added to the AI system prompt and a couple of outfit lines); `applyOutfit(id)` updates
+  the attribute, the Settings cards and `localStorage` (`outfit`, validated on load, default `maid`).
+  `window.Moe` exposes `outfits`, `getOutfit`, `setOutfit` and `outfitLines`.
 * **Pixel pet** – `PIXEL_ART` in `app.js` draws a 38 × 48 pixel chibi (palette, shape helpers, an
   ahoge curling up from the centre of her headdress, a chunky whale tail with a two-lobed fluke,
   walk/held/wave/blink/nap poses) onto a `<canvas>` with `image-rendering: pixelated`. Each art pixel is
@@ -281,7 +294,10 @@ The script:
 5. launches the packaged app in self-test mode (`--smoke`): it pats Moe, chats, opens Settings to
    check the Personality menu (six cards, Deredere selected by default, clicking Tsundere persists
    the choice, plays a switch line, answers a greeting in tsundere voice and changes the AI prompt,
-   a pat under Kuudere uses her line, then back to Deredere), exercises the
+   a pat under Kuudere uses her line, then back to Deredere), checks the Outfit menu (four cards
+   with Classic Maid selected by default; picking Cozy Winter, Summer Breeze and Magical Girl swaps
+   the SVG garment layers and headwear, persists the choice, plays an outfit line and updates the
+   AI prompt before switching back to the maid outfit), exercises the
    DeepSeek AI chat path against a throw-away local mock endpoint (no internet needed), runs a
    (shortened) focus session, switches to compact mode, enters pixel pet mode (checks the 38 × 48
    canvas scaled on whole device pixels, that she starts on the ground, walks on command with her
@@ -292,7 +308,7 @@ The script:
    closes back to the exact pet window; the panel is restored afterwards), toggles the night theme,
    checks the Settings AI buttons aren't clipped, exercises the ✕ close prompt (tray vs quit options,
    Cancel / ✕ / Esc, Alt+F4 routing, the background option hiding to the tray and showing again),
-   hides/shows to the tray and verifies all 17 checks, saving captures to `docs/`.
+   hides/shows to the tray and verifies all 18 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 
@@ -324,6 +340,9 @@ The icon and all in-app art are edited in `assets/icon.svg` and the inline SVG a
 * **Personality & dialogue** – the `REPLIES` and `IDLE_LINES` tables plus the `brain()` rules in
   `app.js`; add an entry and a regex to teach her new tricks. For DeepSeek AI mode, her persona and
   formatting rules live in `aiSystemPrompt()` in `app.js` (edit it to change how the model talks).
+* **Outfits** – add garment paths inside `index.html` (mark them `class="outfit outfit-<newid>"`,
+  or mark an existing maid-only piece `.o-maid`), add a card to `#setOutfit` in the Settings modal and
+  an entry to `OUTFITS` in `app.js`; the `#char[data-outfit]` attribute handles the rest.
 * **Focus length** – right-click the Focus button in the app, or change the default in `app.js`
   (`focusDur: 25`).
 * **Window sizes** – `SIZES` in `electron/main.js`.

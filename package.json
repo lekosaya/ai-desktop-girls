@@ -1,7 +1,7 @@
 {
   "name": "deepseek-moe",
   "productName": "DeepSeek Moe",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "A cute chibi DeepSeek anime girl desktop companion who floats on your desktop, keeps you company and cheers you on while you work.",
   "main": "electron/main.js",
   "author": "DeepSeek Moe",

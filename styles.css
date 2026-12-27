@@ -298,6 +298,19 @@ body > .moe-svg { display: none; }
 }
 
 #shadow { transform-box: fill-box; transform-origin: center; animation: shadow-pulse 3.8s ease-in-out infinite; }
+
+/* ---------- outfits (Settings → Outfit) ----------
+   Each outfit is a group of extra garment paths marked .outfit-<id>; the
+   original maid garment paths are marked .o-maid and hidden when another
+   outfit is active (#char[data-outfit]). */
+.outfit { display: none; }
+#char[data-outfit="winter"] .outfit-winter,
+#char[data-outfit="summer"] .outfit-summer,
+#char[data-outfit="magic"] .outfit-magic { display: inline; }
+#char[data-outfit="winter"] .o-maid,
+#char[data-outfit="summer"] .o-maid,
+#char[data-outfit="magic"] .o-maid { display: none; }
+
 @keyframes shadow-pulse {
   0%, 100% { transform: scaleX(1); opacity: 0.16; }
   50% { transform: scaleX(0.97); opacity: 0.13; }

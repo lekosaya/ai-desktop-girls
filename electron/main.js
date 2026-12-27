@@ -1107,6 +1107,82 @@ async function runSmoke() {
     })()`);
     steps.push({ step: 'personality', info: Object.assign({}, personaOpen, personaPick, persona) });
 
+    // --- outfit menu: dress Moe in her cozy winter, summer and magical girl outfits
+    const outfitOpen = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      document.querySelector('#btnSettings').click();
+      await wait(160);
+      const grid = document.querySelector('#setOutfit');
+      const btns = grid ? Array.from(grid.querySelectorAll('button[data-v]')) : [];
+      const act = grid ? grid.querySelector('button.active') : null;
+      const gr = grid ? grid.getBoundingClientRect() : null;
+      const cards = btns.map((b) => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), inGrid: r.left >= gr.left - 1.5 && r.right <= gr.right + 1.5 }; });
+      return {
+        modalOpen: !!document.querySelector('#settingsModal') && !document.querySelector('#settingsModal').hidden,
+        opts: btns.map((b) => b.dataset.v),
+        defaultActive: act ? act.dataset.v : '',
+        exposed: (window.Moe.outfits || []).map((o) => o.id),
+        cards,
+        gridOk: cards.length === 4 && cards.every((c) => c.w >= 100 && c.h >= 44 && c.inGrid),
+      };
+    })()`);
+    const outfitVis = `(function (id) {
+      const cs = (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).display : 'missing'; };
+      const S2 = window.Moe.state;
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      const lines = window.Moe.outfitLines(id) || [];
+      const last = S2.messages[S2.messages.length - 1] || {};
+      const act = document.querySelector('#setOutfit button.active');
+      const pr = window.Moe.aiPrompt();
+      const word = id === 'maid' ? 'maid dress' : id === 'winter' ? 'pompom beanie' : id === 'summer' ? 'straw sun hat' : 'star wand';
+      return {
+        id: window.Moe.getOutfit(), stored: stored.outfit,
+        dataOutfit: document.querySelector('#char').dataset.outfit,
+        active: act ? act.dataset.v : '',
+        maidHidden: cs('#headband') === 'none' && cs('#maidBody') === 'none' && cs('#chestBow') === 'none',
+        hatShown: { maid: cs('#headband') !== 'none', winter: cs('#hatWinter') !== 'none', summer: cs('#hatSummer') !== 'none', magic: cs('#tiaraMagic') !== 'none' },
+        bodyShown: { winter: cs('#outfitWinterBody') !== 'none', summer: cs('#outfitSummerBody') !== 'none', magic: cs('#outfitMagicBody') !== 'none' && cs('#outfitMagicBack') !== 'none' },
+        lineOk: !!last && last.who === 'moe' && lines.includes(last.text),
+        promptHasOutfit: /Current outfit:/i.test(pr) && pr.toLowerCase().indexOf(word) >= 0,
+      };
+    })`;
+    const outfitPick = async (id, file) => {
+      const info = await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        document.querySelector('#btnSettings').click();
+        await wait(160);
+        const b = document.querySelector('#setOutfit button[data-v="${id}"]');
+        if (b) b.click();
+        await wait(320);
+        const info = ${outfitVis}('${id}');
+        document.querySelector('#btnSettingsDone').click();
+        await wait(200);
+        return info;
+      })()`);
+      await capture(file);
+      return info;
+    };
+    const outfitWinter = await outfitPick('winter', '12-outfit-winter.png');
+    const outfitSummer = await outfitPick('summer', '13-outfit-summer.png');
+    const outfitMagic = await outfitPick('magic', '14-outfit-magic.png');
+    const outfitRestore = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      document.querySelector('#btnSettings').click();
+      await wait(160);
+      const b = document.querySelector('#setOutfit button[data-v="maid"]');
+      if (b) b.click();
+      await wait(300);
+      const info = ${outfitVis}('maid');
+      document.querySelector('#btnSettingsDone').click();
+      await wait(160);
+      return Object.assign(info, {
+        restoredHeadband: getComputedStyle(document.querySelector('#headband')).display !== 'none',
+        restoredHatsHidden: getComputedStyle(document.querySelector('#hatWinter')).display === 'none' && getComputedStyle(document.querySelector('#hatSummer')).display === 'none' && getComputedStyle(document.querySelector('#tiaraMagic')).display === 'none',
+        restoredBody: getComputedStyle(document.querySelector('#maidBody')).display !== 'none' && getComputedStyle(document.querySelector('#outfitWinterBody')).display === 'none',
+      });
+    })()`);
+    steps.push({ step: 'outfits', info: Object.assign({}, outfitOpen, { winter: outfitWinter, summer: outfitSummer, magic: outfitMagic, restore: outfitRestore }) });
+
     // --- optional DeepSeek AI chat, exercised against a local mock endpoint
     //     (the self-test itself never touches the internet)
     try {

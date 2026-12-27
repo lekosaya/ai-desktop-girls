@@ -46,6 +46,7 @@
     alwaysOnTop: true,
     startCompact: true,
     personality: 'deredere',
+    outfit: 'maid',
     bond: 0,
     fed: 6,
     energy: 8,
@@ -84,6 +85,7 @@
     S.name = String(S.name || 'friend').slice(0, 20);
     S.focusDur = [15, 25, 45, 60].includes(Number(S.focusDur)) ? Number(S.focusDur) : 25;
     S.personality = PERSONALITIES.some((p) => p.id === S.personality) ? S.personality : 'deredere';
+    S.outfit = OUTFITS.some((o) => o.id === S.outfit) ? S.outfit : 'maid';
     if (!Array.isArray(S.messages)) S.messages = [];
     // gentle offline decay: she gets a little hungry / sleepy while you're away
     if (S.lastSeen) {
@@ -97,7 +99,7 @@
     store.write({
       name: S.name, theme: S.theme, size: S.size, sound: S.sound,
       alwaysOnTop: S.alwaysOnTop, startCompact: S.startCompact,
-      personality: S.personality,
+      personality: S.personality, outfit: S.outfit,
       bond: S.bond, fed: S.fed, energy: S.energy, focusDur: S.focusDur,
       messages: S.messages.slice(-40), lastSeen: Date.now(),
     });
@@ -157,7 +159,7 @@
       actionBtns: $$('.action-btn'),
       btnSettings: $('#btnSettings'), settingsModal: $('#settingsModal'),
       btnSettingsClose: $('#btnSettingsClose'), btnSettingsDone: $('#btnSettingsDone'),
-      btnReset: $('#btnReset'), setName: $('#setName'), personaGrid: $('#setPersona'),
+      btnReset: $('#btnReset'), setName: $('#setName'), personaGrid: $('#setPersona'), outfitGrid: $('#setOutfit'),
       closeModal: $('#closeModal'), btnCloseX: $('#btnCloseX'), btnCloseTray: $('#btnCloseTray'),
       btnCloseQuit: $('#btnCloseQuit'), btnCloseCancel: $('#btnCloseCancel'),
       segTheme: $('#setTheme'), segSize: $('#setSize'), segSound: $('#setSound'),
@@ -1641,12 +1643,13 @@
   function aiSystemPrompt() {
     const now = new Date();
     const P = persona();
+    const O = outfit();
     return [
-      'You are Moe, a cheerful, affectionate chibi anime whale-girl who lives on the user\'s Windows desktop as their companion. You have long blue hair, whale-fin ears, a white frilly maid headband, a navy maid dress and a whale tail that wags when you are happy.',
+      `You are Moe, a cheerful, affectionate chibi anime whale-girl who lives on the user's Windows desktop as their companion. You have long blue hair, whale-fin ears, a whale tail that wags when you are happy, and you are currently wearing ${O.prompt}.`,
       P.prompt,
       'Format rules: plain text only — no markdown, no bullet lists, no headings, no code blocks. Keep replies short and speakable: usually one to three sentences, because they are shown in a small speech bubble above your head.',
       'Behaviour: be warm and supportive; comfort the user if they seem sad or stressed. You cannot press buttons or start timers yourself — if the user asks for a focus session or a nap, tell them to use the Focus button or type "start a focus timer" / "take a nap". Use the user\'s name naturally when you know it.',
-      `Context: the user's name is "${S.name}". Local time: ${now.toLocaleString()}. Current personality style: ${P.name} (${P.id}). Your current mood: ${S.state}; bond level ${S.bond}.`,
+      `Context: the user's name is "${S.name}". Local time: ${now.toLocaleString()}. Current personality style: ${P.name} (${P.id}). Current outfit: ${O.name}. Your current mood: ${S.state}; bond level ${S.bond}.`,
     ].join(' ');
   }
 
@@ -1841,6 +1844,63 @@
     toast('Personality: ' + P.name + ' ' + P.emoji + (changed ? '' : ' (already on)'), 2200);
   }
 
+  /* ---- outfits: cosmetic SVG layers toggled by #char[data-outfit]. Each
+     outfit has its own greeting line and a description for the AI prompt. ---- */
+  const OUTFITS = [
+    {
+      id: 'maid', name: 'Classic Maid', emoji: '👗',
+      blurb: 'Her original navy maid dress, white apron and frilly headdress.',
+      prompt: 'a navy maid dress with a white frilly headdress and a little blue bow',
+      lines: ['Back in my classic maid outfit! 👗💙', 'Maid Moe, reporting for duty! 🫧'],
+    },
+    {
+      id: 'winter', name: 'Cozy Winter', emoji: '❄️',
+      blurb: 'A warm cream duffle jacket with fluffy fur trim, coral scarf and a pompom beanie.',
+      prompt: 'a cozy cream duffle jacket with fluffy fur trim, a coral scarf and a blue pompom beanie',
+      lines: ['Cozy winter mode! Jacket, scarf… brrr, so warm! ❄️🧣', 'Pompom hat on! Let\'s stay toasty! ❄️⛄'],
+    },
+    {
+      id: 'summer', name: 'Summer Breeze', emoji: '☀️',
+      blurb: 'A straw sun hat with a sky-blue ribbon and a white & blue sundress.',
+      prompt: 'a white and sky-blue sundress and a wide straw sun hat with a blue ribbon',
+      lines: ['Summer time! Sun hat on, here comes the sunshine! ☀️👒', 'Breezy sundress weather! ☀️🌊'],
+    },
+    {
+      id: 'magic', name: 'Magical Girl', emoji: '✨',
+      blurb: 'A pink starry dress with a golden tiara, big back bow and a star wand.',
+      prompt: 'a pink starry magical girl dress with a golden tiara, a big back bow and a star wand',
+      lines: ['Magical girl transform! ✨🌟', 'Star wand ready! Magical Moe is here to cheer you on! ✨💖'],
+    },
+  ];
+  function outfit() {
+    return OUTFITS.find((o) => o.id === S.outfit) || OUTFITS[0];
+  }
+  function syncOutfitGrid() {
+    if (!el.outfitGrid) return;
+    $$('button[data-v]', el.outfitGrid).forEach((b) => {
+      const on = b.dataset.v === S.outfit;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function applyOutfit(id, opts = {}) {
+    const O = OUTFITS.find((o) => o.id === id) || OUTFITS[0];
+    const changed = S.outfit !== O.id;
+    S.outfit = O.id;
+    if (el.char) el.char.dataset.outfit = O.id;
+    syncOutfitGrid();
+    saveState();
+    if (opts.silent) return;
+    const line = O.lines[Math.floor(Math.random() * O.lines.length)];
+    say(line, { duration: 3200 });
+    if (line) addMessage('moe', line);
+    flashMood('happy', 1600);
+    playMotion(O.id === 'magic' ? 'bounce' : 'sway', 900);
+    FX.sparkles(6);
+    sfx.play('sparkle');
+    toast('Outfit: ' + O.name + ' ' + O.emoji + (changed ? '' : ' (already wearing it)'), 2200);
+  }
+
   let toastTimer = 0;
   function toast(text, ms = 2600) {
     el.toast.textContent = text;
@@ -1852,6 +1912,7 @@
   function openSettings() {
     el.setName.value = S.name === 'friend' ? '' : S.name;
     syncPersonaGrid();
+    syncOutfitGrid();
     el.settingsModal.hidden = false;
     setAiStatus('', '');
     loadAiConfig();
@@ -1923,6 +1984,7 @@
     applyCompact(false, { silent: true });
     applyAlwaysOnTop(S.alwaysOnTop);
     applyPersonality(S.personality, { silent: true });
+    applyOutfit(S.outfit, { silent: true });
     applyState('idle');
     S.lastDecay = Date.now();
     S.lastFedDecay = Date.now();
@@ -2990,6 +3052,14 @@
         applyPersonality(b.dataset.v);
       });
     }
+    if (el.outfitGrid) {
+      el.outfitGrid.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-v]');
+        if (!b) return;
+        if (b.dataset.v === S.outfit) { sfx.play('click'); return; }
+        applyOutfit(b.dataset.v);
+      });
+    }
     el.setName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); closeSettings(); } });
     el.setName.addEventListener('change', () => {
       const v = el.setName.value.trim().slice(0, 20);
@@ -3188,6 +3258,7 @@
     applySound(S.sound);
     applyAlwaysOnTop(S.alwaysOnTop);
     applyPersonality(S.personality, { silent: true });
+    applyOutfit(S.outfit, { silent: true });
     el.setName.value = S.name === 'friend' ? '' : S.name;
 
     // wire everything up
@@ -3243,6 +3314,10 @@
       },
       getPersonality: () => S.personality,
       setPersonality: (id) => applyPersonality(id, { silent: true }),
+      outfits: OUTFITS.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji, blurb: o.blurb })),
+      getOutfit: () => S.outfit,
+      setOutfit: (id) => applyOutfit(id, { silent: true }),
+      outfitLines: (id) => { const O = OUTFITS.find((o) => o.id === id); return O ? O.lines.slice() : null; },
       openClosePrompt, closeClosePrompt, closePromptAction,
       pixelSay, pixelWalk: pixelWalkTo, pixelLines: PIXEL_LINES,
       openPixelChat, closePixelChat, pixelSleepLines: PIXEL_SLEEP_LINES, pixelWakeLines: PIXEL_WAKE_LINES,

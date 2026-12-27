@@ -194,6 +194,10 @@ Tips
   * Click Moe to pat her head.
   * "Compact mode" turns the window into a small floating pet with a
     transparent background. Press Esc or the expand button to go back.
+  * "Pixel pet" (the paw button in the title bar, or the tray menu) turns her
+    into a tiny pixel-art chibi who walks along the bottom of your desktop,
+    says little things now and then, and can be dragged anywhere - drop her
+    and she floats back down to the bottom. Press Esc to return to the panel.
   * Chat with her, share snacks, play, and start 25-minute focus sessions.
 
 Your settings, bond level and chat history are stored locally in
@@ -213,8 +217,8 @@ if ($rcedit -and (Test-Path $targetExe)) {
         '--set-version-string', '"FileDescription"', "`"$appName - chibi desktop companion`"",
         '--set-version-string', '"CompanyName"', "`"$appName`"",
         '--set-version-string', '"LegalCopyright"', '"MIT License"',
-        '--set-file-version', '"1.1.0"',
-        '--set-product-version', '"1.1.0"'
+        '--set-file-version', '"1.2.0"',
+        '--set-product-version', '"1.2.0"'
     )
     $p = Start-Process -FilePath $rcedit -ArgumentList ($rcArgs -join ' ') -PassThru -WindowStyle Hidden
     $null = $p.Handle
@@ -257,6 +261,7 @@ if (-not $SkipSmoke) {
         'DeepSeek AI (mock)' = ($byName['ai-chat'].info.last.who -eq 'moe') -and ($byName['ai-chat'].info.last.text -match 'mock DeepSeek') -and ($byName['ai-chat'].info.aiActive -eq $true) -and ($byName['ai-chat'].info.pillShown -eq $true) -and ($byName['ai-chat'].testStatus.kind -match '\bok\b') -and ($byName['ai-chat'].testStatus.text -match 'Connected') -and ($byName['ai-chat'].testStatus.keyValue -eq '') -and ($byName['ai-chat'].testStatus.keyPlaceholder -match '^Saved: ') -and ($byName['ai-chat'].cmdInfo.sleeping -eq $true) -and ($byName['ai-chat'].mockHits -ge 2) -and ($byName['ai-chat'].customModel.kept -eq 'acme/custom-model:free') -and ($byName['ai-chat'].customModel.rejected -eq 'acme/custom-model:free') -and ($byName['ai-chat'].customModel.baseUrl -eq 'http://127.0.0.1:11434/v1') -and ($byName['ai-chat'].customModel.needsKey -eq $false) -and ($byName['ai-chat'].modelsProbe.ok -eq $true) -and (@($byName['ai-chat'].modelsProbe.models) -contains 'mock-model-b') -and ($byName['ai-chat'].modelsProbe.pick -eq 'gemini-3.5-flash-lite') -and ($byName['ai-chat'].modelsProbe.gone -eq $true) -and ($byName['ai-chat'].modelsProbe.fine -eq $false) -and ($byName['ai-chat'].presets.geminiModel -eq 'gemini-3.5-flash-lite') -and ($byName['ai-off'].info.aiActive -eq $false) -and ($byName['ai-off'].info.pillShown -eq $false)
         'focus timer'        = ($byName['focus-start'].info.active -eq $true) -and ($byName['focus-complete'].info.active -eq $false)
         'compact 400x540'    = ($byName['compact'].info.compact -eq $true) -and ($byName['compact'].bounds.width -eq 400) -and ($byName['compact'].bounds.height -eq 540)
+        'pixel pet mode'     = ($byName['pixel'].info.pixel -eq $true) -and ($byName['pixel'].info.viewport[0] -eq 168) -and ($byName['pixel'].info.viewport[1] -eq 236) -and ($byName['pixel'].info.appHidden -eq $true) -and ($byName['pixel'].info.canvas -eq '38x48') -and ($byName['pixel'].info.css -eq '152x192') -and ($byName['pixel'].info.crisp -match 'pixelated') -and ($byName['pixel'].info.lines -ge 10) -and ($byName['pixel'].onGround -eq $true) -and ($byName['pixel'].moving.walking -eq $true) -and ($byName['pixel'].moving.dir -eq 1) -and ($byName['pixel'].say.shown -eq $true) -and ($byName['pixel'].say.bubble -eq $true) -and ($byName['pixel'].say.text -match 'pixel test line') -and ($byName['pixel'].say.paused -eq $true) -and ($byName['pixel'].walked -ge 25) -and ($byName['pixel'].drag.held -eq $true) -and ($byName['pixel'].drag.dragging -eq $true) -and ($byName['pixel'].drag.dropped -eq $true) -and ($byName['pixel'].drag.after.held -eq $false) -and ($byName['pixel'].drag.after.falling -eq $false) -and ($byName['pixel'].drag.landedOnGround -eq $true) -and ($byName['pixel'].exit.bounds.width -eq 1140) -and ($byName['pixel'].exit.info.pixel -eq $false) -and ($byName['pixel'].exit.info.panelVisible -eq $true)
         'back to panel'      = ($byName['night'].info.compact -eq $false) -and ($byName['night'].bounds.width -eq 1140)
         'hide + show (tray)' = ($byName['tray-hide-show'].hidden -eq $true) -and ($byName['tray-hide-show'].shownAgain -eq $true)
         'window state saved' = ($null -ne $byName['files'].windowState)
@@ -272,7 +277,7 @@ if (-not $SkipSmoke) {
     # keep the captures as documentation
     $docs = Join-Path $root 'docs'
     New-Item -ItemType Directory -Force -Path $docs | Out-Null
-    foreach ($pair in @(@('01-normal.png', 'screenshot-panel.png'), @('02-pat.png', 'screenshot-pat.png'), @('04-compact.png', 'screenshot-compact.png'), @('05-night.png', 'screenshot-night.png'))) {
+    foreach ($pair in @(@('01-normal.png', 'screenshot-panel.png'), @('02-pat.png', 'screenshot-pat.png'), @('04-compact.png', 'screenshot-compact.png'), @('06-pixel-pet.png', 'screenshot-pixel.png'), @('05-night.png', 'screenshot-night.png'))) {
         $src = Join-Path $smokeOut $pair[0]
         if (Test-Path $src) { Copy-Item -Path $src -Destination (Join-Path $docs $pair[1]) -Force }
     }

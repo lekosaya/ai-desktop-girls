@@ -27,6 +27,7 @@ if (SMOKE) {
 const SIZES = {
   normal: { width: 1140, height: 780 },
   compact: { width: 400, height: 540 },
+  pixel: { width: 168, height: 236 },   // tiny pixel-art pet: 38x48 art px at 4x + speech-bubble space
 };
 
 let win = null;
@@ -37,8 +38,17 @@ let moveTimer = null;
 
 const winState = {
   compact: false,
+  pixel: false,          // pixel-pet mode: tiny pixel-art Moe walking on the desktop bottom
   alwaysOnTop: true,
   positions: {},
+};
+
+// Pixel pet walking state (alive while winState.pixel is true)
+const PIXEL = {
+  timer: 0, last: 0, x: 0, y: 0, vy: 0,
+  walking: false, dir: 1, speed: 46, targetX: 0, nextAt: 0,
+  mode: 'idle',          // 'idle' | 'drag' | 'fall'
+  holdUntil: 0,
 };
 
 /* ------------------------------------------------------------------ state */
@@ -46,11 +56,17 @@ function statePath() {
   return path.join(app.getPath('userData'), 'window-state.json');
 }
 
+function modeKey() {
+  return winState.pixel ? 'pixel' : winState.compact ? 'compact' : 'normal';
+}
+
 function loadWinState() {
   try {
     const raw = JSON.parse(fs.readFileSync(statePath(), 'utf8'));
     if (raw && typeof raw === 'object') {
       winState.compact = !!raw.compact;
+      winState.pixel = !!raw.pixel;
+      if (winState.pixel) winState.compact = false;
       if (raw.alwaysOnTop === false) winState.alwaysOnTop = false;
       winState.positions = raw.positions && typeof raw.positions === 'object' ? raw.positions : {};
     }
@@ -60,7 +76,7 @@ function loadWinState() {
 function saveWinState() {
   if (win && !win.isDestroyed()) {
     const b = win.getBounds();
-    winState.positions[winState.compact ? 'compact' : 'normal'] = { x: b.x, y: b.y };
+    winState.positions[modeKey()] = { x: b.x, y: b.y };
   }
   try {
     fs.mkdirSync(path.dirname(statePath()), { recursive: true });
@@ -262,7 +278,20 @@ function clampToWorkArea(x, y, w, h, display) {
   return { x: nx, y: ny, width: w, height: h };
 }
 
-function computeBounds(compact) {
+function computeBounds(mode) {
+  if (mode === 'pixel') {
+    // the pixel pet always stands on the bottom edge (top of the taskbar) of the
+    // display where she was last seen, remembering only where she was along it
+    const size = SIZES.pixel;
+    const pos = winState.positions.pixel;
+    const wa0 = screen.getPrimaryDisplay().workArea;
+    const wantX = pos && Number.isFinite(pos.x) ? pos.x : wa0.x + wa0.width - size.width - 90;
+    const probe = { x: wantX, y: wa0.y, width: size.width, height: size.height };
+    const wa = screen.getDisplayMatching(probe).workArea;
+    const x = Math.min(Math.max(Math.round(wantX), wa.x), wa.x + wa.width - size.width);
+    return { x, y: wa.y + wa.height - size.height, width: size.width, height: size.height };
+  }
+  const compact = mode === 'compact';
   const size = compact ? SIZES.compact : SIZES.normal;
   const pos = winState.positions[compact ? 'compact' : 'normal'];
   if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
@@ -279,9 +308,9 @@ function computeBounds(compact) {
 }
 
 /* ------------------------------------------------------------------- tray */
-function sendCommand(cmd) {
+function sendCommand(cmd, arg) {
   if (!win || win.isDestroyed()) return;
-  win.webContents.send('moe:command', cmd);
+  win.webContents.send('moe:command', cmd, arg);
 }
 
 function refreshTray() {
@@ -289,13 +318,19 @@ function refreshTray() {
   const visible = !!(win && !win.isDestroyed() && win.isVisible());
   const menu = Menu.buildFromTemplate([
     { label: visible ? 'Hide Moe' : 'Show Moe', click: toggleWindow },
-    ...(winState.compact ? [{ label: 'Open full panel & chat', click: () => { showWindow(); sendCommand('panel'); } }] : []),
+    ...((winState.compact || winState.pixel) ? [{ label: 'Open full panel & chat', click: () => { showWindow(); sendCommand('panel'); } }] : []),
     { type: 'separator' },
     {
       label: 'Compact (floating) mode',
       type: 'checkbox',
       checked: winState.compact,
       click: () => { showWindow(); sendCommand('compact'); },
+    },
+    {
+      label: 'Pixel pet (walks on the desktop)',
+      type: 'checkbox',
+      checked: winState.pixel,
+      click: () => { showWindow(); sendCommand('pixel'); },
     },
     {
       label: 'Always on top',
@@ -351,8 +386,15 @@ function quitApp() {
 }
 
 /* ----------------------------------------------------------------- window */
+function clampNum(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
+
 function setCompact(compact) {
   if (!win || win.isDestroyed()) return;
+  if (compact) {
+    stopPixelLoop();
+    winState.pixel = false;
+    try { win.setIgnoreMouseEvents(false); } catch (e) { /* ignore */ }
+  }
   winState.compact = compact;
   const size = compact ? SIZES.compact : SIZES.normal;
   const old = win.getBounds();
@@ -368,10 +410,151 @@ function setCompact(compact) {
   refreshTray();
 }
 
+/* ---------------------------------------------------------------- pixel pet
+   A tiny pixel-art Moe who walks along the bottom edge (top of the taskbar)
+   of whichever display she is on. The renderer draws the sprite and her little
+   speech bubble; the main process moves the window: random strolls and pauses,
+   and after a drag she falls back down to the ground. */
+function pixelNotifyWalk() {
+  sendCommand('pixel-walk', { walking: !!(PIXEL.walking && PIXEL.mode === 'idle'), dir: PIXEL.dir });
+}
+
+function startPixelLoop() {
+  stopPixelLoop();
+  if (!win || win.isDestroyed()) return;
+  const b = win.getBounds();
+  PIXEL.x = b.x; PIXEL.y = b.y; PIXEL.vy = 0;
+  PIXEL.mode = 'idle'; PIXEL.walking = false;
+  PIXEL.dir = Math.random() < 0.5 ? -1 : 1;
+  PIXEL.last = Date.now();
+  PIXEL.nextAt = PIXEL.last + 2000 + Math.random() * 1200;
+  PIXEL.holdUntil = 0;
+  PIXEL.timer = setInterval(pixelTick, 16);
+}
+
+function stopPixelLoop() {
+  if (PIXEL.timer) clearInterval(PIXEL.timer);
+  PIXEL.timer = 0;
+  PIXEL.walking = false;
+  PIXEL.mode = 'idle';
+}
+
+function pixelTick() {
+  if (!win || win.isDestroyed() || !winState.pixel) { stopPixelLoop(); return; }
+  const now = Date.now();
+  const dt = Math.min(0.05, Math.max(0.001, (now - PIXEL.last) / 1000));
+  PIXEL.last = now;
+  if (PIXEL.mode === 'drag') return;
+  const W = SIZES.pixel.width, H = SIZES.pixel.height;
+  const probe = { x: Math.round(PIXEL.x), y: Math.round(PIXEL.y), width: W, height: H };
+  const wa = screen.getDisplayMatching(probe).workArea;
+  const groundY = wa.y + wa.height - H;
+  const minX = wa.x, maxX = wa.x + wa.width - W;
+
+  if (PIXEL.mode === 'fall') {
+    PIXEL.vy += 2400 * dt;                       // gravity pulls her back to the ground
+    PIXEL.y += PIXEL.vy * dt;
+    PIXEL.x = clampNum(PIXEL.x, minX, maxX);
+    if (PIXEL.y >= groundY) {
+      PIXEL.y = groundY; PIXEL.vy = 0; PIXEL.mode = 'idle';
+      PIXEL.walking = false;
+      PIXEL.nextAt = now + 900 + Math.random() * 1400;
+      win.setPosition(Math.round(PIXEL.x), Math.round(PIXEL.y));
+      pixelNotifyWalk();
+      sendCommand('pixel-land');
+      saveWinState();
+      return;
+    }
+    win.setPosition(Math.round(PIXEL.x), Math.round(PIXEL.y));
+    return;
+  }
+
+  // idle: keep her feet glued to the ground of whichever display she is on
+  if (PIXEL.y !== groundY) {
+    PIXEL.y = Math.min(groundY, PIXEL.y + Math.max(2, 240 * dt));
+    win.setPosition(Math.round(PIXEL.x), Math.round(PIXEL.y));
+    return;
+  }
+  if (PIXEL.walking) {
+    PIXEL.x += PIXEL.dir * PIXEL.speed * dt;
+    let done = false;
+    if (PIXEL.dir > 0 ? PIXEL.x >= PIXEL.targetX : PIXEL.x <= PIXEL.targetX) { PIXEL.x = PIXEL.targetX; done = true; }
+    if (PIXEL.x <= minX) { PIXEL.x = minX; done = true; }
+    if (PIXEL.x >= maxX) { PIXEL.x = maxX; done = true; }
+    PIXEL.x = clampNum(PIXEL.x, minX, maxX);
+    if (done) {
+      PIXEL.walking = false;
+      PIXEL.nextAt = Math.max(now + 900 + Math.random() * 3000, PIXEL.holdUntil);
+      pixelNotifyWalk();
+    }
+    win.setPosition(Math.round(PIXEL.x), Math.round(PIXEL.y));
+    return;
+  }
+  if (now < PIXEL.nextAt || now < PIXEL.holdUntil) return;
+
+  // decide what to do next: mostly stroll somewhere, sometimes just turn or wait
+  const roll = Math.random();
+  if (roll < 0.72) {
+    let dir = PIXEL.dir;
+    if (Math.random() < 0.45) dir = -dir;
+    let room = dir > 0 ? maxX - PIXEL.x : PIXEL.x - minX;
+    if (room < 40) { dir = -dir; room = dir > 0 ? maxX - PIXEL.x : PIXEL.x - minX; }
+    if (room > 24) {
+      const dist = Math.min(room, 40 + Math.random() * 180);
+      PIXEL.dir = dir;
+      PIXEL.speed = 34 + Math.random() * 22;
+      PIXEL.targetX = PIXEL.x + dir * dist;
+      PIXEL.walking = true;
+      pixelNotifyWalk();
+    } else {
+      PIXEL.nextAt = now + 1400;
+    }
+  } else if (roll < 0.9) {
+    PIXEL.dir = -PIXEL.dir;
+    pixelNotifyWalk();
+    PIXEL.nextAt = now + 600 + Math.random() * 1800;
+  } else {
+    PIXEL.nextAt = now + 800 + Math.random() * 2200;
+  }
+}
+
+function setPixel(on) {
+  if (!win || win.isDestroyed()) return;
+  on = !!on;
+  if (on === winState.pixel) return;
+  if (on) {
+    winState.compact = false;
+    winState.pixel = true;
+    stopPixelLoop();
+    const size = SIZES.pixel;
+    const old = win.getBounds();
+    const display = screen.getDisplayMatching(old);
+    const wa = display.workArea;
+    const x = clampNum(Math.round(old.x + old.width / 2 - size.width / 2), wa.x, wa.x + wa.width - size.width);
+    const y = wa.y + wa.height - size.height;
+    winState.positions.pixel = { x, y };
+    win.setSkipTaskbar(true);
+    // clicks in the transparent area around the sprite pass through to the
+    // desktop; the renderer turns this off while the pointer is on the sprite
+    win.setIgnoreMouseEvents(true, { forward: true });
+    win.setBounds({ x, y, width: size.width, height: size.height });
+    startPixelLoop();
+    pixelNotifyWalk();
+  } else {
+    winState.pixel = false;
+    stopPixelLoop();
+    try { win.setIgnoreMouseEvents(false); } catch (e) { /* ignore */ }
+  }
+  saveWinState();
+  refreshTray();
+}
+
 function createWindow() {
   loadWinState();
-  if (process.argv.includes('--compact')) winState.compact = true;
-  const bounds = computeBounds(winState.compact);
+  if (process.argv.includes('--compact')) { winState.compact = true; winState.pixel = false; }
+  if (process.argv.includes('--pixel')) { winState.pixel = true; winState.compact = false; }
+  const mode = modeKey();
+  const bounds = computeBounds(mode);
 
   win = new BrowserWindow({
     x: bounds.x,
@@ -386,7 +569,7 @@ function createWindow() {
     maximizable: false,
     minimizable: false,
     fullscreenable: false,
-    skipTaskbar: winState.compact,
+    skipTaskbar: mode !== 'normal',
     show: false,
     title: APP_NAME,
     icon: fs.existsSync(ICON_ICO) ? ICON_ICO : ICON_PNG,
@@ -404,12 +587,15 @@ function createWindow() {
 
   win.setMenuBarVisibility(false);
   if (winState.alwaysOnTop) win.setAlwaysOnTop(true, 'floating');
+  if (winState.pixel) win.setIgnoreMouseEvents(true, { forward: true });
 
   win.loadFile(path.join(ROOT, 'index.html'));
+  if (winState.pixel) startPixelLoop();
 
   // The renderer calls `moe:ready` once it has applied the saved layout
-  // (compact or full panel), so the window appears in the right shape without
-  // a flash. The timer below is only a safety net in case the page fails.
+  // (pixel pet / compact / full panel), so the window appears in the right
+  // shape without a flash. The timer below is only a safety net in case the
+  // page fails.
   setTimeout(() => {
     if (win && !win.isDestroyed() && !win.isVisible()) { win.show(); refreshTray(); }
   }, 3000);
@@ -453,10 +639,60 @@ ipcMain.on('moe:ready', (_e, payload) => {
   }
   saveWinState();
   refreshTray();
-  if (!win.isVisible() && !SMOKE) { win.show(); win.focus(); }
+  if (!win.isVisible() && !SMOKE) {
+    if (winState.pixel) win.showInactive();   // a desktop pet shouldn't steal focus from your work
+    else { win.show(); win.focus(); }
+  }
 });
 
 ipcMain.on('moe:set-compact', (_e, compact) => setCompact(!!compact));
+
+// ---- pixel pet mode
+ipcMain.on('moe:set-pixel', (_e, on) => setPixel(!!on));
+
+ipcMain.handle('moe:get-mode', () => ({
+  compact: winState.compact,
+  pixel: winState.pixel,
+  alwaysOnTop: winState.alwaysOnTop,
+}));
+
+// pause the stroll while she says something / gets picked up
+ipcMain.on('moe:pixel-hold', (_e, ms) => {
+  if (!winState.pixel) return;
+  const dur = Math.min(8000, Math.max(200, Number(ms) || 2000));
+  const now = Date.now();
+  PIXEL.holdUntil = Math.max(PIXEL.holdUntil, now + dur);
+  PIXEL.nextAt = Math.max(PIXEL.nextAt, PIXEL.holdUntil);
+  if (PIXEL.walking) {
+    PIXEL.walking = false;
+    pixelNotifyWalk();
+  }
+});
+
+// only the sprite itself catches the mouse; the rest of the tiny window stays click-through
+ipcMain.on('moe:pixel-interactive', (_e, on) => {
+  if (!win || win.isDestroyed() || !winState.pixel) return;
+  win.setIgnoreMouseEvents(!on, { forward: true });
+});
+
+// test hook: send her walking right now (used by the self-test; harmless otherwise)
+ipcMain.on('moe:pixel-walk', (_e, dir, dist, speed) => {
+  if (!win || win.isDestroyed() || !winState.pixel) return;
+  const W = SIZES.pixel.width, H = SIZES.pixel.height;
+  const probe = { x: Math.round(PIXEL.x), y: Math.round(PIXEL.y), width: W, height: H };
+  const wa = screen.getDisplayMatching(probe).workArea;
+  const d = dir === -1 ? -1 : 1;
+  const room = d > 0 ? (wa.x + wa.width - W) - PIXEL.x : PIXEL.x - wa.x;
+  const distance = Math.min(Math.max(Number(dist) || 100, 8), Math.max(0, room));
+  if (distance < 4) return;
+  PIXEL.dir = d;
+  PIXEL.speed = clampNum(Number(speed) || 46, 24, 320);
+  PIXEL.targetX = PIXEL.x + d * distance;
+  PIXEL.mode = 'idle'; PIXEL.vy = 0;
+  PIXEL.holdUntil = 0;
+  PIXEL.walking = true;
+  pixelNotifyWalk();
+});
 
 ipcMain.on('moe:set-top', (_e, on) => {
   winState.alwaysOnTop = !!on;
@@ -476,18 +712,32 @@ ipcMain.on('moe:drag-start', () => {
   const p = screen.getCursorScreenPoint();
   const b = win.getBounds();
   drag = { dx: p.x - b.x, dy: p.y - b.y };
-  winState.positions[winState.compact ? 'compact' : 'normal'] = { x: b.x, y: b.y };
+  if (winState.pixel) {
+    PIXEL.mode = 'drag'; PIXEL.walking = false; PIXEL.vy = 0;
+    PIXEL.x = b.x; PIXEL.y = b.y;
+    pixelNotifyWalk();
+  }
+  winState.positions[modeKey()] = { x: b.x, y: b.y };
 });
 
 ipcMain.on('moe:drag-move', () => {
   if (!win || win.isDestroyed() || !drag) return;
   const p = screen.getCursorScreenPoint();
-  win.setPosition(p.x - drag.dx, p.y - drag.dy);
-  winState.positions[winState.compact ? 'compact' : 'normal'] = { x: p.x - drag.dx, y: p.y - drag.dy };
+  const nx = p.x - drag.dx, ny = p.y - drag.dy;
+  win.setPosition(nx, ny);
+  if (winState.pixel) { PIXEL.x = nx; PIXEL.y = ny; }
+  winState.positions[modeKey()] = { x: nx, y: ny };
 });
 
 ipcMain.on('moe:drag-end', () => {
   drag = null;
+  if (winState.pixel && win && !win.isDestroyed()) {
+    // dropped: gravity takes over in pixelTick until she lands on the ground
+    const b = win.getBounds();
+    PIXEL.x = b.x; PIXEL.y = b.y; PIXEL.vy = 0;
+    PIXEL.mode = 'fall';
+    PIXEL.walking = false;
+  }
   saveWinState();
 });
 
@@ -706,6 +956,73 @@ async function runSmoke() {
     });
     await sleep(400);
     await capture('04-compact.png');
+
+    // --- pixel pet mode: a tiny pixel-art Moe who walks along the bottom of the desktop
+    await js(`window.Moe.applyPixel(true, {silent:true}); true`);
+    await sleep(700);
+    const pxInfo = await js(`(() => {
+      const c = document.querySelector('#pixelCanvas');
+      const r = c ? c.getBoundingClientRect() : null;
+      return {
+        pixel: document.body.classList.contains('pixel'),
+        viewport: [window.innerWidth, window.innerHeight],
+        appHidden: getComputedStyle(document.querySelector('#app')).display === 'none',
+        canvas: c ? (c.width + 'x' + c.height) : '',
+        css: r ? (Math.round(r.width) + 'x' + Math.round(r.height)) : '',
+        crisp: c ? getComputedStyle(c).imageRendering : '',
+        lines: window.Moe.pixelLines.length,
+      };
+    })()`);
+    const pxStart = win.getBounds();
+    const pxWa = screen.getDisplayMatching(pxStart).workArea;
+    const pxGroundY = pxWa.y + pxWa.height - pxStart.height;
+    await js(`window.Moe.pixelWalk(1, 150, 140); true`);
+    await sleep(420);
+    const pxMoving = await js(`(() => window.Moe.pixelState())()`);
+    await js(`window.Moe.pixelSay('pixel test line ✨'); true`);
+    await sleep(450);
+    const pxSay = await js(`(() => {
+      const b = document.querySelector('#pixelBubble');
+      return { text: b.textContent, shown: b.classList.contains('show'), paused: !window.Moe.pixelState().walking, bubble: window.Moe.pixelState().bubble };
+    })()`);
+    await capture('06-pixel-pet.png');
+    const pxMid = win.getBounds();
+    const pxWalked = pxMid.x - pxStart.x;
+    await sleep(3300);
+    // drag her (synthetic pointer events): picked up, moved, dropped -> she lands again
+    const pxDrag = await js(`(() => {
+      const cv = document.querySelector('#pixelCanvas');
+      const mk = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 7, pointerType: 'mouse', screenX: x, screenY: y, clientX: 60, clientY: 120 });
+      try { cv.dispatchEvent(mk('pointerdown', 400, 300)); } catch (e) { return { error: String(e) }; }
+      const held = window.Moe.pixelState().held;
+      cv.dispatchEvent(mk('pointermove', 440, 300));
+      const dragging = window.Moe.pixelState().held;
+      cv.dispatchEvent(mk('pointerup', 440, 300));
+      return { held, dragging, dropped: window.Moe.pixelState().falling };
+    })()`);
+    await sleep(700);
+    pxDrag.after = await js(`(() => window.Moe.pixelState())()`);
+    pxDrag.landedOnGround = Math.abs(win.getBounds().y - pxGroundY) <= 1;
+    // back to the full panel
+    await js(`window.Moe.applyPixel(false, {silent:true}); true`);
+    await sleep(700);
+    const pxExitInfo = await js(`(() => ({
+      pixel: document.body.classList.contains('pixel'),
+      panelVisible: getComputedStyle(document.querySelector('#app')).display !== 'none',
+      viewport: [window.innerWidth, window.innerHeight],
+    }))()`);
+    steps.push({
+      step: 'pixel',
+      info: pxInfo,
+      start: pxStart,
+      groundY: pxGroundY,
+      onGround: Math.abs(pxStart.y - pxGroundY) <= 1,
+      moving: pxMoving,
+      say: pxSay,
+      walked: pxWalked,
+      drag: pxDrag,
+      exit: { bounds: win.getBounds(), info: pxExitInfo },
+    });
 
     // --- back to the full panel + night theme
     await js(`window.Moe.applyCompact(false, {silent:true}); window.Moe.applyTheme('night'); window.Moe.say('Night mode looks cozy, right?', {duration: 4000}); true`);

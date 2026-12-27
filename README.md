@@ -15,9 +15,9 @@ talk through her using your own API key.
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
-| Floating on your desktop | Midnight theme |
-| --- | --- |
-| ![Compact mode](docs/screenshot-compact.png) | ![Night theme](docs/screenshot-night.png) |
+| Floating on your desktop | Midnight theme | Pixel pet (walks the bottom of your desktop) |
+| --- | --- | --- |
+| ![Compact mode](docs/screenshot-compact.png) | ![Night theme](docs/screenshot-night.png) | ![Pixel pet mode](docs/screenshot-pixel.png) |
 
 ---
 
@@ -46,17 +46,26 @@ whale icon in the system tray.
 | 🐋 **Floating desktop pet** — frameless, transparent, draggable and always-on-top by default. Empty transparent areas are click-through, so she never gets in the way of your desktop. | 💬 **Offline chat** — a hand-written personality with ~20 intents: greetings, jokes, whale facts, compliments, motivation, comfort, time/date, and she remembers your name. |
 | 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
 | 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
-| 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks keep her full; naps restore energy. Mood drives her facial expression. | 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, two window modes (floating pet / full panel), window position remembered, single instance, everything stored locally. |
+| 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, scaled 4×) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: drop her and she floats back down to the bottom. Only the sprite itself catches the mouse — the space around her is click-through. |
+| 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
 | ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (Moe's persona prompt, your name and recent chat history go along with them) and shown in her speech bubble. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
 
-### Two modes
+### Three modes
 
 * **Compact (floating) mode** — a 400 × 540 transparent window with just Moe, a small glass dock and a
   **💬 Chat** button. This is how she starts.
 * **Full panel** — a 1140 × 780 window with the character stage on the left and chat, quick replies and
   stats on the right. Press `Esc` or the `◀` button to fold back into compact mode.
+* **Pixel pet** — a tiny pixel-art Moe (a 168 × 236 transparent window, most of it speech-bubble space)
+  who lives on the bottom edge of your desktop, just above the taskbar. She strolls left and right at
+  random, pauses, turns around, blinks, wags her whale tail and occasionally stops to say something
+  in her little pixel speech bubble. Click her for a boop and a line; drag her anywhere — when you
+  drop her, she falls gently back down to the bottom of whichever display she landed on. She can even
+  walk across monitors if you drag her to another screen. Only her sprite catches mouse clicks; the
+  transparent area around her stays click-through. Open it with the 🐾 button in the title bar, the
+  tray menu, or the `X` key; `Esc` (or the tray's *Open full panel & chat*) brings back the panel.
 
-You can drag the window by the title bar in full mode, or by grabbing Moe herself in either mode.
+You can drag the window by the title bar in full mode, or by grabbing Moe herself in any mode.
 
 ### Controls
 
@@ -67,14 +76,15 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | Focus timer on/off | Focus button (right-click to change length) | `F` |
 | Chat | "💬 Chat" button or tray menu | – |
 | Compact ↔ full panel | `◀` / `Esc` | `C` |
+| Pixel pet ↔ panel | 🐾 title-bar button, or tray menu | `X` to toggle, `Esc` back to panel |
 | Day / Night theme | ☀️/🌙 title-bar button | `T` |
 | Sound on/off | 🔊 title-bar button | `M` |
 | Wake her up | Click anywhere | `W` |
 | Hide to tray | `✕` in the title bar, or tray icon click | – |
 | Quit | Tray menu → *Quit DeepSeek Moe* | – |
 
-The tray menu also offers *Say something*, *Start a focus session*, *Nap time*, *Always on top* and
-*Compact mode*.
+The tray menu also offers *Say something*, *Start a focus session*, *Nap time*, *Always on top*,
+*Compact mode* and *Pixel pet (walks on the desktop)*.
 
 ### Things to say to her
 
@@ -128,9 +138,9 @@ the built-in offline brain.
 
 ```
 index.html               App UI + hand-built SVG chibi character (all poses/expressions in one inline SVG)
-styles.css               Themes, layout, CSS character animation rig, responsive + compact mode
-app.js                   Character controller, particles, offline chat "brain", optional DeepSeek AI chat, focus timer, stats, settings
-electron/main.js         Desktop shell: transparent always-on-top window, tray, compact mode, drag IPC, DeepSeek API proxy, self-test
+styles.css               Themes, layout, CSS character animation rig, responsive + compact mode + pixel pet overlay
+app.js                   Character controller, particles, offline chat "brain", optional DeepSeek AI chat, focus timer, stats, settings, pixel-art sprite (PIXEL_ART) and pixel pet engine
+electron/main.js         Desktop shell: transparent always-on-top window, tray, compact + pixel pet modes (walking, drag & drop), drag IPC, DeepSeek API proxy, self-test
 electron/preload.js      Minimal contextBridge API (no Node.js exposed to the page; AI key never crosses it)
 assets/
   icon.svg / .png / .ico Original chibi app & tray icon (rendered from the SVG)
@@ -153,9 +163,20 @@ dist/                    Build output (git-ignored; created by the build script)
   keyframes drive breathing, swaying, blinking, ear twitches, the tail swish and one-shot motions (`bounce`, `sway`,
   `squish`, `wave`, `nom`, …); JavaScript swaps facial expressions, steers the head/eyes toward the
   cursor and spawns DOM particles (hearts, sparkles, notes, 💤).
+* **Pixel pet** – `PIXEL_ART` in `app.js` draws a 38 × 48 pixel chibi (palette, shape helpers,
+  walk/held/wave/blink poses) onto a `<canvas>` scaled 4× with `image-rendering: pixelated`. The
+  canvas lives in an otherwise hidden page (`body.pixel`); the main process shrinks the window to
+  168 × 236, puts it on the bottom edge of the display and runs the stroll loop: every 2–4 s she
+  either walks 40–220 px in one direction at 34–56 px/s (the renderer gets `pixel-walk` commands so
+  she animates and faces the right way) or pauses/turns. A small timer in the renderer makes her say
+  one of ~16 pixel-pet lines every 13–29 s in the speech bubble and pauses the stroll while she
+  talks. Dragging uses the same `moe:drag-*` IPC in free-move mode; on drop, gravity in the main
+  loop floats her back to the bottom (`pixel-land`). While she is not hovered or dragged the window
+  is `setIgnoreMouseEvents(true, { forward: true })`, so only the sprite is clickable.
 * **Main process** – creates a frameless `transparent` `BrowserWindow`, keeps it above other windows
-  (toggleable), remembers its position per mode (`window-state.json`), toggles between the compact
-  and full sizes over IPC, and owns the tray icon/menu. A second launch focuses the existing window.
+  (toggleable), remembers its position per mode (`window-state.json`), toggles between the pixel /
+  compact / full sizes over IPC, and owns the tray icon/menu and the pixel walker/gravity loop. A
+  second launch focuses the existing window.
   It also owns the optional AI chat: `moe:ai-get / moe:ai-set / moe:ai-chat` IPC handlers read
   `ai-config.json` and POST to `<baseUrl>/chat/completions` with the stored key, so the key never
   enters the renderer. Any OpenAI-compatible provider works (DeepSeek, OpenRouter, Gemini, Groq,
@@ -186,8 +207,10 @@ The script:
 4. stamps the exe icon and version info with `rcedit`;
 5. launches the packaged app in self-test mode (`--smoke`): it pats Moe, chats, exercises the
    DeepSeek AI chat path against a throw-away local mock endpoint (no internet needed), runs a
-   (shortened) focus session, switches to compact mode and back, toggles the night theme, hides/shows
-   to the tray and verifies all 14 checks, saving captures to `docs/`.
+   (shortened) focus session, switches to compact mode, enters pixel pet mode (checks the 38 × 48
+   canvas at 152 × 192 CSS px, that she starts on the ground, walks on command, speaks, can be
+   dragged and lands back on the ground, and that the panel is restored afterwards), toggles the
+   night theme, hides/shows to the tray and verifies all 15 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 

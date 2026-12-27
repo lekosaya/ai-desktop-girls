@@ -145,7 +145,8 @@
       chips: $('#chips'),
       composer: $('#composer'),
       chatInput: $('#chatInput'),
-      btnSound: $('#btnSound'), btnTheme: $('#btnTheme'), btnCompact: $('#btnCompact'),
+      btnSound: $('#btnSound'), btnTheme: $('#btnTheme'), btnCompact: $('#btnCompact'), btnPixel: $('#btnPixel'),
+      pixelCanvas: $('#pixelCanvas'), pixelBubble: $('#pixelBubble'),
       focusCard: $('#focusCard'), focusRing: $('#focusRing'), focusTime: $('#focusTime'),
       focusLabel: $('#focusLabel'), focusHint: $('#focusHint'), btnFocusStop: $('#btnFocusStop'),
       actionBtns: $$('.action-btn'),
@@ -366,6 +367,8 @@
 
   function say(text, opts = {}) {
     if (!text) return;
+    // in pixel-pet mode everything she says goes to the little pixel speech bubble
+    if (el.body && el.body.classList.contains('pixel')) { pixelSay(text, opts); return; }
     const dur = opts.duration || clamp(1500 + text.length * 45, 1800, 4200);
     el.speech.textContent = text;
     positionSpeech();
@@ -1429,6 +1432,7 @@
 
   function applyCompact(on, opts = {}) {
     on = !!on;
+    if (on && el.body.classList.contains('pixel')) applyPixel(false, { silent: true, toCompact: true });
     el.body.classList.toggle('compact', on);
     el.btnCompact.textContent = on ? '⤢' : '◀';
     syncSeg(el.segCompact, on ? 'on' : 'off');
@@ -1607,8 +1611,8 @@
 
     if (S.sleeping) return;
 
-    // occasional idle life
-    if (now - S.lastAction > 14000 && idleFor > 16000) {
+    // occasional idle life (pixel pet mode has its own little speech bubbles)
+    if (!el.body.classList.contains('pixel') && now - S.lastAction > 14000 && idleFor > 16000) {
       S.lastAction = now;
       const roll = Math.random();
       if (S.fed <= 2) {
@@ -1635,10 +1639,30 @@
      DESKTOP BRIDGE (Electron shell): window drag, tray commands, tray button
      ========================================================================= */
   function handleDesktopCommand(cmd, arg) {
-    if (cmd === 'compact') { applyCompact(!el.body.classList.contains('compact')); return; }
-    if (cmd === 'panel') { applyCompact(false); return; }
+    if (cmd === 'compact') {
+      if (el.body.classList.contains('pixel')) { applyPixel(false, { silent: true, toCompact: true }); applyCompact(true); return; }
+      applyCompact(!el.body.classList.contains('compact'));
+      return;
+    }
+    if (cmd === 'panel') {
+      if (el.body.classList.contains('pixel')) { applyPixel(false, { silent: true }); return; }
+      applyCompact(false);
+      return;
+    }
+    if (cmd === 'pixel') {
+      if (el.body.classList.contains('compact') && !el.body.classList.contains('pixel')) { applyPixel(true); return; }
+      applyPixel(!el.body.classList.contains('pixel'));
+      return;
+    }
+    if (cmd === 'pixel-walk') {
+      const a = arg || {};
+      PIX.walking = !!a.walking;
+      if (a.dir === -1 || a.dir === 1) PIX.dir = a.dir;
+      return;
+    }
+    if (cmd === 'pixel-land') { PIX.falling = false; return; }
     if (cmd === 'sync-compact') {
-      if (!!arg !== el.body.classList.contains('compact')) applyCompact(!!arg, { silent: true });
+      if (!el.body.classList.contains('pixel') && !!arg !== el.body.classList.contains('compact')) applyCompact(!!arg, { silent: true });
       return;
     }
     if (cmd === 'toggle-top') {
@@ -1711,6 +1735,394 @@
   }
 
   /* =========================================================================
+     PIXEL PET MODE — a tiny pixel-art Moe who walks along the bottom of the
+     desktop, says little things now and then, and can be picked up and dragged.
+     The sprite is drawn procedurally on a 38x48 "art pixel" canvas and scaled
+     up 4x with image-rendering: pixelated, so every pixel stays crisp.
+     ========================================================================= */
+  /* PIXEL-ART-BEGIN (self-contained: palette + draw(ctx, pose) on a 38x48 grid) */
+  const PIXEL_ART = (() => {
+    const W = 38, H = 48;
+    const C = {
+      out: '#27337f', hair: '#4b7cf0', hairDk: '#3a5fd0', hairLt: '#6fa2ff', gloss: '#b9e8ff',
+      white: '#ffffff', whiteSh: '#cfe0ff', skin: '#ffe3d0', skinSh: '#f3c1a8', blush: '#ff9db3',
+      eye: '#1f2a6b', eyeSh: '#8fd8ff', mouth: '#e2526e', dress: '#4269e2', apron: '#ffffff',
+      tail: '#5b96f4', tailLt: '#8fd8ff', fin: '#7fd0ff', finDk: '#3f8fe0', bow: '#5bc8ff', bowDk: '#2f8fe0',
+      shadow: 'rgba(18, 24, 64, 0.28)',
+    };
+    function rect(g, x, y, w, h, c) { if (w <= 0 || h <= 0) return; g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+    function ellipse(g, cx, cy, rx, ry, c) {
+      for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+        const t = (y + 0.5 - cy) / ry; if (Math.abs(t) >= 1) continue;
+        const half = rx * Math.sqrt(1 - t * t);
+        const x0 = Math.round(cx - half), x1 = Math.round(cx + half) - 1;
+        if (x1 >= x0) rect(g, x0, y, x1 - x0 + 1, 1, c);
+      }
+    }
+    // 1px-outlined box
+    function box(g, x, y, w, h, fill, outline) {
+      if (outline) rect(g, x - 1, y - 1, w + 2, h + 2, outline);
+      rect(g, x, y, w, h, fill);
+    }
+    // 1px-outlined silhouette given as row spans [x0, x1] (inclusive)
+    function shape(g, spans, y0, fill, outline, opts) {
+      const o = opts || {};
+      const sp = spans.map(([a, b]) => (o.mirror ? [W - b, W - a] : [a, b]));
+      if (outline) {
+        if (!o.noTop) rect(g, sp[0][0] - 1, y0 - 1, sp[0][1] - sp[0][0] + 3, 1, outline);
+        rect(g, sp[sp.length - 1][0] - 1, y0 + sp.length, sp[sp.length - 1][1] - sp[sp.length - 1][0] + 3, 1, outline);
+        for (let i = 0; i < sp.length; i++) rect(g, sp[i][0] - 1, y0 + i, sp[i][1] - sp[i][0] + 3, 1, outline);
+      }
+      for (let i = 0; i < sp.length; i++) rect(g, sp[i][0], y0 + i, sp[i][1] - sp[i][0] + 1, 1, fill);
+    }
+
+    /* ---- pieces (art-pixel coordinates on the 38x48 grid, center x = 19) ---- */
+    function drawTail(g, wag, raised) {
+      const tw = raised ? -2 : (wag || 0);
+      box(g, 26, 39, 6, 2, C.tail, C.out);              // stem from behind her hip
+      // whale fluke rising up, two lobes split by a notch at the top
+      shape(g, [[33, 35], [32, 36], [32, 36], [32, 36], [32, 36], [33, 35], [33, 35]], 32 + tw, C.tail, C.out);
+      rect(g, 34, 31 + tw, 1, 3, C.out);                // notch between the lobes
+      rect(g, 33, 34 + tw, 2, 3, C.tailLt);             // light on the fluke
+    }
+    function drawLeg(g, x, lift, swing) {
+      const lx = x + (swing || 0), ty = 42 - (lift || 0);
+      box(g, lx, ty, 3, 3, C.white, C.out);             // white sock
+      box(g, lx - 1, ty + 3, 4, 2, C.out, C.out);       // navy shoe
+    }
+    function drawDress(g) {
+      shape(g, [[15, 23], [15, 23], [15, 23], [15, 23], [15, 23]], 32, C.dress, C.out);   // bodice
+      shape(g, [[13, 25], [12, 26], [11, 27], [10, 28], [10, 28]], 37, C.dress, C.out);   // skirt
+      rect(g, 17, 33, 4, 4, C.apron);                    // apron bib
+      rect(g, 16, 38, 7, 3, C.apron);                    // apron front
+      rect(g, 11, 41, 17, 1, C.apron);                   // white hem
+      rect(g, 11, 38, 1, 3, C.hairDk); rect(g, 26, 38, 1, 3, C.hairDk);  // skirt edge shade
+      rect(g, 18, 33, 3, 1, C.mouth); rect(g, 19, 34, 1, 2, C.mouth);    // little pink ribbon
+    }
+    function drawHead(g, p) {
+      // whale-fin ears (behind the hair, poking out at the upper sides)
+      shape(g, [[4, 7], [3, 7], [3, 6], [3, 5]], 12, C.fin, C.out);
+      shape(g, [[4, 7], [3, 7], [3, 6], [3, 5]], 12, C.fin, C.out, { mirror: true });
+      rect(g, 4, 14, 2, 1, C.finDk); rect(g, 32, 14, 2, 1, C.finDk);
+      // side locks (long hair falling past her cheeks)
+      const lock = [[4, 8], [4, 8], [4, 8], [4, 8], [4, 8], [4, 8], [4, 8], [4, 7], [4, 7], [4, 7], [5, 7], [5, 7], [5, 7], [5, 6], [5, 6], [6, 6]];
+      shape(g, lock, 16, C.hair, C.out, { noTop: true });
+      shape(g, lock, 16, C.hair, C.out, { noTop: true, mirror: true });
+      rect(g, 5, 21, 1, 4, C.hairLt); rect(g, 32, 21, 1, 4, C.hairLt);
+      // back/top hair dome
+      ellipse(g, 19, 20, 12, 11, C.out);
+      ellipse(g, 19, 20, 11, 10, C.hair);
+      // face
+      ellipse(g, 19, 23, 7.5, 7, C.skin);
+      rect(g, 15, 29, 8, 1, C.skinSh);
+      // glossy dashes on the crown
+      rect(g, 12, 12, 4, 1, C.gloss); rect(g, 22, 11, 4, 1, C.gloss); rect(g, 13, 13, 2, 1, C.gloss);
+      // bangs: three soft pointed strands over her forehead
+      shape(g, [[13, 17], [13, 16], [13, 15], [13, 14]], 15, C.hair, C.out, { noTop: true });
+      shape(g, [[18, 22], [19, 21], [19, 20]], 14, C.hair, C.out, { noTop: true });
+      shape(g, [[21, 25], [22, 25], [23, 25], [24, 25]], 15, C.hair, C.out, { noTop: true });
+      rect(g, 14, 15, 1, 3, C.hairLt); rect(g, 23, 15, 1, 3, C.hairLt);
+      // eyes (big chibi eyes; blink on demand)
+      if (p.blink) {
+        rect(g, 14, 23, 3, 1, C.eye); rect(g, 22, 23, 3, 1, C.eye);
+      } else {
+        rect(g, 14, 21, 3, 4, C.eye); rect(g, 22, 21, 3, 4, C.eye);
+        rect(g, 14, 21, 2, 1, '#ffffff'); rect(g, 22, 21, 2, 1, '#ffffff');
+        rect(g, 15, 23, 1, 2, C.eyeSh); rect(g, 23, 23, 1, 2, C.eyeSh);
+      }
+      // blush + mouth
+      rect(g, 12, 25, 2, 1, C.blush); rect(g, 24, 25, 2, 1, C.blush);
+      if (p.talk) { rect(g, 18, 27, 3, 2, C.mouth); }
+      else { rect(g, 18, 27, 3, 1, C.mouth); }
+      // headdress: white lace band resting on top of the crown, scallops forming
+      // the very top of the silhouette (only the ahoge reaches above it)
+      for (let x = 9; x <= 29; x++) {
+        const t = (x + 0.5 - 19) / 11.6;
+        if (Math.abs(t) > 0.9) continue;
+        const yH = Math.ceil(20 - 10 * Math.sqrt(1 - t * t) - 0.05);  // first hair row of the dome at this column
+        rect(g, x, yH - 5, 1, 1, C.out);                              // band top outline
+        rect(g, x, yH - 4, 1, 3, C.white);                            // white band (3px)
+        rect(g, x, yH - 2, 1, 1, C.whiteSh);                          // soft shade at the band's base
+        rect(g, x, yH - 1, 1, 1, C.out);                              // band bottom outline (against the hair)
+      }
+      for (const sx of [11, 15, 19, 23, 27]) {
+        const t = (sx + 0.5 - 19) / 11.6;
+        const yH = Math.ceil(20 - 10 * Math.sqrt(1 - t * t) - 0.05);
+        const by = yH - 7;                                            // scallop top outline row
+        rect(g, sx - 1, by, 3, 1, C.out);
+        rect(g, sx - 2, by + 1, 1, 2, C.out); rect(g, sx + 2, by + 1, 1, 2, C.out);
+        rect(g, sx - 1, by + 1, 3, 2, C.white);
+        rect(g, sx - 1, by + 1, 1, 1, C.whiteSh);
+      }
+      // ahoge: the loose strand — the only hair above the headdress
+      shape(g, [[15, 17], [12, 16], [10, 13], [10, 10], [11, 11]], 1, C.hair, C.out);
+      rect(g, 13, 2, 2, 1, C.hairLt);
+      // side bow on her hair (viewer's right): two little wings + a knot
+      const wingL = [[29, 30], [28, 30], [27, 30], [28, 30], [29, 30]];
+      const wingR = wingL.map(([a, b]) => [61 - b, 61 - a]);
+      shape(g, wingL, 16, C.bow, C.out);
+      shape(g, wingR, 16, C.bow, C.out);
+      box(g, 30, 17, 2, 3, C.bowDk, C.out);
+    }
+
+    function draw(g, pose) {
+      const p = pose || {};
+      const held = !!p.held, fall = !!p.fall;
+      const up = held || fall;
+      const bob = up ? 0 : (p.bob ? 1 : 0);
+      const step = p.step || 0;
+      const walking = !!p.walk;
+      const liftL = walking && step === 1 ? 1 : 0;
+      const liftR = walking && step === 3 ? 1 : 0;
+      const swing = walking ? [0, 1, 0, -1][step] : 0;
+      if (p.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); }
+      g.clearRect(0, 0, W, H);
+      // ground shadow
+      ellipse(g, 19, 46.6, walking ? 9 : 8, 1.3, C.shadow);
+      g.save();
+      g.translate(0, up ? -1 : bob);
+      drawTail(g, p.tail || 0, up);
+      drawLeg(g, 14, liftL, swing);
+      drawLeg(g, 22, liftR, -swing);
+      drawDress(g);
+      // arms
+      if (p.armUp === 'both') {
+        box(g, 11, 29, 2, 6, C.dress, C.out);
+        box(g, 25, 29, 2, 6, C.dress, C.out);
+        box(g, 10, 24, 3, 4, C.skin, C.out);
+        box(g, 25, 24, 3, 4, C.skin, C.out);
+      } else if (p.armUp === 'wave') {
+        box(g, 12, 34, 2, 4, C.dress, C.out);
+        box(g, 11, 38, 3, 3, C.skin, C.out);
+        box(g, 25, 30, 2, 5, C.dress, C.out);
+        box(g, 26 + (p.waveOff || 0), 25, 3, 4, C.skin, C.out);
+      } else {
+        box(g, 12, 34, 2, 4, C.dress, C.out);
+        box(g, 11, 38, 3, 3, C.skin, C.out);
+        box(g, 24, 34, 2, 4, C.dress, C.out);
+        box(g, 25, 38, 3, 3, C.skin, C.out);
+      }
+      // neck + head (drawn last so the head sits on the shoulders)
+      rect(g, 18, 30, 2, 2, C.skinSh);
+      drawHead(g, p);
+      g.restore();
+      if (p.flip) g.restore();
+    }
+    return { W, H, draw };
+  })();
+  /* PIXEL-ART-END */
+
+  /* ---- pixel-mode engine: canvas loop, ambient lines, dragging ---- */
+  const PIX = {
+    active: false, raf: 0, ctx: null, startedAt: 0,
+    walking: false, dir: 1, held: false, falling: false,
+    talkUntil: 0, waveUntil: 0, blinkAt: 0, blinkUntil: 0,
+    hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1,
+  };
+  const PIXEL_LINES = [
+    'just patrolling the bottom of your screen~ 🐋',
+    'pixel Moe reporting for duty! ✨',
+    'don\'t mind me… just taking a little walk~',
+    () => 'hi hi, ' + S.name + '! 💙',
+    'fun fact: DeepSeek\'s mascot is a blue whale! 🐋',
+    'tiny Moe, big love! 💙',
+    'stretch break? (｡•̀ᴗ-)✧',
+    'the floor down here is comfy~',
+    'boop? 👆',
+    'walking, walking, walking… 🚶',
+    'remember to drink some water! 💧',
+    'you\'re doing great today, you know that? ✨',
+    'hehe 💙',
+    'if you need me, just drag me back up! 🖐',
+    '✨ pixel sparkle ✨',
+    'one small step for Moe~ 🐾',
+  ];
+
+  function pickPixelLine() {
+    if (!PIXEL_LINES.length) return '';
+    let i = Math.floor(Math.random() * PIXEL_LINES.length);
+    if (PIXEL_LINES.length > 1 && i === PIX.lastLine) i = (i + 1) % PIXEL_LINES.length;
+    PIX.lastLine = i;
+    const v = PIXEL_LINES[i];
+    return typeof v === 'function' ? String(v()) : v;
+  }
+
+  function pixelSay(text, opts = {}) {
+    if (!text || !el.pixelBubble) return;
+    const dur = clamp(opts.duration || (1300 + String(text).length * 60), 1800, 3600);
+    el.pixelBubble.textContent = text;
+    el.pixelBubble.classList.remove('show');
+    void el.pixelBubble.offsetWidth;
+    el.pixelBubble.classList.add('show');
+    const now = performance.now();
+    PIX.talkUntil = now + Math.max(600, dur - 200);
+    PIX.waveUntil = now + Math.min(dur, 2200);
+    clearTimeout(PIX.bubbleTimer);
+    PIX.bubbleTimer = setTimeout(() => {
+      el.pixelBubble.classList.remove('show');
+      PIX.talkUntil = 0;
+    }, dur);
+    // stop walking while she talks
+    if (window.desktop && typeof window.desktop.pixelHold === 'function') {
+      try { window.desktop.pixelHold(dur); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function hidePixelBubble() {
+    clearTimeout(PIX.bubbleTimer);
+    if (el.pixelBubble) el.pixelBubble.classList.remove('show');
+    PIX.talkUntil = 0;
+  }
+
+  function pixelAmbientSay() {
+    if (!PIX.active) return;
+    clearTimeout(PIX.sayTimer);
+    if (!PIX.held && !PIX.falling) pixelSay(pickPixelLine());
+    PIX.sayTimer = setTimeout(pixelAmbientSay, 13000 + Math.random() * 16000);
+  }
+
+  function pixelFrame(now) {
+    if (!PIX.active) return;
+    PIX.raf = requestAnimationFrame(pixelFrame);
+    const t = now - PIX.startedAt;
+    const held = PIX.held, falling = PIX.falling && !PIX.held;
+    const walking = PIX.walking && !held && !falling;
+    const step = walking ? Math.floor(t / 110) % 4 : 0;
+    const talking = now < PIX.talkUntil;
+    const waving = talking || now < PIX.waveUntil;
+    const pose = {
+      walk: walking, step,
+      held: held, fall: falling,
+      flip: PIX.dir < 0 && walking,
+      armUp: (held || falling) ? 'both' : (waving ? 'wave' : null),
+      waveOff: waving ? (Math.floor(t / 150) % 2 ? 1 : -1) : 0,
+      talk: talking && (Math.floor(t / 130) % 2 === 0),
+      blink: now < PIX.blinkUntil,
+      bob: walking ? (step % 2 === 1 ? 1 : 0) : ((t % 1900) > 1650 ? 1 : 0),
+      tail: (held || falling) ? -2 : (walking ? [0, -1, 0, 1][step] : (talking ? [1, 0, -1, 0][Math.floor(t / 190) % 4] : (Math.floor(t / 650) % 4) - 1)),
+    };
+    if (PIX.ctx) PIXEL_ART.draw(PIX.ctx, pose);
+    if (!pose.blink && now >= PIX.blinkAt) { PIX.blinkUntil = now + 110; PIX.blinkAt = now + 2400 + Math.random() * 3400; }
+  }
+
+  function startPixelEngine() {
+    if (!el.pixelCanvas) return;
+    PIX.active = true;
+    PIX.ctx = el.pixelCanvas.getContext('2d');
+    if (PIX.ctx) PIX.ctx.imageSmoothingEnabled = false;
+    PIX.startedAt = performance.now();
+    PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
+    PIX.talkUntil = 0; PIX.waveUntil = 0; PIX.blinkUntil = 0; PIX.blinkAt = PIX.startedAt + 1700;
+    if (el.pixelBubble) el.pixelBubble.classList.remove('show');
+    cancelAnimationFrame(PIX.raf);
+    PIX.raf = requestAnimationFrame(pixelFrame);
+    clearTimeout(PIX.sayTimer);
+    PIX.sayTimer = setTimeout(pixelAmbientSay, 8000 + Math.random() * 7000);
+  }
+
+  function stopPixelEngine() {
+    PIX.active = false;
+    cancelAnimationFrame(PIX.raf); PIX.raf = 0;
+    clearTimeout(PIX.sayTimer); clearTimeout(PIX.bubbleTimer);
+    hidePixelBubble();
+    PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
+  }
+
+  function applyPixel(on, opts = {}) {
+    on = !!on;
+    const was = el.body.classList.contains('pixel');
+    if (on === was) return;
+    if (on) {
+      if (el.settingsModal && !el.settingsModal.hidden) el.settingsModal.hidden = true;
+      el.body.classList.remove('compact');
+      el.body.classList.add('pixel');
+      hideSpeech();
+      startPixelEngine();
+      if (window.desktop && typeof window.desktop.setPixel === 'function' && !opts.noBridge) {
+        try { window.desktop.setPixel(true); } catch (e) { /* ignore */ }
+      }
+      if (!opts.silent) {
+        setTimeout(() => {
+          if (el.body.classList.contains('pixel')) pixelSay('Pixel mode! Tiny Moe will patrol the bottom of your screen — drag her around if you like! ✨', { duration: 4200 });
+        }, 350);
+      }
+    } else {
+      el.body.classList.remove('pixel');
+      stopPixelEngine();
+      if (window.desktop && typeof window.desktop.setPixel === 'function' && !opts.noBridge) {
+        try { window.desktop.setPixel(false); } catch (e) { /* ignore */ }
+      }
+      if (!opts.toCompact) applyCompact(false, { silent: true });
+    }
+    requestAnimationFrame(() => { positionSpeech(); updateHead(); });
+  }
+
+  function pixelWalkTo(dir, dist, speed) {
+    if (window.desktop && typeof window.desktop.pixelWalk === 'function') {
+      try { window.desktop.pixelWalk(dir, dist, speed); } catch (e) { /* ignore */ }
+    }
+  }
+
+  /** Dragging the pixel sprite: pick her up, drop her, click to boop. */
+  function wirePixelPet() {
+    const cv = el.pixelCanvas;
+    if (!cv) return;
+    let press = null;
+    cv.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !PIX.active) return;
+      press = { x: e.screenX, y: e.screenY, dragging: false };
+      try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      PIX.held = true; PIX.walking = false; PIX.falling = false;
+      hidePixelBubble();
+      if (window.desktop && typeof window.desktop.pixelHold === 'function') {
+        try { window.desktop.pixelHold(700); } catch (err) { /* ignore */ }
+      }
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!press) return;
+      const dx = e.screenX - press.x, dy = e.screenY - press.y;
+      if (!press.dragging && Math.sqrt(dx * dx + dy * dy) > 4) {
+        press.dragging = true;
+        if (window.desktop && window.desktop.dragStart) window.desktop.dragStart();
+      }
+      if (press.dragging && window.desktop && window.desktop.dragMove) window.desktop.dragMove();
+    });
+    const finish = () => {
+      if (!press) return;
+      const wasDrag = press.dragging;
+      press = null;
+      if (wasDrag) {
+        PIX.held = false; PIX.falling = true;
+        if (window.desktop && window.desktop.dragEnd) window.desktop.dragEnd();
+        setTimeout(() => { PIX.falling = false; }, 900);
+      } else {
+        PIX.held = false;
+        PIX.waveUntil = performance.now() + 900;
+        pixelSay(pickPixelLine(), { duration: 2600 });
+      }
+    };
+    cv.addEventListener('pointerup', finish);
+    cv.addEventListener('pointercancel', () => {
+      if (press && press.dragging && window.desktop && window.desktop.dragEnd) window.desktop.dragEnd();
+      press = null; PIX.held = false; PIX.falling = false;
+    });
+    // Only the sprite itself catches the mouse in pixel mode; the transparent
+    // space around her stays click-through to the desktop.
+    document.addEventListener('mousemove', (e) => {
+      if (!PIX.active || !el.body.classList.contains('pixel')) return;
+      if (PIX.held || PIX.falling) return;
+      const r = cv.getBoundingClientRect();
+      const inside = r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (inside !== PIX.hover) {
+        PIX.hover = inside;
+        if (window.desktop && typeof window.desktop.setPixelInteractive === 'function') {
+          try { window.desktop.setPixelInteractive(inside); } catch (err) { /* ignore */ }
+        }
+      }
+    }, { passive: true });
+  }
+
+  /* =========================================================================
      EVENT WIRING
      ========================================================================= */
   function wireEvents() {
@@ -1742,6 +2154,7 @@
     // titlebar
     el.btnSound.addEventListener('click', () => { applySound(!S.sound); if (S.sound) sfx.play('click'); });
     el.btnTheme.addEventListener('click', () => { applyTheme(S.theme === 'day' ? 'night' : 'day'); sfx.play('click'); });
+    if (el.btnPixel) el.btnPixel.addEventListener('click', () => applyPixel(!el.body.classList.contains('pixel')));
     el.btnCompact.addEventListener('click', () => applyCompact(!el.body.classList.contains('compact')));
 
     // settings
@@ -1882,6 +2295,7 @@
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
       if (e.key === 'Escape') {
         if (!el.settingsModal.hidden) { closeSettings(); return; }
+        if (el.body.classList.contains('pixel')) { applyPixel(false); return; }
         if (el.body.classList.contains('compact')) { applyCompact(false); return; }
         if (typing) e.target.blur();
         return;
@@ -1890,6 +2304,7 @@
       const k = e.key.toLowerCase();
       const map = { p: 'pat', h: 'hug', b: 'boop', s: 'snack', g: 'play', f: 'focus' };
       if (map[k]) { e.preventDefault(); doAction(map[k]); return; }
+      if (k === 'x') { applyPixel(!el.body.classList.contains('pixel')); return; }
       if (k === 'c') { applyCompact(!el.body.classList.contains('compact')); return; }
       if (k === 't') { applyTheme(S.theme === 'day' ? 'night' : 'day'); return; }
       if (k === 'm') { applySound(!S.sound); return; }
@@ -1936,7 +2351,7 @@
   /* =========================================================================
      BOOT
      ========================================================================= */
-  function boot() {
+  async function boot() {
     grabDom();
     loadState();
 
@@ -1961,6 +2376,7 @@
     wireEvents();
     setupDesktop();
     wireCharacterDrag();
+    wirePixelPet();
     loadAiConfig();
 
     // restore chat or greet
@@ -1970,14 +2386,23 @@
       setTimeout(() => { playMotion('wave', 1500); sfx.play('pop'); }, 500);
     }
 
-    // Start in the mode the user chose. The full panel is the fallback when the
-    // page is opened directly in a browser instead of the desktop shell.
-    applyCompact(!!S.startCompact && !!window.desktop, { silent: true });
+    // Start in the mode the user chose (pixel pet / compact / full panel). The
+    // desktop shell keeps the saved window mode; the full panel is the fallback
+    // when the page is opened directly in a browser.
+    let modeInfo = null;
+    if (window.desktop && typeof window.desktop.getMode === 'function') {
+      try { modeInfo = await window.desktop.getMode(); } catch (e) { modeInfo = null; }
+    }
+    if (modeInfo && modeInfo.pixel) {
+      applyPixel(true, { silent: true, noBridge: true });
+    } else {
+      applyCompact(!!S.startCompact && !!window.desktop, { silent: true });
+    }
 
     // desktop bridge may want to know we're ready
     if (window.desktop && typeof window.desktop.ready === 'function') {
       try {
-        window.desktop.ready({ compact: el.body.classList.contains('compact'), alwaysOnTop: S.alwaysOnTop });
+        window.desktop.ready({ compact: el.body.classList.contains('compact'), pixel: el.body.classList.contains('pixel'), alwaysOnTop: S.alwaysOnTop });
       } catch (e) { /* ignore */ }
     }
 
@@ -1989,9 +2414,14 @@
     // expose a tiny API for the desktop shell / debugging
     window.Moe = {
       state: S,
-      doAction, say, wake, fallAsleep, startFocus, stopFocus, applyCompact, applyTheme, applySize,
+      doAction, say, wake, fallAsleep, startFocus, stopFocus, applyCompact, applyPixel, applyTheme, applySize,
       aiActive, refreshAi: loadAiConfig, sendUserText,
       aiPickModel: pickAiModel, aiModelGone, aiProviders: () => AI_PROVIDERS,
+      pixelSay, pixelWalk: pixelWalkTo, pixelLines: PIXEL_LINES,
+      pixelState: () => ({
+        active: PIX.active, walking: PIX.walking, dir: PIX.dir, held: PIX.held, falling: PIX.falling,
+        hover: PIX.hover, bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
+      }),
     };
   }
 

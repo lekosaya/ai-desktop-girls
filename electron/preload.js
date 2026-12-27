@@ -15,6 +15,15 @@ contextBridge.exposeInMainWorld('desktop', {
   /** Switch between the full panel window and the small floating pet window. */
   setCompact: (compact) => ipcRenderer.send('moe:set-compact', !!compact),
 
+  /** Which window mode the shell is in: 'normal' | 'compact' | 'pixel'. */
+  getMode: () => ipcRenderer.invoke('moe:get-mode'),
+
+  /** Pixel pet mode: tiny pixel-art Moe walking along the bottom of the desktop. */
+  setPixel: (on) => ipcRenderer.send('moe:set-pixel', !!on),
+  pixelHold: (ms) => ipcRenderer.send('moe:pixel-hold', ms),
+  pixelWalk: (dir, dist, speed) => ipcRenderer.send('moe:pixel-walk', dir, dist, speed),
+  setPixelInteractive: (on) => ipcRenderer.send('moe:pixel-interactive', !!on),
+
   /** Pin the companion above normal windows. */
   setAlwaysOnTop: (on) => ipcRenderer.send('moe:set-top', !!on),
 

@@ -426,6 +426,13 @@
   <div id="thinkLayer" class="think-layer"></div>
 </div>
 
+<!-- pixel pet mode: a tiny pixel-art Moe who walks along the bottom of the desktop.
+     The canvas is a 38x48 "art pixel" grid scaled up 4x with image-rendering: pixelated. -->
+<div id="pixelPet" class="pixel-pet" aria-hidden="true">
+  <div id="pixelBubble" class="pixel-bubble" role="status" aria-live="polite"></div>
+  <canvas id="pixelCanvas" class="pixel-canvas" width="38" height="48" title="Pixel Moe — drag her around, click to boop"></canvas>
+</div>
+
 <!-- =====================================================================
      APP SHELL
      ===================================================================== -->
@@ -440,6 +447,7 @@
       <div class="titlebar-actions">
         <button class="tb-btn" id="btnSound" title="Sound on/off" aria-label="Toggle sound">🔊</button>
         <button class="tb-btn" id="btnTheme" title="Switch theme" aria-label="Switch theme">🌙</button>
+        <button class="tb-btn" id="btnPixel" title="Pixel pet: tiny pixel Moe walks along the bottom of the desktop" aria-label="Pixel pet mode">🐾</button>
         <button class="tb-btn" id="btnCompact" title="Hide panel" aria-label="Hide panel">◀</button>
       </div>
     </header>

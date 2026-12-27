@@ -207,7 +207,11 @@ dist/                    Build output (git-ignored; created by the build script)
   flipped) switches to the tail-hanging pose instead: the tail keeps its normal length and is
   redrawn standing upright at the top of the canvas (fluke at row 0), and her whole body is drawn
   mirrored vertically below it — feet up in the air, apron/skirt/hair upside down and the ahoge
-  pointing down — swaying side to side as one piece. While she is not hovered or
+  pointing down — swaying side to side as one piece. Because the tail is redrawn at the top of the
+  canvas, the drag start carries a vertical offset (`shiftY`, the tail's height at the moment of the
+  grab, including its wag and her body bob): main moves the window down by that much, so the tail
+  stays right under the cursor while she dangles from it instead of appearing to be held by her
+  hair. (Near the bottom edge her hanging head can dip below the taskbar until you lift her.) While she is not hovered or
   dragged the window is `setIgnoreMouseEvents(true, { forward: true })`, so only the sprite is
   clickable.
 * **Pixel pet nap & mini chat** – the main loop keeps a 40 s `sleepAt` timer that every interaction

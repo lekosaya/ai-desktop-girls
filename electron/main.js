@@ -886,12 +886,17 @@ ipcMain.on('moe:hide', () => {
 
 ipcMain.on('moe:quit', () => quitApp());
 
-ipcMain.on('moe:drag-start', () => {
+ipcMain.on('moe:drag-start', (_e, shiftY) => {
   if (!win || win.isDestroyed()) return;
   if (winState.pixel && PIXEL.chatOpen) return;
   const p = screen.getCursorScreenPoint();
   const b = win.getBounds();
-  drag = { dx: p.x - b.x, dy: p.y - b.y };
+  // shiftY: the renderer drew the grabbed part higher in the canvas after a
+  // pose change (grabbing her tail flips her upside down and redraws the tail
+  // at the top), so move the window down by that much to keep the grabbed
+  // part (her tail) exactly under the cursor while dragging
+  const shift = Number.isFinite(shiftY) ? shiftY : 0;
+  drag = { dx: p.x - b.x, dy: p.y - b.y - shift };
   if (winState.pixel) {
     PIXEL.mode = 'drag'; PIXEL.walking = false; PIXEL.vy = 0;
     PIXEL.x = b.x; PIXEL.y = b.y;
@@ -1291,6 +1296,10 @@ async function runSmoke() {
     })()`);
     await sleep(320);
     pxTail.pose = await js(`(() => window.Moe.pixelState())()`);
+    // the window moved down by the height of the tail so the flipped tail (now
+    // drawn at the top of the canvas) stays right under the cursor
+    pxTail.bounds = win.getBounds();
+    pxTail.shiftedDown = pxTail.bounds.y >= pxGroundY + 90 && pxTail.bounds.y <= pxGroundY + 130;
     await capture('10-pixel-tail.png');
     const pxTailSeen = [];
     for (let i = 0; i < 4; i++) {

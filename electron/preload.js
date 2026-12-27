@@ -38,7 +38,7 @@ contextBridge.exposeInMainWorld('desktop', {
   quit: () => ipcRenderer.send('moe:quit'),
 
   /** Drag the whole window by grabbing the character. */
-  dragStart: () => ipcRenderer.send('moe:drag-start'),
+  dragStart: (shiftY) => ipcRenderer.send('moe:drag-start', shiftY),
   dragMove: () => ipcRenderer.send('moe:drag-move'),
   dragEnd: () => ipcRenderer.send('moe:drag-end'),
 

@@ -2103,7 +2103,8 @@
     active: false, raf: 0, ctx: null, startedAt: 0, scale: 4, flip: false,
     walking: false, dir: 1, held: false, falling: false,
     sleeping: false, chatOpen: false,
-    hang: false, hangPose: false, tailHang: false, tailHangPose: false, lookDown: false, gazeH: 0,
+    hang: false, hangPose: false, tailHang: false, tailHangPose: false, grab: '', lookDown: false, gazeH: 0,
+    tailOffset: 0, bodyLift: 0,
     talkUntil: 0, waveUntil: 0, blinkAt: 0, blinkUntil: 0,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
   };
@@ -2255,6 +2256,10 @@
       tail: (held || falling) ? (hanging ? 1 : -2) : (sleeping ? 1 : (walking ? [0, -1, 0, 1][step] : (talking ? [1, 0, -1, 0][Math.floor(t / 190) % 4] : (Math.floor(t / 650) % 4) - 1))),
     };
     if (PIX.ctx) PIXEL_ART.draw(PIX.ctx, pose);
+    // remember where the tail actually sits this frame (wag + body bob/lift), so
+    // a tail grab can shift the window to keep that exact spot under the cursor
+    PIX.tailOffset = pose.tail || 0;
+    PIX.bodyLift = (up ? -1 : (pose.bob ? 1 : 0)) + (sleeping ? 4 : 0);
     if (!pose.blink && now >= PIX.blinkAt) { PIX.blinkUntil = now + 110; PIX.blinkAt = now + 2400 + Math.random() * 3400; }
   }
 
@@ -2284,7 +2289,7 @@
     PIX.startedAt = performance.now();
     PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
     PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
-    PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.lookDown = false; PIX.gazeH = 0;
+    PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
     PIX.talkUntil = 0; PIX.waveUntil = 0; PIX.blinkUntil = 0; PIX.blinkAt = PIX.startedAt + 1700;
     if (el.pixelBubble) el.pixelBubble.classList.remove('show');
     el.body.classList.remove('chat-open');
@@ -2302,7 +2307,7 @@
     hidePixelBubble();
     PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
     PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
-    PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.lookDown = false; PIX.gazeH = 0;
+    PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
     el.body.classList.remove('chat-open');
     if (el.pixelChat) el.pixelChat.hidden = true;
   }
@@ -2426,6 +2431,7 @@
       // ends up dangling from the grabbed part instead of held normally.
       const r = cv.getBoundingClientRect();
       let grab = '';
+      let shiftY = 0;
       if (r.width > 0 && r.height > 0) {
         const ax = ((e.clientX - r.left) / r.width) * PIXEL_ART.W;
         const ay = ((e.clientY - r.top) / r.height) * PIXEL_ART.H;
@@ -2435,10 +2441,18 @@
           ay <= 37.5 ? (ax0 >= 30.5 && ax0 <= 38) : (ax0 >= 26 && ax0 <= 36.5)
         );
         grab = byAhoge ? 'ahoge' : (byTail ? 'tail' : '');
+        if (grab === 'tail') {
+          // The tail is drawn at rows 32+ (plus its wag and her body bob). She
+          // flips upside down when held by it and the tail is redrawn at row 0
+          // as the handle, so shift the window down by the tail's height when
+          // the drag starts — then the tail stays right under the cursor.
+          shiftY = (32 + (PIX.tailOffset || 0) + (PIX.bodyLift || 0)) * (r.height / PIXEL_ART.H);
+        }
       }
-      press = { x: e.screenX, y: e.screenY, dragging: false, wasSleeping: PIX.sleeping, grab };
+      press = { x: e.screenX, y: e.screenY, dragging: false, wasSleeping: PIX.sleeping, grab, shiftY };
+      PIX.grab = grab;
       PIX.hang = grab === 'ahoge';
-      PIX.tailHang = grab === 'tail';
+      PIX.tailHang = false;   // flips once the drag actually starts (see pointermove)
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       PIX.held = true; PIX.walking = false; PIX.falling = false;
       hidePixelBubble();
@@ -2456,7 +2470,8 @@
       if (!press.dragging && !PIX.chatOpen && Math.sqrt(dx * dx + dy * dy) > 4) {
         press.dragging = true;
         clearTimeout(PIX.clickTimer);
-        if (window.desktop && window.desktop.dragStart) window.desktop.dragStart();
+        if (press.grab === 'tail') PIX.tailHang = true;
+        if (window.desktop && window.desktop.dragStart) window.desktop.dragStart(press.shiftY);
         // she always has a little something to say when she is picked up
         PIX.waveUntil = 0;
         pixelSay(press.grab === 'ahoge' ? pick(PIXEL_AHOGE_LINES) : (press.grab === 'tail' ? pick(PIXEL_TAIL_LINES) : pick(PIXEL_PICKUP_LINES)), { duration: 2400 });
@@ -2468,6 +2483,7 @@
       const wasDrag = press.dragging;
       const wasAsleep = press.wasSleeping;
       press = null;
+      PIX.grab = '';
       PIX.hang = false;
       PIX.tailHang = false;
       if (wasDrag) {
@@ -2499,7 +2515,7 @@
     cv.addEventListener('pointerup', finish);
     cv.addEventListener('pointercancel', () => {
       if (press && press.dragging && window.desktop && window.desktop.dragEnd) window.desktop.dragEnd();
-      press = null; PIX.held = false; PIX.falling = false; PIX.hang = false; PIX.tailHang = false;
+      press = null; PIX.held = false; PIX.falling = false; PIX.hang = false; PIX.tailHang = false; PIX.grab = '';
     });
     // Only the sprite itself catches the mouse in pixel mode; the transparent
     // space around her stays click-through to the desktop. While the mini chat
@@ -2844,7 +2860,7 @@
       pixelState: () => ({
         active: PIX.active, walking: PIX.walking, dir: PIX.dir, held: PIX.held, falling: PIX.falling,
         sleeping: PIX.sleeping, chatOpen: PIX.chatOpen,
-        hang: !!PIX.hangPose, ahogeGrab: !!PIX.hang, tailHang: !!PIX.tailHangPose, tailGrab: !!PIX.tailHang, lookDown: !!PIX.lookDown, gazeH: PIX.gazeH || 0,
+        hang: !!PIX.hangPose, ahogeGrab: PIX.grab === 'ahoge', tailHang: !!PIX.tailHangPose, tailGrab: PIX.grab === 'tail', lookDown: !!PIX.lookDown, gazeH: PIX.gazeH || 0,
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
         bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
         bubbleText: el.pixelBubble ? el.pixelBubble.textContent : '',

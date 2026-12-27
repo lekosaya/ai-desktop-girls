@@ -19,6 +19,10 @@ talk through her using your own API key.
 | --- | --- | --- |
 | ![Compact mode](docs/screenshot-compact.png) | ![Night theme](docs/screenshot-night.png) | ![Pixel pet mode](docs/screenshot-pixel.png) |
 
+| Pixel pet napping after 40 s | Pixel pet mini chat (double-click her) |
+| --- | --- |
+| ![Pixel pet nap](docs/screenshot-pixel-nap.png) | ![Pixel pet chat](docs/screenshot-pixel-chat.png) |
+
 ---
 
 ## Run it
@@ -46,7 +50,7 @@ whale icon in the system tray.
 | 🐋 **Floating desktop pet** — frameless, transparent, draggable and always-on-top by default. Empty transparent areas are click-through, so she never gets in the way of your desktop. | 💬 **Offline chat** — a hand-written personality with ~20 intents: greetings, jokes, whale facts, compliments, motivation, comfort, time/date, and she remembers your name. |
 | 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
 | 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
-| 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, scaled 4×) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: drop her and she floats back down to the bottom. Only the sprite itself catches the mouse — the space around her is click-through. |
+| 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: drop her and she floats back down to the bottom. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. Only the sprite itself catches the mouse — the space around her is click-through. |
 | 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
 | ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (Moe's persona prompt, your name and recent chat history go along with them) and shown in her speech bubble. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
 
@@ -62,7 +66,15 @@ whale icon in the system tray.
   and occasionally stops to say something in her little pixel speech bubble. Click her for a boop and
   a line; drag her anywhere — when you drop her, she falls gently back down to the bottom of
   whichever display she landed on. She can even walk across monitors if you drag her to another
-  screen. Only her sprite catches mouse clicks; the transparent area around her stays click-through.
+  screen. After walking for 40 seconds without any interaction she stops and takes a nap right where
+  she is at the bottom of the screen (she sits down, closes her eyes and little `z z` pixels drift up
+  beside her head, with the odd sleepy bubble). A click, a drag or chatting wakes her up and restarts
+  the 40-second timer. **Double-click her** and a little chat box opens right above her head so you
+  can talk to her without launching her chat mode: the window temporarily grows upward (she stays
+  put on the desktop), the chat log, input and send button appear above her, and her replies show in
+  the box and in her speech bubble. Close the box with `✕` or `Esc` (a double-click also toggles it)
+  and the window shrinks back to the tiny pet. Only her sprite catches mouse clicks; the transparent
+  area around her stays click-through (the whole box is interactive while the chat is open).
   Open it with the 🐾 button in the title bar, the tray menu, or the `X` key; `Esc` (or the tray's
   *Open full panel & chat*) brings back the panel.
 
@@ -78,6 +90,7 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | Chat | "💬 Chat" button or tray menu | – |
 | Compact ↔ full panel | `◀` / `Esc` | `C` |
 | Pixel pet ↔ panel | 🐾 title-bar button, or tray menu | `X` to toggle, `Esc` back to panel |
+| Pixel pet chat box | Double-click the sprite (or `✕` / `Esc` to close) | `Esc` closes the box |
 | Day / Night theme | ☀️/🌙 title-bar button | `T` |
 | Sound on/off | 🔊 title-bar button | `M` |
 | Wake her up | Click anywhere | `W` |
@@ -166,7 +179,7 @@ dist/                    Build output (git-ignored; created by the build script)
   cursor and spawns DOM particles (hearts, sparkles, notes, 💤).
 * **Pixel pet** – `PIXEL_ART` in `app.js` draws a 38 × 48 pixel chibi (palette, shape helpers, an
   ahoge curling up from the centre of her headdress, a chunky whale tail with a two-lobed fluke,
-  walk/held/wave/blink poses) onto a `<canvas>` with `image-rendering: pixelated`. Each art pixel is
+  walk/held/wave/blink/nap poses) onto a `<canvas>` with `image-rendering: pixelated`. Each art pixel is
   drawn on a whole number of device pixels (≈3.33 CSS px — 5 device px per art pixel at 150% display
   scaling, 3 at 100%), so she stays crisp on any display and is a little smaller than the first
   version. The canvas lives in an otherwise hidden page (`body.pixel`); the main process shrinks the
@@ -178,6 +191,17 @@ dist/                    Build output (git-ignored; created by the build script)
   `moe:drag-*` IPC in free-move mode; on drop, gravity in the main loop floats her back to the bottom
   (`pixel-land`). While she is not hovered or dragged the window is
   `setIgnoreMouseEvents(true, { forward: true })`, so only the sprite is clickable.
+* **Pixel pet nap & mini chat** – the main loop keeps a 40 s `sleepAt` timer that every interaction
+  resets (`moe:pixel-touch`, drags, opening or sending from the chat box). When it runs out she stops
+  wherever she is, snaps to the ground and sends `pixel-sleep`; the renderer draws a sitting nap pose
+  (body shifted down, legs tucked, eyes closed, breathing bob, `z z` pixels drifting up) and swaps her
+  ambient lines for sleepy ones. Clicking or dragging wakes her with a wake-up line. A double
+  left-click (two clicks within ~420 ms) toggles the mini chat: `moe:pixel-chat` grows the window
+  upward to 320 × 408 around her centre (keeping her feet on the same ground line), makes the whole
+  window interactive, focuses the input, and mirrors the shared chat history + typing indicator into
+  the little box above her; messages go through the same `sendUserText` pipeline (offline brain or
+  the optional AI chat), so both the box and her bubble answer. Closing restores the exact 144 × 236
+  pet window and click-through. Chatting pauses the stroll and the nap timer.
 * **Main process** – creates a frameless `transparent` `BrowserWindow`, keeps it above other windows
   (toggleable), remembers its position per mode (`window-state.json`), toggles between the pixel /
   compact / full sizes over IPC, and owns the tray icon/menu and the pixel walker/gravity loop. A
@@ -215,8 +239,11 @@ The script:
    (shortened) focus session, switches to compact mode, enters pixel pet mode (checks the 38 × 48
    canvas scaled on whole device pixels, that she starts on the ground, walks on command with her
    tail behind her, speaks, can be dragged, dropped from a height and lands back on the ground at the
-   exact 144 × 236 size with the panel restored afterwards), toggles the night theme, hides/shows to
-   the tray and verifies all 15 checks, saving captures to `docs/`.
+   exact 144 × 236 size, naps in place when the nap timer fires and wakes on click with a wake-up
+   line, and that double-clicking her opens the mini chat box above her — window grown upward around
+   her, input focused, a message sent and answered in the box without leaving pixel mode — and
+   closes back to the exact pet window; the panel is restored afterwards), toggles the night theme,
+   hides/shows to the tray and verifies all 15 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 

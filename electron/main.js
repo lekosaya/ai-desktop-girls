@@ -29,6 +29,9 @@ const SIZES = {
   compact: { width: 400, height: 540 },
   pixel: { width: 144, height: 236 },   // tiny pixel-art pet: 38x48 art px (~3.3x) + speech-bubble space
 };
+const PIXEL_NAP_MS = 40000;              // after 40 s without interaction she curls up for a nap
+const PIXEL_CHAT_EXTRA = 172;            // extra height above the pet for the mini chat box
+const PIXEL_CHAT = { width: 320, height: SIZES.pixel.height + PIXEL_CHAT_EXTRA };
 
 let win = null;
 let tray = null;
@@ -49,6 +52,9 @@ const PIXEL = {
   walking: false, dir: 1, speed: 46, targetX: 0, nextAt: 0,
   mode: 'idle',          // 'idle' | 'drag' | 'fall'
   holdUntil: 0,
+  sleeping: false,       // napping on the bottom of the screen after a quiet stretch
+  sleepAt: 0,            // timestamp when the next nap begins
+  chatOpen: false,       // mini chat box open: window is taller and fully interactive
 };
 
 /* ------------------------------------------------------------------ state */
@@ -427,7 +433,85 @@ function movePixelWin(x, y) {
 }
 
 function pixelNotifyWalk() {
-  sendCommand('pixel-walk', { walking: !!(PIXEL.walking && PIXEL.mode === 'idle'), dir: PIXEL.dir });
+  sendCommand('pixel-walk', { walking: !!(PIXEL.walking && PIXEL.mode === 'idle' && !PIXEL.sleeping && !PIXEL.chatOpen), dir: PIXEL.dir });
+}
+
+function pixelGround() {
+  const W = SIZES.pixel.width, H = SIZES.pixel.height;
+  const probe = { x: Math.round(PIXEL.x), y: Math.round(PIXEL.y), width: W, height: H };
+  const wa = screen.getDisplayMatching(probe).workArea;
+  return { W, H, wa, groundY: wa.y + wa.height - H, minX: wa.x, maxX: wa.x + wa.width - W };
+}
+
+// Wake her from the nap (if she was asleep) and let her stroll again soon.
+function wakePixel() {
+  const now = Date.now();
+  if (!PIXEL.sleeping) return false;
+  PIXEL.sleeping = false;
+  PIXEL.sleepAt = now + PIXEL_NAP_MS;
+  PIXEL.nextAt = now + 1400 + Math.random() * 1400;
+  PIXEL.holdUntil = now + 900;
+  sendCommand('pixel-sleep', { sleeping: false, woke: true });
+  return true;
+}
+
+// Any user interaction (click, drag, chat) resets the 40 s nap timer.
+function pixelTouch() {
+  if (!win || win.isDestroyed() || !winState.pixel) return;
+  const now = Date.now();
+  PIXEL.sleepAt = now + PIXEL_NAP_MS;
+  wakePixel();
+}
+
+// Put the window back to its tight 144x236 pet rect around where she stands.
+function restorePixelBounds() {
+  if (!win || win.isDestroyed()) return;
+  const g = pixelGround();
+  const x = clampNum(PIXEL.x, g.minX, g.maxX);
+  const y = g.groundY;
+  PIXEL.x = x; PIXEL.y = y;
+  win.setBounds({ x, y, width: g.W, height: g.H });
+}
+
+// Double-clicking the sprite opens a little chat box above her: the window
+// grows upward around her center (she stays right where she is on the desktop)
+// and becomes fully interactive so the chat input works.
+function setPixelChat(open) {
+  if (!win || win.isDestroyed() || !winState.pixel) return;
+  open = !!open;
+  if (open === PIXEL.chatOpen) return;
+  const now = Date.now();
+  if (open) {
+    if (PIXEL.mode === 'drag') return;
+    PIXEL.chatOpen = true;
+    PIXEL.walking = false;
+    PIXEL.vy = 0;
+    PIXEL.sleeping = false;
+    PIXEL.sleepAt = now + PIXEL_NAP_MS;
+    const g = pixelGround();
+    const cx = PIXEL.x + g.W / 2;
+    const w = PIXEL_CHAT.width, h = PIXEL_CHAT.height;
+    const x = clampNum(Math.round(cx - w / 2), g.wa.x, g.wa.x + g.wa.width - w);
+    const y = g.wa.y + g.wa.height - h;
+    PIXEL.x = clampNum(Math.round(cx - g.W / 2), g.minX, g.maxX);
+    PIXEL.y = g.groundY;
+    PIXEL.mode = 'idle';
+    win.setBounds({ x, y, width: w, height: h });
+    try { win.setIgnoreMouseEvents(false); } catch (e) { /* ignore */ }
+    pixelNotifyWalk();
+    sendCommand('pixel-land');
+    sendCommand('pixel-chat', { open: true });
+    try { win.focus(); } catch (e) { /* ignore */ }
+  } else {
+    PIXEL.chatOpen = false;
+    restorePixelBounds();
+    try { win.setIgnoreMouseEvents(true, { forward: true }); } catch (e) { /* ignore */ }
+    PIXEL.nextAt = now + 1200 + Math.random() * 1400;
+    PIXEL.holdUntil = now + 600;
+    pixelNotifyWalk();
+    sendCommand('pixel-chat', { open: false });
+    saveWinState();
+  }
 }
 
 function startPixelLoop() {
@@ -440,6 +524,9 @@ function startPixelLoop() {
   PIXEL.last = Date.now();
   PIXEL.nextAt = PIXEL.last + 2000 + Math.random() * 1200;
   PIXEL.holdUntil = 0;
+  PIXEL.sleeping = false;
+  PIXEL.sleepAt = PIXEL.last + PIXEL_NAP_MS;
+  PIXEL.chatOpen = false;
   PIXEL.timer = setInterval(pixelTick, 16);
 }
 
@@ -448,6 +535,8 @@ function stopPixelLoop() {
   PIXEL.timer = 0;
   PIXEL.walking = false;
   PIXEL.mode = 'idle';
+  PIXEL.sleeping = false;
+  PIXEL.chatOpen = false;
 }
 
 function pixelTick() {
@@ -455,12 +544,8 @@ function pixelTick() {
   const now = Date.now();
   const dt = Math.min(0.05, Math.max(0.001, (now - PIXEL.last) / 1000));
   PIXEL.last = now;
-  if (PIXEL.mode === 'drag') return;
-  const W = SIZES.pixel.width, H = SIZES.pixel.height;
-  const probe = { x: Math.round(PIXEL.x), y: Math.round(PIXEL.y), width: W, height: H };
-  const wa = screen.getDisplayMatching(probe).workArea;
-  const groundY = wa.y + wa.height - H;
-  const minX = wa.x, maxX = wa.x + wa.width - W;
+  if (PIXEL.mode === 'drag' || PIXEL.chatOpen) return;
+  const { W, H, wa, groundY, minX, maxX } = pixelGround();
 
   if (PIXEL.mode === 'fall') {
     PIXEL.vy += 2400 * dt;                       // gravity pulls her back to the ground
@@ -484,6 +569,20 @@ function pixelTick() {
   if (PIXEL.y !== groundY) {
     PIXEL.y = Math.min(groundY, PIXEL.y + Math.max(2, 240 * dt));
     movePixelWin(PIXEL.x, PIXEL.y);
+    return;
+  }
+  if (PIXEL.sleeping) return;
+  // a long quiet stretch without any interaction: she curls up and naps right
+  // where she is standing on the bottom of the screen
+  if (now >= PIXEL.sleepAt) {
+    PIXEL.walking = false;
+    PIXEL.vy = 0;
+    PIXEL.sleeping = true;
+    PIXEL.y = groundY;
+    movePixelWin(PIXEL.x, PIXEL.y);
+    pixelNotifyWalk();
+    sendCommand('pixel-sleep', { sleeping: true });
+    saveWinState();
     return;
   }
   if (PIXEL.walking) {
@@ -552,8 +651,12 @@ function setPixel(on) {
     startPixelLoop();
     pixelNotifyWalk();
   } else {
-    winState.pixel = false;
+    const wasChat = PIXEL.chatOpen;
+    PIXEL.chatOpen = false;
+    PIXEL.sleeping = false;
     stopPixelLoop();
+    if (wasChat) restorePixelBounds();
+    winState.pixel = false;
     try { win.setIgnoreMouseEvents(false); } catch (e) { /* ignore */ }
   }
   saveWinState();
@@ -684,14 +787,29 @@ ipcMain.on('moe:pixel-hold', (_e, ms) => {
 });
 
 // only the sprite itself catches the mouse; the rest of the tiny window stays click-through
+// (while the mini chat is open the whole window stays interactive)
 ipcMain.on('moe:pixel-interactive', (_e, on) => {
-  if (!win || win.isDestroyed() || !winState.pixel) return;
+  if (!win || win.isDestroyed() || !winState.pixel || PIXEL.chatOpen) return;
   win.setIgnoreMouseEvents(!on, { forward: true });
+});
+
+// any user interaction (boop, drag, chat) resets the 40 s nap timer and wakes her
+ipcMain.on('moe:pixel-touch', () => pixelTouch());
+
+// open / close the little chat box above her
+ipcMain.on('moe:pixel-chat', (_e, open) => setPixelChat(!!open));
+
+// test hook: make her nap `ms` from now (used by the self-test; 0 = right away)
+ipcMain.on('moe:pixel-nap', (_e, ms) => {
+  if (!win || win.isDestroyed() || !winState.pixel) return;
+  const delay = Math.min(120000, Math.max(0, Number(ms) || 0));
+  PIXEL.sleepAt = Date.now() + delay;
 });
 
 // test hook: send her walking right now (used by the self-test; harmless otherwise)
 ipcMain.on('moe:pixel-walk', (_e, dir, dist, speed) => {
-  if (!win || win.isDestroyed() || !winState.pixel) return;
+  if (!win || win.isDestroyed() || !winState.pixel || PIXEL.chatOpen) return;
+  if (PIXEL.sleeping) { PIXEL.sleeping = false; PIXEL.sleepAt = Date.now() + PIXEL_NAP_MS; sendCommand('pixel-sleep', { sleeping: false, woke: false }); }
   const W = SIZES.pixel.width, H = SIZES.pixel.height;
   const probe = { x: Math.round(PIXEL.x), y: Math.round(PIXEL.y), width: W, height: H };
   const wa = screen.getDisplayMatching(probe).workArea;
@@ -710,7 +828,7 @@ ipcMain.on('moe:pixel-walk', (_e, dir, dist, speed) => {
 
 // test hook: lift her `dy` px and let gravity drop her back down (used by the self-test)
 ipcMain.on('moe:pixel-drop', (_e, dy) => {
-  if (!win || win.isDestroyed() || !winState.pixel) return;
+  if (!win || win.isDestroyed() || !winState.pixel || PIXEL.chatOpen) return;
   const W = SIZES.pixel.width, H = SIZES.pixel.height;
   const probe = { x: Math.round(PIXEL.x), y: Math.round(PIXEL.y), width: W, height: H };
   const wa = screen.getDisplayMatching(probe).workArea;
@@ -718,6 +836,8 @@ ipcMain.on('moe:pixel-drop', (_e, dy) => {
   PIXEL.walking = false;
   PIXEL.vy = 0;
   PIXEL.holdUntil = 0;
+  PIXEL.sleeping = false;
+  PIXEL.sleepAt = Date.now() + PIXEL_NAP_MS;
   PIXEL.y = Math.max(wa.y - H, groundY - clampNum(Number(dy) || 280, 20, 1200));
   PIXEL.x = clampNum(PIXEL.x, wa.x, wa.x + wa.width - W);
   movePixelWin(PIXEL.x, PIXEL.y);
@@ -740,12 +860,14 @@ ipcMain.on('moe:quit', () => quitApp());
 
 ipcMain.on('moe:drag-start', () => {
   if (!win || win.isDestroyed()) return;
+  if (winState.pixel && PIXEL.chatOpen) return;
   const p = screen.getCursorScreenPoint();
   const b = win.getBounds();
   drag = { dx: p.x - b.x, dy: p.y - b.y };
   if (winState.pixel) {
     PIXEL.mode = 'drag'; PIXEL.walking = false; PIXEL.vy = 0;
     PIXEL.x = b.x; PIXEL.y = b.y;
+    pixelTouch();
     pixelNotifyWalk();
   }
   winState.positions[modeKey()] = { x: b.x, y: b.y };
@@ -1062,6 +1184,91 @@ async function runSmoke() {
         pxFallen.y >= pxWa.y && pxFallen.y + pxFallen.height <= pxWa.y + pxWa.height + 1,
       startedOnGround: Math.abs(pxStart.y - pxGroundY) <= 1 && Math.abs(pxStart.width - 144) <= 1 && Math.abs(pxStart.height - 236) <= 1,
     };
+
+    // --- nap: after 40 s without interaction she curls up on the ground (the
+    // test hook jumps the 40 s timer to "now" so the self-test stays quick)
+    await js(`window.desktop.pixelNap(0); true`);
+    await sleep(650);
+    const pxNap = await js(`(() => {
+      const s = window.Moe.pixelState();
+      const b = document.querySelector('#pixelBubble');
+      return { sleeping: s.sleeping, walking: s.walking, bubble: b.textContent, shown: b.classList.contains('show') };
+    })()`);
+    const pxNapA = win.getBounds();
+    await sleep(800);
+    const pxNapB = win.getBounds();
+    pxNap.stayedPut = Math.abs(pxNapA.x - pxNapB.x) <= 1 && Math.abs(pxNapA.y - pxNapB.y) <= 1;
+    pxNap.onGround = Math.abs(pxNapB.y - pxGroundY) <= 1;
+    pxNap.sizeStable = Math.abs(pxNapB.width - 144) <= 1 && Math.abs(pxNapB.height - 236) <= 1;
+    await capture('07-pixel-nap.png');
+    // a single click wakes her up (with a sleepy wake-up line)
+    await js(`(() => {
+      const cv = document.querySelector('#pixelCanvas');
+      const mk = (type) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 9, pointerType: 'mouse', screenX: 400, screenY: 300, clientX: 60, clientY: 200 });
+      cv.dispatchEvent(mk('pointerdown'));
+      cv.dispatchEvent(mk('pointerup'));
+      return true;
+    })()`);
+    await sleep(600);
+    pxNap.afterClick = await js(`(() => {
+      const s = window.Moe.pixelState();
+      const b = document.querySelector('#pixelBubble');
+      return { sleeping: s.sleeping, bubble: b.textContent, wakeLine: window.Moe.pixelWakeLines.includes(b.textContent) };
+    })()`);
+    await sleep(700);
+
+    // --- mini chat: double left click on her opens a little chat box above her
+    // without leaving pixel pet mode (the window grows upward around her)
+    const pxChat = await js(`(() => {
+      const cv = document.querySelector('#pixelCanvas');
+      const mk = (type) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 11, pointerType: 'mouse', screenX: 400, screenY: 300, clientX: 60, clientY: 200 });
+      const click = () => { cv.dispatchEvent(mk('pointerdown')); cv.dispatchEvent(mk('pointerup')); };
+      click(); click();
+      const box = document.querySelector('#pixelChat');
+      return {
+        open: window.Moe.pixelState().chatOpen,
+        visible: !!box && !box.hidden,
+        pixelStillOn: document.body.classList.contains('pixel'),
+        appHidden: getComputedStyle(document.querySelector('#app')).display === 'none',
+      };
+    })()`);
+    await sleep(450);
+    pxChat.bounds = win.getBounds();
+    pxChat.boundsAbove = Math.abs((pxChat.bounds.y + pxChat.bounds.height) - (pxGroundY + pxStart.height)) <= 1;
+    pxChat.boundsBigger = pxChat.bounds.width >= 300 && pxChat.bounds.height >= 380;
+    pxChat.inputFocused = await js(`document.activeElement === document.querySelector('#pixelChatInput')`);
+    await js(`(() => {
+      const inp = document.querySelector('#pixelChatInput');
+      inp.value = 'hi moe!';
+      document.querySelector('#pixelChatForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      return true;
+    })()`);
+    await sleep(1900);
+    pxChat.reply = await js(`(() => {
+      const log = document.querySelector('#pixelChatLog');
+      const msgs = Array.from(log.querySelectorAll('.pixel-chat-msg')).map((n) => ({ who: n.classList.contains('user') ? 'user' : 'moe', text: n.textContent }));
+      const hist = window.Moe.state.messages;
+      const last = hist[hist.length - 1] || {};
+      return {
+        count: msgs.length,
+        user: msgs.some((m) => m.who === 'user' && m.text === 'hi moe!'),
+        moe: msgs.some((m) => m.who === 'moe' && m.text.length > 0),
+        lastWho: last.who || '', lastText: last.text || '',
+        stillPixel: document.body.classList.contains('pixel'),
+        chatOpen: window.Moe.pixelState().chatOpen,
+      };
+    })()`);
+    await capture('08-pixel-chat.png');
+    // close it again: she stays in pixel mode, the window shrinks back to the tiny pet
+    await js(`document.querySelector('#pixelChatClose').click(); true`);
+    await sleep(550);
+    const pxChatClosed = await js(`(() => {
+      const s = window.Moe.pixelState();
+      return { chatOpen: s.chatOpen, boxHidden: document.querySelector('#pixelChat').hidden, pixel: document.body.classList.contains('pixel') };
+    })()`);
+    pxChatClosed.bounds = win.getBounds();
+    pxChatClosed.tinyAgain = Math.abs(pxChatClosed.bounds.width - 144) <= 1 && Math.abs(pxChatClosed.bounds.height - 236) <= 1 && Math.abs(pxChatClosed.bounds.y - pxGroundY) <= 1;
+
     // back to the full panel
     await js(`window.Moe.applyPixel(false, {silent:true}); true`);
     await sleep(700);
@@ -1080,6 +1287,9 @@ async function runSmoke() {
       say: pxSay,
       walked: pxWalked,
       drag: pxDrag,
+      nap: pxNap,
+      chat: pxChat,
+      chatClosed: pxChatClosed,
       exit: { bounds: win.getBounds(), info: pxExitInfo },
     });
 

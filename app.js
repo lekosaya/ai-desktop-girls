@@ -147,6 +147,8 @@
       chatInput: $('#chatInput'),
       btnSound: $('#btnSound'), btnTheme: $('#btnTheme'), btnCompact: $('#btnCompact'), btnPixel: $('#btnPixel'),
       pixelCanvas: $('#pixelCanvas'), pixelBubble: $('#pixelBubble'),
+      pixelChat: $('#pixelChat'), pixelChatLog: $('#pixelChatLog'), pixelChatForm: $('#pixelChatForm'),
+      pixelChatInput: $('#pixelChatInput'), pixelChatClose: $('#pixelChatClose'),
       focusCard: $('#focusCard'), focusRing: $('#focusRing'), focusTime: $('#focusTime'),
       focusLabel: $('#focusLabel'), focusHint: $('#focusHint'), btnFocusStop: $('#btnFocusStop'),
       actionBtns: $$('.action-btn'),
@@ -1039,6 +1041,7 @@
     // keep the DOM light
     while (el.chatLog.children.length > 80) el.chatLog.removeChild(el.chatLog.firstChild);
     scrollChat();
+    if (PIX.chatOpen) pixelChatMirror(who, text);
     if (!opts.noSave) {
       S.messages.push({ who, text });
       if (S.messages.length > 40) S.messages = S.messages.slice(-40);
@@ -1064,10 +1067,12 @@
     d.innerHTML = '<i></i><i></i><i></i>';
     el.chatLog.appendChild(d);
     scrollChat();
+    pixelChatTyping(true);
   }
   function removeTyping() {
     const t = document.getElementById('typingMsg');
     if (t) t.remove();
+    pixelChatTyping(false);
   }
 
   /* =========================================================================
@@ -1661,6 +1666,27 @@
       return;
     }
     if (cmd === 'pixel-land') { PIX.falling = false; return; }
+    if (cmd === 'pixel-sleep') {
+      const a = arg || {};
+      const sleeping = !!a.sleeping;
+      const was = PIX.sleeping;
+      PIX.sleeping = sleeping;
+      if (sleeping && !was) {
+        PIX.walking = false;
+        hidePixelBubble();
+        pixelSay(pick(PIXEL_SLEEP_LINES), { duration: 2200 });
+      } else if (!sleeping && was) {
+        PIX.blinkUntil = 0;
+        PIX.waveUntil = performance.now() + 800;
+      }
+      return;
+    }
+    if (cmd === 'pixel-chat') {
+      const open = !!(arg && arg.open);
+      if (open && !PIX.chatOpen) openPixelChat();
+      else if (!open && PIX.chatOpen) closePixelChat({ noBridge: true });
+      return;
+    }
     if (cmd === 'sync-compact') {
       if (!el.body.classList.contains('pixel') && !!arg !== el.body.classList.contains('compact')) applyCompact(!!arg, { silent: true });
       return;
@@ -1895,25 +1921,37 @@
       box(g, 30, 17, 2, 3, C.bowDk, C.out);
     }
 
+    // tiny 4x4 "z" pixel glyph (with outline) drifting up beside her head while she naps
+    function zGlyph(g, x, y, fill, outline) {
+      blob(g, [[x, x + 3], [x + 2, x + 3], [x + 1, x + 2], [x, x + 3]], y, fill, outline);
+    }
+    function drawZzz(g, phase) {
+      zGlyph(g, 28, 5, phase === 2 ? C.eyeSh : C.white, C.out);
+      if (phase >= 1) zGlyph(g, 32, 0, C.white, C.out);
+    }
+
     function draw(g, pose) {
       const p = pose || {};
       const held = !!p.held, fall = !!p.fall;
       const up = held || fall;
+      const sleepy = !!p.sleep && !up;   // sitting down on the floor for a nap
       const bob = up ? 0 : (p.bob ? 1 : 0);
       const step = p.step || 0;
-      const walking = !!p.walk;
+      const walking = !!p.walk && !sleepy;
       const liftL = walking && step === 1 ? 1 : 0;
       const liftR = walking && step === 3 ? 1 : 0;
       const swing = walking ? [0, 1, 0, -1][step] : 0;
       if (p.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); }
       g.clearRect(0, 0, W, H);
       // ground shadow
-      ellipse(g, 19, 46.6, walking ? 9 : 8, 1.3, C.shadow);
+      ellipse(g, 19, 46.6, (walking || sleepy) ? 9 : 8, 1.3, C.shadow);
       g.save();
-      g.translate(0, up ? -1 : bob);
+      g.translate(0, (up ? -1 : bob) + (sleepy ? 4 : 0));
       drawTail(g, p.tail || 0, up);
-      drawLeg(g, 14, liftL, swing);
-      drawLeg(g, 22, liftR, -swing);
+      if (!sleepy) {
+        drawLeg(g, 14, liftL, swing);
+        drawLeg(g, 22, liftR, -swing);
+      }
       drawDress(g);
       // arms
       if (p.armUp === 'both') {
@@ -1936,6 +1974,7 @@
       rect(g, 18, 30, 2, 2, C.skinSh);
       drawHead(g, p);
       g.restore();
+      if (sleepy) drawZzz(g, p.zz || 0);
       if (p.flip) g.restore();
     }
     return { W, H, draw };
@@ -1946,9 +1985,23 @@
   const PIX = {
     active: false, raf: 0, ctx: null, startedAt: 0, scale: 4, flip: false,
     walking: false, dir: 1, held: false, falling: false,
+    sleeping: false, chatOpen: false,
     talkUntil: 0, waveUntil: 0, blinkAt: 0, blinkUntil: 0,
-    hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1,
+    hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
   };
+  const PIXEL_SLEEP_LINES = [
+    'zzz… 💤',
+    'napping on the taskbar~ 💤',
+    'five more minutes… 💤',
+    'dreaming of big blue whales… 💤',
+    'so sleepy… 💤',
+  ];
+  const PIXEL_WAKE_LINES = [
+    'mmh…? i\'m awake! 💙',
+    'huh?! oh… hi hi! ✨',
+    'yaaay… did you need me? 💙',
+    'mmh… that was a nice nap~ ✨',
+  ];
   const PIXEL_LINES = [
     'just patrolling the bottom of your screen~ 🐋',
     'pixel Moe reporting for duty! ✨',
@@ -2007,7 +2060,12 @@
   function pixelAmbientSay() {
     if (!PIX.active) return;
     clearTimeout(PIX.sayTimer);
-    if (!PIX.held && !PIX.falling) pixelSay(pickPixelLine());
+    if (PIX.sleeping) {
+      if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pick(PIXEL_SLEEP_LINES), { duration: 1900 });
+      PIX.sayTimer = setTimeout(pixelAmbientSay, 8000 + Math.random() * 7000);
+      return;
+    }
+    if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pickPixelLine());
     PIX.sayTimer = setTimeout(pixelAmbientSay, 13000 + Math.random() * 16000);
   }
 
@@ -2016,21 +2074,23 @@
     PIX.raf = requestAnimationFrame(pixelFrame);
     const t = now - PIX.startedAt;
     const held = PIX.held, falling = PIX.falling && !PIX.held;
-    const walking = PIX.walking && !held && !falling;
+    const sleeping = PIX.sleeping && !held && !falling;
+    const walking = PIX.walking && !held && !falling && !sleeping;
     const step = walking ? Math.floor(t / 110) % 4 : 0;
     const talking = now < PIX.talkUntil;
-    const waving = talking || now < PIX.waveUntil;
+    const waving = !sleeping && (talking || now < PIX.waveUntil);
     PIX.flip = PIX.dir > 0;   // mirrored when heading right, so the tail trails behind her (away from the walking direction)
     const pose = {
       walk: walking, step,
-      held: held, fall: falling,
+      held: held, fall: falling, sleep: sleeping,
+      zz: sleeping ? Math.floor(t / 620) % 3 : 0,
       flip: PIX.flip,
       armUp: (held || falling) ? 'both' : (waving ? 'wave' : null),
       waveOff: waving ? (Math.floor(t / 150) % 2 ? 1 : -1) : 0,
       talk: talking && (Math.floor(t / 130) % 2 === 0),
-      blink: now < PIX.blinkUntil,
-      bob: walking ? (step % 2 === 1 ? 1 : 0) : ((t % 1900) > 1650 ? 1 : 0),
-      tail: (held || falling) ? -2 : (walking ? [0, -1, 0, 1][step] : (talking ? [1, 0, -1, 0][Math.floor(t / 190) % 4] : (Math.floor(t / 650) % 4) - 1)),
+      blink: sleeping || now < PIX.blinkUntil,
+      bob: sleeping ? ((t % 3200) > 2800 ? 1 : 0) : (walking ? (step % 2 === 1 ? 1 : 0) : ((t % 1900) > 1650 ? 1 : 0)),
+      tail: (held || falling) ? -2 : (sleeping ? 1 : (walking ? [0, -1, 0, 1][step] : (talking ? [1, 0, -1, 0][Math.floor(t / 190) % 4] : (Math.floor(t / 650) % 4) - 1))),
     };
     if (PIX.ctx) PIXEL_ART.draw(PIX.ctx, pose);
     if (!pose.blink && now >= PIX.blinkAt) { PIX.blinkUntil = now + 110; PIX.blinkAt = now + 2400 + Math.random() * 3400; }
@@ -2049,6 +2109,8 @@
     cv.height = PIXEL_ART.H;
     cv.style.width = (PIXEL_ART.W * n / dpr) + 'px';
     cv.style.height = (PIXEL_ART.H * n / dpr) + 'px';
+    // the bubble / chat box use this to sit right above her head
+    document.documentElement.style.setProperty('--px-canvas-h', (PIXEL_ART.H * n / dpr) + 'px');
     if (PIX.ctx) PIX.ctx.imageSmoothingEnabled = false;
   }
 
@@ -2059,20 +2121,26 @@
     sizePixelCanvas();
     PIX.startedAt = performance.now();
     PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
+    PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
     PIX.talkUntil = 0; PIX.waveUntil = 0; PIX.blinkUntil = 0; PIX.blinkAt = PIX.startedAt + 1700;
     if (el.pixelBubble) el.pixelBubble.classList.remove('show');
+    el.body.classList.remove('chat-open');
+    if (el.pixelChat) el.pixelChat.hidden = true;
     cancelAnimationFrame(PIX.raf);
     PIX.raf = requestAnimationFrame(pixelFrame);
-    clearTimeout(PIX.sayTimer);
+    clearTimeout(PIX.sayTimer); clearTimeout(PIX.clickTimer);
     PIX.sayTimer = setTimeout(pixelAmbientSay, 8000 + Math.random() * 7000);
   }
 
   function stopPixelEngine() {
     PIX.active = false;
     cancelAnimationFrame(PIX.raf); PIX.raf = 0;
-    clearTimeout(PIX.sayTimer); clearTimeout(PIX.bubbleTimer);
+    clearTimeout(PIX.sayTimer); clearTimeout(PIX.bubbleTimer); clearTimeout(PIX.clickTimer);
     hidePixelBubble();
     PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
+    PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
+    el.body.classList.remove('chat-open');
+    if (el.pixelChat) el.pixelChat.hidden = true;
   }
 
   function applyPixel(on, opts = {}) {
@@ -2095,6 +2163,7 @@
       }
     } else {
       el.body.classList.remove('pixel');
+      PIX.chatOpen = false;
       stopPixelEngine();
       if (window.desktop && typeof window.desktop.setPixel === 'function' && !opts.noBridge) {
         try { window.desktop.setPixel(false); } catch (e) { /* ignore */ }
@@ -2102,6 +2171,75 @@
       if (!opts.toCompact) applyCompact(false, { silent: true });
     }
     requestAnimationFrame(() => { positionSpeech(); updateHead(); });
+  }
+
+  /* ---- pixel-mode mini chat: double-click the sprite to open a little chat
+     box right above her without leaving the tiny pixel pet mode ---- */
+  function pixelChatTyping(on) {
+    if (!el.pixelChatLog) return;
+    const old = el.pixelChatLog.querySelector('.pixel-chat-msg.typing');
+    if (old) old.remove();
+    if (!on) return;
+    const d = document.createElement('div');
+    d.className = 'pixel-chat-msg moe typing';
+    d.innerHTML = '<i></i><i></i><i></i>';
+    el.pixelChatLog.appendChild(d);
+    el.pixelChatLog.scrollTop = el.pixelChatLog.scrollHeight;
+  }
+  function pixelChatMirror(who, text) {
+    if (!PIX.chatOpen || !el.pixelChatLog) return;
+    pixelChatTyping(false);
+    const d = document.createElement('div');
+    d.className = 'pixel-chat-msg ' + (who === 'user' ? 'user' : 'moe');
+    d.textContent = text;
+    el.pixelChatLog.appendChild(d);
+    while (el.pixelChatLog.children.length > 40) el.pixelChatLog.removeChild(el.pixelChatLog.firstChild);
+    el.pixelChatLog.scrollTop = el.pixelChatLog.scrollHeight;
+  }
+  function syncPixelChatFromLog() {
+    if (!el.pixelChatLog) return;
+    el.pixelChatLog.innerHTML = '';
+    const nodes = el.chatLog ? Array.from(el.chatLog.querySelectorAll('.msg:not(.typing)')).slice(-14) : [];
+    for (const n of nodes) {
+      const who = n.classList.contains('user') ? 'user' : 'moe';
+      const txt = n.querySelector('.msg-text');
+      const d = document.createElement('div');
+      d.className = 'pixel-chat-msg ' + who;
+      d.textContent = txt ? txt.textContent : n.textContent;
+      el.pixelChatLog.appendChild(d);
+    }
+    if (document.getElementById('typingMsg')) pixelChatTyping(true);
+    el.pixelChatLog.scrollTop = el.pixelChatLog.scrollHeight;
+  }
+  function openPixelChat() {
+    if (!PIX.active || !el.body.classList.contains('pixel') || !el.pixelChat) return;
+    if (PIX.chatOpen) { if (el.pixelChatInput) el.pixelChatInput.focus(); return; }
+    PIX.chatOpen = true;
+    PIX.sleeping = false;
+    hidePixelBubble();
+    el.body.classList.add('chat-open');
+    el.pixelChat.hidden = false;
+    syncPixelChatFromLog();
+    if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+      try { window.desktop.pixelTouch(); } catch (e) { /* ignore */ }
+    }
+    if (window.desktop && typeof window.desktop.pixelChat === 'function') {
+      try { window.desktop.pixelChat(true); } catch (e) { /* ignore */ }
+    }
+    setTimeout(() => {
+      if (PIX.chatOpen && el.pixelChatInput) { try { el.pixelChatInput.focus(); } catch (e) { /* ignore */ } }
+    }, 90);
+  }
+  function closePixelChat(opts = {}) {
+    if (!PIX.chatOpen) return;
+    PIX.chatOpen = false;
+    el.body.classList.remove('chat-open');
+    if (el.pixelChat) el.pixelChat.hidden = true;
+    if (el.pixelChatInput) { try { el.pixelChatInput.blur(); } catch (e) { /* ignore */ } el.pixelChatInput.value = ''; }
+    PIX.hover = false;
+    if (!opts.noBridge && window.desktop && typeof window.desktop.pixelChat === 'function') {
+      try { window.desktop.pixelChat(false); } catch (e) { /* ignore */ }
+    }
   }
 
   function pixelWalkTo(dir, dist, speed) {
@@ -2119,19 +2257,24 @@
     let press = null;
     cv.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !PIX.active) return;
-      press = { x: e.screenX, y: e.screenY, dragging: false };
+      press = { x: e.screenX, y: e.screenY, dragging: false, wasSleeping: PIX.sleeping };
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       PIX.held = true; PIX.walking = false; PIX.falling = false;
       hidePixelBubble();
       if (window.desktop && typeof window.desktop.pixelHold === 'function') {
         try { window.desktop.pixelHold(700); } catch (err) { /* ignore */ }
       }
+      // any touch wakes her up and restarts the 40 s nap timer
+      if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+        try { window.desktop.pixelTouch(); } catch (err) { /* ignore */ }
+      }
     });
     cv.addEventListener('pointermove', (e) => {
       if (!press) return;
       const dx = e.screenX - press.x, dy = e.screenY - press.y;
-      if (!press.dragging && Math.sqrt(dx * dx + dy * dy) > 4) {
+      if (!press.dragging && !PIX.chatOpen && Math.sqrt(dx * dx + dy * dy) > 4) {
         press.dragging = true;
+        clearTimeout(PIX.clickTimer);
         if (window.desktop && window.desktop.dragStart) window.desktop.dragStart();
       }
       if (press.dragging && window.desktop && window.desktop.dragMove) window.desktop.dragMove();
@@ -2139,6 +2282,7 @@
     const finish = () => {
       if (!press) return;
       const wasDrag = press.dragging;
+      const wasAsleep = press.wasSleeping;
       press = null;
       if (wasDrag) {
         PIX.held = false; PIX.falling = true;
@@ -2147,7 +2291,23 @@
       } else {
         PIX.held = false;
         PIX.waveUntil = performance.now() + 900;
-        pixelSay(pickPixelLine(), { duration: 2600 });
+        const now = performance.now();
+        const isDouble = now - PIX.lastClickAt < 420;
+        PIX.lastClickAt = now;
+        clearTimeout(PIX.clickTimer);
+        if (isDouble) {
+          // double left click: open (or close) the little chat box above her
+          PIX.lastClickAt = 0;
+          if (wasAsleep) PIX.sleeping = false;
+          if (PIX.chatOpen) closePixelChat(); else openPixelChat();
+        } else {
+          // a single click boops her — wait a moment in case a second click follows
+          PIX.clickTimer = setTimeout(() => {
+            const line = wasAsleep ? pick(PIXEL_WAKE_LINES) : pickPixelLine();
+            PIX.waveUntil = performance.now() + 900;
+            pixelSay(line, { duration: 2600 });
+          }, 230);
+        }
       }
     };
     cv.addEventListener('pointerup', finish);
@@ -2156,10 +2316,11 @@
       press = null; PIX.held = false; PIX.falling = false;
     });
     // Only the sprite itself catches the mouse in pixel mode; the transparent
-    // space around her stays click-through to the desktop.
+    // space around her stays click-through to the desktop. While the mini chat
+    // is open the whole window is interactive instead (main handles that).
     document.addEventListener('mousemove', (e) => {
       if (!PIX.active || !el.body.classList.contains('pixel')) return;
-      if (PIX.held || PIX.falling) return;
+      if (PIX.held || PIX.falling || PIX.chatOpen) return;
       const r = cv.getBoundingClientRect();
       const inside = r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
       if (inside !== PIX.hover) {
@@ -2199,6 +2360,21 @@
       el.chatInput.value = '';
       sendUserText(v);
     });
+
+    // pixel-mode mini chat (opened with a double click on the sprite)
+    if (el.pixelChatForm) {
+      el.pixelChatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const v = el.pixelChatInput ? el.pixelChatInput.value : '';
+        if (el.pixelChatInput) el.pixelChatInput.value = '';
+        if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+          try { window.desktop.pixelTouch(); } catch (err) { /* ignore */ }
+        }
+        sendUserText(v);
+        if (el.pixelChatInput) el.pixelChatInput.focus();
+      });
+    }
+    if (el.pixelChatClose) el.pixelChatClose.addEventListener('click', () => closePixelChat());
 
     // titlebar
     el.btnSound.addEventListener('click', () => { applySound(!S.sound); if (S.sound) sfx.play('click'); });
@@ -2344,7 +2520,10 @@
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
       if (e.key === 'Escape') {
         if (!el.settingsModal.hidden) { closeSettings(); return; }
-        if (el.body.classList.contains('pixel')) { applyPixel(false); return; }
+        if (el.body.classList.contains('pixel')) {
+          if (PIX.chatOpen) { closePixelChat(); return; }
+          applyPixel(false); return;
+        }
         if (el.body.classList.contains('compact')) { applyCompact(false); return; }
         if (typing) e.target.blur();
         return;
@@ -2467,10 +2646,13 @@
       aiActive, refreshAi: loadAiConfig, sendUserText,
       aiPickModel: pickAiModel, aiModelGone, aiProviders: () => AI_PROVIDERS,
       pixelSay, pixelWalk: pixelWalkTo, pixelLines: PIXEL_LINES,
+      openPixelChat, closePixelChat, pixelSleepLines: PIXEL_SLEEP_LINES, pixelWakeLines: PIXEL_WAKE_LINES,
       pixelState: () => ({
         active: PIX.active, walking: PIX.walking, dir: PIX.dir, held: PIX.held, falling: PIX.falling,
+        sleeping: PIX.sleeping, chatOpen: PIX.chatOpen,
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
         bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
+        bubbleText: el.pixelBubble ? el.pixelBubble.textContent : '',
       }),
     };
   }

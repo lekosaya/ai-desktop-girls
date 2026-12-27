@@ -427,10 +427,22 @@
 </div>
 
 <!-- pixel pet mode: a tiny pixel-art Moe who walks along the bottom of the desktop.
-     The canvas is a 38x48 "art pixel" grid scaled up 4x with image-rendering: pixelated. -->
-<div id="pixelPet" class="pixel-pet" aria-hidden="true">
+     The canvas is a 38x48 "art pixel" grid scaled up ~3.3x with image-rendering: pixelated.
+     Double-clicking her opens the little chat box above her head. -->
+<div id="pixelPet" class="pixel-pet">
   <div id="pixelBubble" class="pixel-bubble" role="status" aria-live="polite"></div>
-  <canvas id="pixelCanvas" class="pixel-canvas" width="38" height="48" title="Pixel Moe — drag her around, click to boop"></canvas>
+  <div id="pixelChat" class="pixel-chat" hidden>
+    <div class="pixel-chat-head">
+      <span class="pixel-chat-title">Chat with Moe</span>
+      <button id="pixelChatClose" class="pixel-chat-close" type="button" title="Close chat (Esc)" aria-label="Close chat">✕</button>
+    </div>
+    <div id="pixelChatLog" class="pixel-chat-log" role="log" aria-live="polite"></div>
+    <form id="pixelChatForm" class="pixel-chat-form" autocomplete="off">
+      <input id="pixelChatInput" type="text" maxlength="280" placeholder="Say something to Moe…" aria-label="Message Moe" spellcheck="false">
+      <button type="submit" class="pixel-chat-send" title="Send (Enter)" aria-label="Send">➤</button>
+    </form>
+  </div>
+  <canvas id="pixelCanvas" class="pixel-canvas" width="38" height="48" aria-hidden="true" title="Pixel Moe — drag her around, click to boop, double-click to chat"></canvas>
 </div>
 
 <!-- =====================================================================

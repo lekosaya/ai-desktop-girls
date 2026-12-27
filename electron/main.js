@@ -27,7 +27,7 @@ if (SMOKE) {
 const SIZES = {
   normal: { width: 1140, height: 780 },
   compact: { width: 400, height: 540 },
-  pixel: { width: 168, height: 236 },   // tiny pixel-art pet: 38x48 art px at 4x + speech-bubble space
+  pixel: { width: 144, height: 236 },   // tiny pixel-art pet: 38x48 art px (~3.3x) + speech-bubble space
 };
 
 let win = null;
@@ -1007,6 +1007,10 @@ async function runSmoke() {
         appHidden: getComputedStyle(document.querySelector('#app')).display === 'none',
         canvas: c ? (c.width + 'x' + c.height) : '',
         css: r ? (Math.round(r.width) + 'x' + Math.round(r.height)) : '',
+        cssW: r ? r.width : 0,
+        cssH: r ? r.height : 0,
+        dpr: window.devicePixelRatio,
+        scale: window.Moe.pixelState().scale,
         crisp: c ? getComputedStyle(c).imageRendering : '',
         lines: window.Moe.pixelLines.length,
       };
@@ -1053,10 +1057,10 @@ async function runSmoke() {
       fallingMidway: pxFallMid.y > pxGroundY - 270 && pxFallMid.y < pxGroundY - 40,
       landed: pxFallen,
       landedOnGround: Math.abs(pxFallen.y - pxGroundY) <= 1,
-      sizeStable: Math.abs(pxFallen.width - 168) <= 1 && Math.abs(pxFallen.height - 236) <= 1,
+      sizeStable: Math.abs(pxFallen.width - 144) <= 1 && Math.abs(pxFallen.height - 236) <= 1,
       visibleOnScreen: pxFallen.x >= pxWa.x && pxFallen.x + pxFallen.width <= pxWa.x + pxWa.width &&
         pxFallen.y >= pxWa.y && pxFallen.y + pxFallen.height <= pxWa.y + pxWa.height + 1,
-      startedOnGround: Math.abs(pxStart.y - pxGroundY) <= 1 && Math.abs(pxStart.width - 168) <= 1 && Math.abs(pxStart.height - 236) <= 1,
+      startedOnGround: Math.abs(pxStart.y - pxGroundY) <= 1 && Math.abs(pxStart.width - 144) <= 1 && Math.abs(pxStart.height - 236) <= 1,
     };
     // back to the full panel
     await js(`window.Moe.applyPixel(false, {silent:true}); true`);

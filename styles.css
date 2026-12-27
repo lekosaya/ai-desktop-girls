@@ -1219,8 +1219,8 @@ body.pixel .pixel-pet { display: block; }
   position: absolute;
   left: 50%;
   bottom: 0;
-  width: 152px;              /* 38 x 48 art pixels at 4x */
-  height: 192px;
+  width: 114px;              /* 38 x 48 art pixels; resized to whole device pixels at runtime */
+  height: 144px;
   transform: translateX(-50%);
   image-rendering: pixelated;
   pointer-events: auto;

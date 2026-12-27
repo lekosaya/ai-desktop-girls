@@ -1775,15 +1775,44 @@
       }
       for (let i = 0; i < sp.length; i++) rect(g, sp[i][0], y0 + i, sp[i][1] - sp[i][0] + 1, 1, fill);
     }
+    // 1px-outlined free-form pixel shape: every fill pixel listed in `spans`
+    // (rows of [x0, x1], null = empty row) gets an outline on all 8 sides, so
+    // curved strands (the ahoge) stay cleanly outlined all the way around
+    function blob(g, spans, y0, fill, outline) {
+      const cells = new Set();
+      for (let i = 0; i < spans.length; i++) {
+        const sp = spans[i];
+        if (!sp) continue;
+        for (let x = sp[0]; x <= sp[1]; x++) cells.add(x + ',' + (y0 + i));
+      }
+      if (outline) {
+        const rim = new Set();
+        for (const k of cells) {
+          const c = k.split(','), x = +c[0], y = +c[1];
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const k2 = (x + dx) + ',' + (y + dy);
+            if (!cells.has(k2)) rim.add(k2);
+          }
+        }
+        for (const k of rim) { const c = k.split(','); rect(g, +c[0], +c[1], 1, 1, outline); }
+      }
+      for (const k of cells) { const c = k.split(','); rect(g, +c[0], +c[1], 1, 1, fill); }
+    }
 
     /* ---- pieces (art-pixel coordinates on the 38x48 grid, center x = 19) ---- */
     function drawTail(g, wag, raised) {
       const tw = raised ? -2 : (wag || 0);
-      box(g, 26, 39, 6, 2, C.tail, C.out);              // stem from behind her hip
-      // whale fluke rising up, two lobes split by a notch at the top
-      shape(g, [[33, 35], [32, 36], [32, 36], [32, 36], [32, 36], [33, 35], [33, 35]], 32 + tw, C.tail, C.out);
-      rect(g, 34, 31 + tw, 1, 3, C.out);                // notch between the lobes
-      rect(g, 33, 34 + tw, 2, 3, C.tailLt);             // light on the fluke
+      // Whale tail as one silhouette: a thick peduncle (tail stalk) rising from
+      // behind her hip and curving up into the two-lobed fluke.
+      const spans = [
+        [33, 35], [32, 36], [32, 36], [32, 36], [31, 36],   // fluke
+        [30, 35], [29, 34], [28, 33], [27, 32], [27, 31],   // peduncle down to the hip
+      ];
+      shape(g, spans, 32 + tw, C.tail, C.out);
+      rect(g, 34, 31 + tw, 1, 3, C.out);                  // notch between the two fluke lobes
+      rect(g, 33, 33 + tw, 2, 3, C.tailLt);               // light on the fluke
+      rect(g, 30, 37 + tw, 2, 2, C.tailLt);               // light on the peduncle
     }
     function drawLeg(g, x, lift, swing) {
       const lx = x + (swing || 0), ty = 42 - (lift || 0);
@@ -1845,7 +1874,7 @@
         rect(g, x, yH - 2, 1, 1, C.whiteSh);                          // soft shade at the band's base
         rect(g, x, yH - 1, 1, 1, C.out);                              // band bottom outline (against the hair)
       }
-      for (const sx of [11, 15, 19, 23, 27]) {
+      for (const sx of [11, 15, 23, 27]) {   // the centre scallop makes way for the ahoge
         const t = (sx + 0.5 - 19) / 11.6;
         const yH = Math.ceil(20 - 10 * Math.sqrt(1 - t * t) - 0.05);
         const by = yH - 7;                                            // scallop top outline row
@@ -1854,9 +1883,10 @@
         rect(g, sx - 1, by + 1, 3, 2, C.white);
         rect(g, sx - 1, by + 1, 1, 1, C.whiteSh);
       }
-      // ahoge: the loose strand — the only hair above the headdress
-      shape(g, [[15, 17], [12, 16], [10, 13], [10, 10], [11, 11]], 1, C.hair, C.out);
-      rect(g, 13, 2, 2, 1, C.hairLt);
+      // ahoge: the loose strand — starts at the centre of the top of her head
+      // and curls up and outwards, tip pointing away from her head
+      blob(g, [[22, 23], [20, 23], [19, 21], [18, 20]], 1, C.hair, C.out);
+      rect(g, 21, 2, 2, 1, C.hairLt);   // gloss on the curl
       // side bow on her hair (viewer's right): two little wings + a knot
       const wingL = [[29, 30], [28, 30], [27, 30], [28, 30], [29, 30]];
       const wingR = wingL.map(([a, b]) => [61 - b, 61 - a]);
@@ -1914,7 +1944,7 @@
 
   /* ---- pixel-mode engine: canvas loop, ambient lines, dragging ---- */
   const PIX = {
-    active: false, raf: 0, ctx: null, startedAt: 0,
+    active: false, raf: 0, ctx: null, startedAt: 0, scale: 4, flip: false,
     walking: false, dir: 1, held: false, falling: false,
     talkUntil: 0, waveUntil: 0, blinkAt: 0, blinkUntil: 0,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1,
@@ -1990,10 +2020,11 @@
     const step = walking ? Math.floor(t / 110) % 4 : 0;
     const talking = now < PIX.talkUntil;
     const waving = talking || now < PIX.waveUntil;
+    PIX.flip = PIX.dir > 0;   // mirrored when heading right, so the tail trails behind her (away from the walking direction)
     const pose = {
       walk: walking, step,
       held: held, fall: falling,
-      flip: PIX.dir < 0 && walking,
+      flip: PIX.flip,
       armUp: (held || falling) ? 'both' : (waving ? 'wave' : null),
       waveOff: waving ? (Math.floor(t / 150) % 2 ? 1 : -1) : 0,
       talk: talking && (Math.floor(t / 130) % 2 === 0),
@@ -2005,11 +2036,27 @@
     if (!pose.blink && now >= PIX.blinkAt) { PIX.blinkUntil = now + 110; PIX.blinkAt = now + 2400 + Math.random() * 3400; }
   }
 
+  /** Size the pixel canvas on whole device pixels so every art pixel stays crisp.
+      Art pixels are shown at ~3.33 CSS px (a little smaller than the old 4x),
+      rounded to an integer number of device pixels for the current display scale. */
+  function sizePixelCanvas() {
+    const cv = el.pixelCanvas;
+    if (!cv) return;
+    const dpr = window.devicePixelRatio || 1;
+    const n = Math.max(2, Math.round(10 * dpr / 3));   // device px per art pixel
+    PIX.scale = n;
+    cv.width = PIXEL_ART.W;
+    cv.height = PIXEL_ART.H;
+    cv.style.width = (PIXEL_ART.W * n / dpr) + 'px';
+    cv.style.height = (PIXEL_ART.H * n / dpr) + 'px';
+    if (PIX.ctx) PIX.ctx.imageSmoothingEnabled = false;
+  }
+
   function startPixelEngine() {
     if (!el.pixelCanvas) return;
     PIX.active = true;
     PIX.ctx = el.pixelCanvas.getContext('2d');
-    if (PIX.ctx) PIX.ctx.imageSmoothingEnabled = false;
+    sizePixelCanvas();
     PIX.startedAt = performance.now();
     PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
     PIX.talkUntil = 0; PIX.waveUntil = 0; PIX.blinkUntil = 0; PIX.blinkAt = PIX.startedAt + 1700;
@@ -2067,6 +2114,8 @@
   function wirePixelPet() {
     const cv = el.pixelCanvas;
     if (!cv) return;
+    // keep the art pixels crisp if the window moves to a display with another scale
+    window.addEventListener('resize', () => { if (PIX.active) sizePixelCanvas(); });
     let press = null;
     cv.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !PIX.active) return;
@@ -2420,7 +2469,8 @@
       pixelSay, pixelWalk: pixelWalkTo, pixelLines: PIXEL_LINES,
       pixelState: () => ({
         active: PIX.active, walking: PIX.walking, dir: PIX.dir, held: PIX.held, falling: PIX.falling,
-        hover: PIX.hover, bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
+        hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
+        bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
       }),
     };
   }

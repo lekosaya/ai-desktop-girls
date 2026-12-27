@@ -56,14 +56,15 @@ whale icon in the system tray.
   **💬 Chat** button. This is how she starts.
 * **Full panel** — a 1140 × 780 window with the character stage on the left and chat, quick replies and
   stats on the right. Press `Esc` or the `◀` button to fold back into compact mode.
-* **Pixel pet** — a tiny pixel-art Moe (a 168 × 236 transparent window, most of it speech-bubble space)
+* **Pixel pet** — a tiny pixel-art Moe (a 144 × 236 transparent window, most of it speech-bubble space)
   who lives on the bottom edge of your desktop, just above the taskbar. She strolls left and right at
-  random, pauses, turns around, blinks, wags her whale tail and occasionally stops to say something
-  in her little pixel speech bubble. Click her for a boop and a line; drag her anywhere — when you
-  drop her, she falls gently back down to the bottom of whichever display she landed on. She can even
-  walk across monitors if you drag her to another screen. Only her sprite catches mouse clicks; the
-  transparent area around her stays click-through. Open it with the 🐾 button in the title bar, the
-  tray menu, or the `X` key; `Esc` (or the tray's *Open full panel & chat*) brings back the panel.
+  random, pauses, turns around, blinks, wags her big whale tail (which trails behind her as she walks)
+  and occasionally stops to say something in her little pixel speech bubble. Click her for a boop and
+  a line; drag her anywhere — when you drop her, she falls gently back down to the bottom of
+  whichever display she landed on. She can even walk across monitors if you drag her to another
+  screen. Only her sprite catches mouse clicks; the transparent area around her stays click-through.
+  Open it with the 🐾 button in the title bar, the tray menu, or the `X` key; `Esc` (or the tray's
+  *Open full panel & chat*) brings back the panel.
 
 You can drag the window by the title bar in full mode, or by grabbing Moe herself in any mode.
 
@@ -163,16 +164,20 @@ dist/                    Build output (git-ignored; created by the build script)
   keyframes drive breathing, swaying, blinking, ear twitches, the tail swish and one-shot motions (`bounce`, `sway`,
   `squish`, `wave`, `nom`, …); JavaScript swaps facial expressions, steers the head/eyes toward the
   cursor and spawns DOM particles (hearts, sparkles, notes, 💤).
-* **Pixel pet** – `PIXEL_ART` in `app.js` draws a 38 × 48 pixel chibi (palette, shape helpers,
-  walk/held/wave/blink poses) onto a `<canvas>` scaled 4× with `image-rendering: pixelated`. The
-  canvas lives in an otherwise hidden page (`body.pixel`); the main process shrinks the window to
-  168 × 236, puts it on the bottom edge of the display and runs the stroll loop: every 2–4 s she
-  either walks 40–220 px in one direction at 34–56 px/s (the renderer gets `pixel-walk` commands so
-  she animates and faces the right way) or pauses/turns. A small timer in the renderer makes her say
-  one of ~16 pixel-pet lines every 13–29 s in the speech bubble and pauses the stroll while she
-  talks. Dragging uses the same `moe:drag-*` IPC in free-move mode; on drop, gravity in the main
-  loop floats her back to the bottom (`pixel-land`). While she is not hovered or dragged the window
-  is `setIgnoreMouseEvents(true, { forward: true })`, so only the sprite is clickable.
+* **Pixel pet** – `PIXEL_ART` in `app.js` draws a 38 × 48 pixel chibi (palette, shape helpers, an
+  ahoge curling up from the centre of her headdress, a chunky whale tail with a two-lobed fluke,
+  walk/held/wave/blink poses) onto a `<canvas>` with `image-rendering: pixelated`. Each art pixel is
+  drawn on a whole number of device pixels (≈3.33 CSS px — 5 device px per art pixel at 150% display
+  scaling, 3 at 100%), so she stays crisp on any display and is a little smaller than the first
+  version. The canvas lives in an otherwise hidden page (`body.pixel`); the main process shrinks the
+  window to 144 × 236, puts it on the bottom edge of the display and runs the stroll loop: every
+  2–4 s she either walks 40–220 px in one direction at 34–56 px/s (the renderer gets `pixel-walk`
+  commands so she animates and faces the right way — mirrored while heading right so her tail trails
+  behind her) or pauses/turns. A small timer in the renderer makes her say one of ~16 pixel-pet lines
+  every 13–29 s in the speech bubble and pauses the stroll while she talks. Dragging uses the same
+  `moe:drag-*` IPC in free-move mode; on drop, gravity in the main loop floats her back to the bottom
+  (`pixel-land`). While she is not hovered or dragged the window is
+  `setIgnoreMouseEvents(true, { forward: true })`, so only the sprite is clickable.
 * **Main process** – creates a frameless `transparent` `BrowserWindow`, keeps it above other windows
   (toggleable), remembers its position per mode (`window-state.json`), toggles between the pixel /
   compact / full sizes over IPC, and owns the tray icon/menu and the pixel walker/gravity loop. A
@@ -208,10 +213,10 @@ The script:
 5. launches the packaged app in self-test mode (`--smoke`): it pats Moe, chats, exercises the
    DeepSeek AI chat path against a throw-away local mock endpoint (no internet needed), runs a
    (shortened) focus session, switches to compact mode, enters pixel pet mode (checks the 38 × 48
-   canvas at 152 × 192 CSS px, that she starts on the ground, walks on command, speaks, can be
-   dragged, dropped from a height and lands back on the ground at the exact 168 × 236 size with the
-  panel restored afterwards), toggles the
-   night theme, hides/shows to the tray and verifies all 15 checks, saving captures to `docs/`.
+   canvas scaled on whole device pixels, that she starts on the ground, walks on command with her
+   tail behind her, speaks, can be dragged, dropped from a height and lands back on the ground at the
+   exact 144 × 236 size with the panel restored afterwards), toggles the night theme, hides/shows to
+   the tray and verifies all 15 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 

@@ -584,6 +584,35 @@
         <div><strong>Name</strong><span>What should Moe call you?</span></div>
         <input id="setName" class="text-input" type="text" maxlength="20" placeholder="friend">
       </div>
+      <div class="setting-row persona-row">
+        <div><strong>Personality</strong><span>Which kind of dere is Moe today? Changes how she talks, reacts and chatters in pixel pet mode. Deredere is the classic sweet Moe.</span></div>
+      </div>
+      <div class="persona-grid" id="setPersona" role="group" aria-label="Moe's personality">
+        <button type="button" class="persona-card" data-v="deredere" aria-pressed="true">
+          <span class="persona-emoji" aria-hidden="true">💙</span>
+          <span class="persona-text"><strong>Deredere</strong><span class="persona-blurb">Sweet, sunny and openly affectionate — the classic Moe.</span></span>
+        </button>
+        <button type="button" class="persona-card" data-v="tsundere" aria-pressed="false">
+          <span class="persona-emoji" aria-hidden="true">💢</span>
+          <span class="persona-text"><strong>Tsundere</strong><span class="persona-blurb">Prickly outside, soft inside. "I-it's not like I like you or anything!"</span></span>
+        </button>
+        <button type="button" class="persona-card" data-v="kuudere" aria-pressed="false">
+          <span class="persona-emoji" aria-hidden="true">❄️</span>
+          <span class="persona-text"><strong>Kuudere</strong><span class="persona-blurb">Cool, calm and deadpan — quietly caring, rarely flustered.</span></span>
+        </button>
+        <button type="button" class="persona-card" data-v="dandere" aria-pressed="false">
+          <span class="persona-emoji" aria-hidden="true">🌸</span>
+          <span class="persona-text"><strong>Dandere</strong><span class="persona-blurb">Shy and soft-spoken — stammers, blushes and trails off, but very sweet.</span></span>
+        </button>
+        <button type="button" class="persona-card" data-v="himedere" aria-pressed="false">
+          <span class="persona-emoji" aria-hidden="true">👑</span>
+          <span class="persona-text"><strong>Himedere</strong><span class="persona-blurb">A princess at heart — expects praise and headpats, rewards you with affection.</span></span>
+        </button>
+        <button type="button" class="persona-card" data-v="yandere" aria-pressed="false">
+          <span class="persona-emoji" aria-hidden="true">💘</span>
+          <span class="persona-text"><strong>Yandere</strong><span class="persona-blurb">Devoted to the point of obsession — sweetly possessive and a little unhinged.</span></span>
+        </button>
+      </div>
       <div class="setting-row">
         <div><strong>Always on top</strong><span>Stay above other windows (desktop app)</span></div>
         <div class="seg" id="setTop">
@@ -652,7 +681,7 @@
       </div>
     </div>
     <div class="modal-foot">
-      <span class="modal-note" id="modalNote">v1.6.2 · made with 💙 · offline by default — nothing leaves this device</span>
+      <span class="modal-note" id="modalNote">v1.7.0 · made with 💙 · offline by default — nothing leaves this device</span>
       <button class="primary-btn" id="btnSettingsDone">Done</button>
     </div>
   </div>

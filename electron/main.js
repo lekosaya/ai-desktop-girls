@@ -1023,6 +1023,90 @@ async function runSmoke() {
       info: await js(`(() => { const S = window.Moe.state; return { name: S.name, last: S.messages[S.messages.length - 1], speech: document.querySelector('#speech').textContent }; })()`),
     });
 
+    // --- personality menu: pick another "dere" in Settings and check her voice changes
+    const personaOpen = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      document.querySelector('#btnSettings').click();
+      await wait(160);
+      const modal = document.querySelector('#settingsModal');
+      const grid = document.querySelector('#setPersona');
+      const btns = grid ? Array.from(grid.querySelectorAll('button[data-v]')) : [];
+      const act = grid ? grid.querySelector('button.active') : null;
+      const gr = grid ? grid.getBoundingClientRect() : null;
+      const cards = btns.map((b) => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), inGrid: r.left >= gr.left - 1.5 && r.right <= gr.right + 1.5 }; });
+      return {
+        modalOpen: !!modal && !modal.hidden,
+        opts: btns.map((b) => b.dataset.v),
+        labels: btns.map((b) => { const s = b.querySelector('strong'); return s ? s.textContent : ''; }),
+        defaultActive: act ? act.dataset.v : '',
+        exposed: (window.Moe.personalities || []).map((p) => p.id),
+        cards,
+        gridOk: cards.length === 6 && cards.every((c) => c.w >= 100 && c.h >= 44 && c.inGrid),
+      };
+    })()`);
+    const personaPick = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const grid = document.querySelector('#setPersona');
+      const S = window.Moe.state;
+      const tsBtn = grid.querySelector('button[data-v="tsundere"]');
+      if (tsBtn) tsBtn.click();
+      await wait(280);
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      const act = grid.querySelector('button.active');
+      const switchLine = S.messages[S.messages.length - 1];
+      const tsPack = window.Moe.personalityPackage('tsundere');
+      const pressed = tsBtn ? tsBtn.getAttribute('aria-pressed') : '';
+      return {
+        clicked: !!tsBtn, activeTs: act ? act.dataset.v : '', storedTs: stored.personality, pressed,
+        switchOk: switchLine.who === 'moe' && !!tsPack && tsPack.switch.includes(switchLine.text),
+      };
+    })()`);
+    await capture('11-personality.png');
+    const persona = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const S = window.Moe.state;
+      const packCheck = {};
+      for (const id of ['tsundere', 'kuudere', 'dandere', 'himedere', 'yandere']) {
+        const pk = window.Moe.personalityPackage(id);
+        const need = ['greet', 'pat', 'idle', 'pixelIdle', 'switch'];
+        packCheck[id] = !!pk && need.every((k) => Array.isArray(pk[k]) && pk[k].length > 0);
+      }
+      document.querySelector('#btnSettingsDone').click();
+      await wait(140);
+      const chatIn = document.querySelector('#chatInput');
+      chatIn.value = 'hello';
+      document.querySelector('#composer').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+      await wait(1500);
+      const tsLast = S.messages[S.messages.length - 1];
+      const tsPack = window.Moe.personalityPackage('tsundere');
+      const tsReplyOk = tsLast.who === 'moe' && tsPack.greet.some((l) => l.replace('{name}', S.name) === tsLast.text);
+      const tsText = tsLast.text;
+      const tsPrompt = window.Moe.aiPrompt();
+      window.Moe.setPersonality('kuudere');
+      await wait(80);
+      const kuPrompt = window.Moe.aiPrompt();
+      document.querySelector('[data-act="pat"]').click();
+      await wait(360);
+      const kuLast = S.messages[S.messages.length - 1];
+      const kuPack = window.Moe.personalityPackage('kuudere');
+      const kuPatOk = kuLast.who === 'moe' && kuPack.pat.includes(kuLast.text);
+      const kuState = window.Moe.getPersonality();
+      const kuText = kuLast.text;
+      window.Moe.setPersonality('deredere');
+      await wait(80);
+      const backId = window.Moe.getPersonality();
+      const backPrompt = window.Moe.aiPrompt();
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      return {
+        packCheck, tsReplyOk, tsText,
+        tsPromptTsundere: /tsundere/i.test(tsPrompt) && /baka/i.test(tsPrompt),
+        kuState, kuPatOk, kuText,
+        kuPromptKuudere: /kuudere/i.test(kuPrompt) && !/tsundere/i.test(kuPrompt),
+        backId, backPromptDeredere: /sweet, playful/i.test(backPrompt), storedBack: stored.personality,
+      };
+    })()`);
+    steps.push({ step: 'personality', info: Object.assign({}, personaOpen, personaPick, persona) });
+
     // --- optional DeepSeek AI chat, exercised against a local mock endpoint
     //     (the self-test itself never touches the internet)
     try {

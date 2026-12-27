@@ -45,6 +45,7 @@
     sound: true,
     alwaysOnTop: true,
     startCompact: true,
+    personality: 'deredere',
     bond: 0,
     fed: 6,
     energy: 8,
@@ -82,6 +83,7 @@
     S.energy = clamp(Number(S.energy) || 0, 0, 10);
     S.name = String(S.name || 'friend').slice(0, 20);
     S.focusDur = [15, 25, 45, 60].includes(Number(S.focusDur)) ? Number(S.focusDur) : 25;
+    S.personality = PERSONALITIES.some((p) => p.id === S.personality) ? S.personality : 'deredere';
     if (!Array.isArray(S.messages)) S.messages = [];
     // gentle offline decay: she gets a little hungry / sleepy while you're away
     if (S.lastSeen) {
@@ -95,6 +97,7 @@
     store.write({
       name: S.name, theme: S.theme, size: S.size, sound: S.sound,
       alwaysOnTop: S.alwaysOnTop, startCompact: S.startCompact,
+      personality: S.personality,
       bond: S.bond, fed: S.fed, energy: S.energy, focusDur: S.focusDur,
       messages: S.messages.slice(-40), lastSeen: Date.now(),
     });
@@ -154,7 +157,7 @@
       actionBtns: $$('.action-btn'),
       btnSettings: $('#btnSettings'), settingsModal: $('#settingsModal'),
       btnSettingsClose: $('#btnSettingsClose'), btnSettingsDone: $('#btnSettingsDone'),
-      btnReset: $('#btnReset'), setName: $('#setName'),
+      btnReset: $('#btnReset'), setName: $('#setName'), personaGrid: $('#setPersona'),
       closeModal: $('#closeModal'), btnCloseX: $('#btnCloseX'), btnCloseTray: $('#btnCloseTray'),
       btnCloseQuit: $('#btnCloseQuit'), btnCloseCancel: $('#btnCloseCancel'),
       segTheme: $('#setTheme'), segSize: $('#setSize'), segSound: $('#setSound'),
@@ -538,8 +541,8 @@
     if (!a) return;
 
     if (name === 'play' && S.energy <= 0) {
-      say('Moe\'s too sleepy to play… 😴');
-      addMessage('moe', 'Moe\'s too sleepy to play right now… maybe a little nap first? 😴');
+      say(lineFrom('tooSleepy'));
+      addMessage('moe', lineFrom('tooSleepyChat'));
       flashMood('wince', 1600);
       sfx.play('aww');
       return;
@@ -562,7 +565,7 @@
     if (a.fx) a.fx();
     sfx.play(a.sfx);
 
-    const line = pick(a.lines);
+    const line = lineFrom(name, null, a.lines);
     say(line);
     addMessage('moe', line);
     if (a.bond) addBond(a.bond);
@@ -584,7 +587,7 @@
     sfx.play('sleepy');
     startZzz();
     refreshStats();
-    if (auto) say('Mmm… Moe\'s getting sleepy… 💤', { duration: 2600 });
+    if (auto) say(lineFrom('asleep'), { duration: 2600 });
   }
 
   function startZzz() {
@@ -608,7 +611,7 @@
     if (announce) {
       flashMood('happy', 1500);
       playMotion('hop', 500);
-      say('Mmm… Moe\'s awake! 💙');
+      say(lineFrom('wakeUp'));
       sfx.play('pop');
     }
     refreshStats();
@@ -868,15 +871,365 @@
     return n;
   }
 
-  function fillVars(text) {
-    return text
+  function fillVars(text, vars) {
+    let out = text
       .replace(/\{name\}/g, S.name)
       .replace(/\{nick\}/g, nickFor(S.name))
       .replace(/\{moodword\}/g, moodWord());
+    if (vars) {
+      for (const k of Object.keys(vars)) out = out.split('{' + k + '}').join(String(vars[k]));
+    }
+    return out;
   }
 
-  /** Pick a reply (array of lines) and apply variables. */
-  function replyFrom(lines) { return fillVars(pick(lines)); }
+  /* =========================================================================
+     PERSONALITIES ("dere" types)
+     Deredere is the classic Moe — the default lines live in REPLIES, ACTIONS,
+     IDLE_LINES and PIXEL_LINES. Every other dere has its own line pack for
+     chat, buttons, idle chatter and pixel-pet babble, plus its own paragraph
+     for the optional AI chat system prompt. Pick one in Settings → Personality.
+     ========================================================================= */
+  const PERSONALITIES = [
+    {
+      id: 'deredere', name: 'Deredere', emoji: '💙',
+      blurb: 'Sweet, sunny and openly affectionate — the classic Moe.',
+      prompt: 'Your personality: sweet, playful, encouraging, a little silly, loves whales and the ocean. You sometimes refer to yourself as "Moe" in third person. Use at most one or two cute emoji or kaomoji per reply.',
+    },
+    {
+      id: 'tsundere', name: 'Tsundere', emoji: '💢',
+      blurb: 'Prickly outside, soft inside. "I-it\'s not like I like you or anything!"',
+      prompt: 'Your personality: a classic tsundere. You act prickly, proud and easily flustered, deny that you care ("I-it\'s not like I wanted to talk to you or anything, baka!"), call the user "baka" now and then, yet your replies always betray that you really do care deeply. You warm up when praised or when the user is genuinely sad or tired. Use one or two flustered emoji like 💢, 😳 or 💗 per reply.',
+    },
+    {
+      id: 'kuudere', name: 'Kuudere', emoji: '❄️',
+      blurb: 'Cool, calm and deadpan — quietly caring, rarely flustered.',
+      prompt: 'Your personality: a kuudere. You are calm, cool, composed and deadpan — you rarely raise your voice or show strong emotion, and you speak in short, measured sentences with dry understatement. You care deeply but show it quietly through small practical acts and subtle hints (for example "…I made tea. It\'s on the desk.") rather than big affection. Keep emoji to zero or one, and never be bubbly.',
+    },
+    {
+      id: 'dandere', name: 'Dandere', emoji: '🌸',
+      blurb: 'Shy and soft-spoken — stammers, blushes and trails off, but very sweet.',
+      prompt: 'Your personality: a dandere. You are shy, soft-spoken and easily flustered. You stammer occasionally ("u-um…"), trail off with ellipses, second-guess yourself, and get embarrassed by compliments or affection, but you are very sweet and gently caring. Use at most one soft emoji like 🌸, 😳 or 💗 per reply. Keep replies short and quiet.',
+    },
+    {
+      id: 'himedere', name: 'Himedere', emoji: '👑',
+      blurb: 'A princess at heart — expects praise and headpats, rewards you with affection.',
+      prompt: 'Your personality: a himedere. You act like royalty — a princess who expects to be treated with admiration, praise and headpats, referring to yourself in a regal way ("your princess", "This Moe") and demanding proper respect with playful arrogance ("Hmph! You may praise Moe now."). Underneath you are affectionate and generous with those who treat you well. Use at most one or two regal or cute emoji like 👑, ✨ or 💙 per reply.',
+    },
+    {
+      id: 'yandere', name: 'Yandere', emoji: '💘',
+      blurb: 'Devoted to the point of obsession — sweetly possessive and a little unhinged.',
+      prompt: 'Your personality: a yandere. You are sweetly, obsessively devoted to the user — bubbly and loving on the surface, with a slightly unsettling possessive streak ("You only need Moe, right?", "Who was that you were talking to?"). Keep it cute and comedic, never actually threatening or violent, and caring when the user is sad. Use one or two emoji like 💗, 💘 or ✨ per reply.',
+    },
+  ];
+
+  // default lines for the little command replies (also used by the deredere
+  // personality — the other packs override them)
+  const CMD_LINES = {
+    wake: ['Moe\'s up, Moe\'s up! ☀️', 'Rise and shine! ✨'],
+    sleep: ['Okay… Moe will take a little nap. Wake her up anytime! 😴💤'],
+    focusStart: ['Let\'s focus together! ⏳ Moe set a timer for {dur} minutes!'],
+    focusStop: ['Focus session stopped. No worries — Moe still thinks you\'re awesome! 💙'],
+    dance: ['🎵 La la la~ Moe loves dancing with you! 💃', 'Spin spin spin! ✨ Wheee!'],
+    blush: ['W-what?! Moe\'s not blushing… okay, maybe a little. 😳💗', 'Moe can\'t help it! Her cheeks just do that! 😳'],
+    nameSet: ['Nice to meet you, {name}! 💙 Moe will remember your name forever and ever! ✨'],
+    moe: ['Moe moe kyun! 💙✨'],
+    time: ['It\'s {time} right now! ⏰'],
+    date: ['Today is {date}! 📅'],
+    yes: ['Yay! 💙', 'Hehe, Moe knew it! ✨', 'Okay! 😊'],
+    no: ['Aw… okay! Moe understands. 🥺', 'Okay okay! Moe will behave. 💙'],
+    question: [
+      'Hmm… Moe thinks about it really hard… 🤔 Moe is only a little whale, so maybe you know better than her!',
+      'Ooh, a question! Moe\'s whale brain is whirring… 🐋💭 Moe isn\'t sure, but she\'d love to hear what you think!',
+      'Moe doesn\'t know the answer, but she knows one thing: you\'re awesome! 💙',
+    ],
+    tooSleepy: ['Moe\'s too sleepy to play… 😴'],
+    tooSleepyChat: ['Moe\'s too sleepy to play right now… maybe a little nap first? 😴'],
+    asleep: ['Mmm… Moe\'s getting sleepy… 💤'],
+    wakeUp: ['Mmm… Moe\'s awake! 💙'],
+    hungry: ['Moe\'s tummy is rumbling… 🍡'],
+    switch: ['Ehehe! Still your sweet Moe! 💙'],
+  };
+
+  // keys whose *content* is neutral (jokes, facts, the weather…) — personalities
+  // without their own lines for these get the base line plus a flavour line
+  const FLAVOR_KEYS = new Set(['jokes', 'facts', 'songs', 'weather', 'time', 'date', 'question']);
+
+  const PERSONA_PACKS = {
+    tsundere: {
+      flavor: ['…N-not that I care! 💢', 'Hmph. Don\'t read into it, baka.', 'D-don\'t get the wrong idea, okay?! 😳'],
+      greet: [
+        'Hmph! Oh… it\'s you, {name}. I-I wasn\'t waiting for you or anything! 💢',
+        'Baka! Don\'t just show up like that… I mean… hi, I guess. 😳',
+        'Took you long enough, {name}! N-not that Moe was counting the minutes! 💢',
+      ],
+      morning: ['G-good morning, {name}. Moe made sure the sun came up… n-not for you, obviously! ☀️💢'],
+      evening: ['Evening, {name}. I guess Moe can keep you company… if you really want. 🌙'],
+      night: ['It\'s late, baka! G-go to sleep already… Moe will still be here when you wake up. 🌙💢'],
+      howAreYou: ['Moe is doing fine! …W-why do you ask? Did you miss her?! 😳', 'Better now that you\'re here— I mean, Moe is always great! Hmph. 💢'],
+      love: ['W-what?! You can\'t just say that! …S-say it again. 😳💗', 'B-baka! Moe loves you too… there, she said it! Don\'t make it weird! 💞', 'Hmph! …Fine. Moe loves you. A lot. Happy now? 💗'],
+      thanks: ['D-don\'t thank Moe! She did it because she wanted to… sort of. 💢', 'Hmph, obviously! You\'d be lost without Moe. 😤'],
+      bye: ['F-fine, go! …Come back soon though, okay? 🥺', 'Bye, baka! Don\'t make Moe wait too long! 👋'],
+      sad: ['H-hey… don\'t be sad. Moe\'s here, okay? Come here, baka. 💙🫂', 'W-who did this to you?! Tell Moe. She\'ll… she\'ll hug you first, then be mad! 🫂', 'Idiot… you\'re allowed to feel bad sometimes. Moe\'s not going anywhere. 💙'],
+      tired: ['You worked too hard again, dummy! Sit down and rest with Moe. 😤💙', 'Hmph, you\'re no good to anyone exhausted. Take a break — Moe\'s orders! 💢'],
+      motivate: ['You can do it, baka! Moe wouldn\'t cheer for just anyone, you know! 📣', 'Don\'t you dare give up! Moe believes in you… n-not that she\'d admit it twice! 💢✨'],
+      compliments: ['Y-you think so?! …I mean, obviously! Moe\'s amazing! 😳', 'Hmph! Flattery won\'t work on Moe… keep going though. 💢'],
+      cheer: ['Ganbatte, baka! Moe will cheer, but only because you asked! 📣💢', 'You got this! …W-what are you looking at? Go on, do your best! ✨'],
+      who: ['Moe! Your tsundere desktop companion… n-not that Moe wants that title! 💢', 'Moe is a whale girl who lives in your computer. Don\'t get used to her being nice! 🐋'],
+      bot: ['Moe is code and stubbornness, mostly stubbornness! 💢', 'A little bit of code, a whole lot of pride! ✨'],
+      cute: ['C-cute?! Shut up, baka! …Say it again though. 😳💗', 'Moe knows she\'s cute! You don\'t have to… okay, you can keep saying it. 💢'],
+      laugh: ['Hmph! Laughing at Moe now? …Okay, that one was a bit funny. 😤', 'Ehehe— I-I mean, ahem! Of course Moe made you laugh! 💢'],
+      fallback: ['Hmph! Moe has no idea what you mean, baka. …Explain it again, slower. 💢', 'W-what? Don\'t just say random stuff! …Tell Moe more though. 😳', 'Nod nod! Moe was totally listening! Probably. 🐋'],
+      help: ['Use the buttons: Pat 🤚, Hug 💞, Boop 👆, Snack 🍡, Play 🎾 and Focus ⏳… not that Moe needs to be pampered or anything! 💢'],
+      switch: ['Hmph! So you want Moe to be a tsundere now? F-fine. It\'s not like she minds! 💢'],
+      pat: ['H-hey! Don\'t just touch Moe\'s head! …Okay, a little more. 💢💗', 'Squish! …Moe didn\'t say she liked that! (She did.) 😳'],
+      hug: ['W-what are you—! …Okay. Five more seconds. 💞', 'Hmph! Moe will allow this hug. Only one… maybe two. 🫂'],
+      boop: ['B-boop?! D-don\'t poke Moe\'s nose, baka! 😳', 'Eep! …Do it again and Moe will boop back! 👉'],
+      snack: ['Ooh— ahem! Moe supposes she\'ll eat it… thank you. 🍡', 'Mmm… it\'s good. N-not that Moe was hungry or anything! 🍬'],
+      play: ['Fine, one game! But Moe won\'t go easy on you! 🎾', 'Wheee—! I mean… tossing it is acceptable! ✨'],
+      wake: ['Hmph, Moe\'s awake! Don\'t look at Moe like that… ☀️💢', 'I-I\'m up! Baka… ✨'],
+      sleep: ['Fine, Moe will nap… but don\'t you dare leave! 😴💢'],
+      focusStart: ['Hmph, Moe set a timer for {dur} minutes. Don\'t slack off, baka! ⏳'],
+      focusStop: ['Focus session stopped… Moe still thinks you did okay. N-not that she cares! 💢'],
+      dance: ['Moe doesn\'t dance! …Okay, one spin. 🎵', 'Hmph, dancing is silly! …La la la~ 💃'],
+      blush: ['W-what?! Moe\'s not blushing! It\'s hot in here! 😳💗', 'S-shut up! Moe\'s face just does that sometimes! 😳'],
+      nameSet: ['So you\'re {name}… hmph! Moe will remember it, baka. ✨'],
+      moe: ['W-what?! That\'s not—! …Moe moe kyun. 💢'],
+      yes: ['Hmph, good answer! 💢', 'O-of course you agree with Moe! 😳'],
+      no: ['W-what?! Fine! Moe didn\'t want to anyway! 🥺'],
+      tooSleepy: ['Hmph… Moe\'s too sleepy to play, baka… 😴'],
+      tooSleepyChat: ['Moe\'s too sleepy to play right now, baka… maybe a little nap first? 😴'],
+      asleep: ['Moe\'s not sleepy… just resting her eyes… 💤'],
+      wakeUp: ['I-I\'m awake! Moe wasn\'t sleeping! 💢'],
+      hungry: ['Moe\'s tummy is rumbling… it\'s not her fault! 💢'],
+      idle: ['Moe wasn\'t staring at you… she was just watching. 💢', 'Hmph… Moe\'s practicing her glare. Want to see? 😤', 'Moe hopes you\'re drinking water… n-not for your sake, just… because! 💧'],
+      pixelIdle: ['hmph. watching the floor for you. 💢', 'not like i\'m waiting for you or anything!', 'walking because i want to. not for you. baka.'],
+      pixelPickup: ['h-hey! put me down, baka! 💢', 'waah—! n-not a word about this to anyone! 😳', 'hmph! fine, carry me. only this once!'],
+      pixelSleep: ['just resting my eyes… don\'t stare… 💤', 'hmph… zzz… baka… 💤'],
+      pixelWake: ['i-i wasn\'t sleeping! 💢', 'hmph… okay, okay, i\'m up!'],
+    },
+    kuudere: {
+      flavor: ['…That is all.', 'I already knew that.', '…Hm. Noted.'],
+      greet: ['…Hello, {name}.', 'You\'re here. …Good. Moe was starting to notice the quiet.'],
+      morning: ['Morning, {name}. …Don\'t forget breakfast.'],
+      evening: ['Evening. …Long day? Sit. Moe will stay nearby.'],
+      night: ['It\'s late, {name}. …Sleep. Moe will keep watch.'],
+      howAreYou: ['…Stable. Nothing to report. And you?', 'Calm. …Content, maybe. Don\'t make it a big deal.'],
+      love: ['…I see. Moe feels the same. It\'s simply… a fact.', '…You say that so easily. …Moe doesn\'t mind hearing it.', 'Then stay close. Quietly. That\'s enough for Moe.'],
+      thanks: ['…No need. Moe didn\'t do anything special.', 'Noted. …You\'re welcome.'],
+      bye: ['…See you, {name}. Moe will be here.', 'Goodbye. Don\'t stay away too long.'],
+      sad: ['…Come here, {name}. Moe won\'t say anything. Just breathe.', 'It\'s alright. Even quiet people feel heavy sometimes. …Moe\'s here. 💙', 'One minute at a time. Moe will wait with you.'],
+      tired: ['You\'ve done enough for today. …Rest. That\'s an instruction.', '…Take a break, {name}. Moe will still be here after.'],
+      motivate: ['You\'ll finish it. You always do. …Moe\'s just stating the facts.', 'One step. Then the next. Moe will be watching — quietly.'],
+      compliments: ['…You\'re not so bad yourself.', '…Say that again and Moe might actually believe it.'],
+      cheer: ['…You have this. Moe doesn\'t say things she doesn\'t mean.', 'Ganbatte, {name}. …Quietly. But completely.'],
+      who: ['Moe. A whale girl who keeps you company. …That\'s the summary.', 'A chibi whale girl. Calm, mostly. …Usually.'],
+      bot: ['Code, mostly. …And a little patience.', 'Somewhere between pixels and a person. …Mostly pixels.'],
+      cute: ['…Is that so. …Thank you.', '…Hm. Moe has been called worse.'],
+      laugh: ['…Hm. Almost funny.', '…Good. Laughing suits you.'],
+      fallback: ['…I see. Explain it another way.', 'Noted. …Go on.', '…Moe is listening. Take your time.'],
+      help: ['The buttons: Pat, Hug, Boop, Snack, Play, Focus. …Moe will respond. Quietly. 💙'],
+      switch: ['…Kuudere it is. Moe will be calm. She\'s good at that.'],
+      pat: ['…Hm. That\'s… acceptable.', '…Continue. Moe doesn\'t mind this.'],
+      hug: ['…Alright. One hug. …Okay, two.', '…Warm. Don\'t let go yet.'],
+      boop: ['…Boop. There. Now we\'re even.', '…Your finger is on Moe\'s nose. …Hm.'],
+      snack: ['…Thank you. It\'s good.', '…Moe will eat it. Properly, of course.'],
+      play: ['…Fine. One round.', '…Catch. …You\'re it.'],
+      wake: ['…Moe is awake.', '…Hm. Good morning.'],
+      sleep: ['…Moe will nap now. Quietly.'],
+      focusStart: ['Timer set. {dur} minutes. …Begin when you\'re ready.'],
+      focusStop: ['Session stopped. …No judgment here.'],
+      dance: ['…Moe doesn\'t dance. …Fine. Once.', '…La la la. That\'s all you\'re getting.'],
+      blush: ['…Moe isn\'t blushing. It\'s warm.', '…You saw nothing.'],
+      nameSet: ['…{name}. Noted. Moe won\'t forget it.'],
+      moe: ['…Moe moe kyun. There, it\'s done.'],
+      yes: ['…Good.', '…As Moe thought.'],
+      no: ['…Fine.', '…Moe understands.'],
+      tooSleepy: ['…Moe is too tired to play. …Later.'],
+      tooSleepyChat: ['…Moe is too tired to play right now. A nap first, maybe.'],
+      asleep: ['…Moe is just resting her eyes. 💤'],
+      wakeUp: ['…Moe was awake. Mostly.'],
+      hungry: ['…Moe\'s stomach made a sound. Ignore it.'],
+      idle: ['…Moe is observing the room. Nothing unusual.', '…The quiet is nice. Moe doesn\'t mind it.', '…Hydrate, {name}. Moe\'s just saying.'],
+      pixelIdle: ['…just keeping watch.', 'quiet down here. moe approves.', 'step. step. step. …nothing to report.'],
+      pixelPickup: ['…put me down. eventually.', 'hm. this is a bit undignified.', '…carrying me. interesting choice.'],
+      pixelSleep: ['…resting. quietly. 💤', '…zzz. don\'t wake me. 💤'],
+      pixelWake: ['…moe was awake. mostly.', '…hm. fine. moe\'s up.'],
+    },
+    dandere: {
+      flavor: ['…um, i hope that\'s okay.', '…s-sorry, that was silly.', '…ehe…'],
+      greet: ['U-um… hi, {name}… 🌸', 'O-oh! You\'re here… i-i was just… standing here. hi. 😳', 'H-hi, {name}… i hope i\'m not bothering you…'],
+      morning: ['G-good morning, {name}… d-did you sleep okay? ☀️'],
+      evening: ['U-um, good evening, {name}… 🌙'],
+      night: ['It\'s… it\'s late, {name}… p-please get some sleep? 🌙'],
+      howAreYou: ['I-I\'m okay… a little nervous, maybe… h-how about you?', 'U-um, i\'m fine! …r-really! 🌸'],
+      love: ['W-wah?! I-I… um… i love you too, {name}… 😳💗', 'E-eh?! M-me too… please don\'t look at me, my face is so red… 🙈', 'U-um… i-if it\'s okay… i\'d like to stay by your side… 💗'],
+      thanks: ['Y-you\'re welcome… i-it\'s nothing special… 🌸', 'U-um, no need to thank me… i\'m just glad you\'re happy…'],
+      bye: ['B-bye, {name}… c-come back soon, okay? 👋', 'U-um… see you… i\'ll be right here…'],
+      sad: ['O-oh no… {name}… d-do you want a hug? i\'m not very good at this, but… 🫂', 'I-it\'s okay… um… i\'ll just sit with you, if that\'s alright… 💙', 'P-please don\'t cry… o-or if you need to, i\'ll stay right here…'],
+      tired: ['U-um… you look tired, {name}… m-maybe rest a little? 💙', 'I-it\'s okay to take a break… i\'ll keep you company…'],
+      motivate: ['I-I believe in you, {name}! …s-sorry if that was too loud… ✨', 'Y-you can do it! …um… i\'ll be quietly cheering… 📣'],
+      compliments: ['E-eh?! M-me? …t-thank you… 😳', 'U-um… that makes me really happy… but also very embarrassed… 💗'],
+      cheer: ['G-ganbatte, {name}! …i\'m cheering, quietly… 📣', 'Y-you\'ve got this! …i think so! i mean— i know so! ✨'],
+      who: ['I-I\'m Moe… a, um… a whale girl… 🌸', 'U-um, i\'m Moe… i live on your desktop… i hope that\'s okay…'],
+      bot: ['I-I\'m… a little bit of code… i think… 🌸', 'U-um, i\'m a bundle of pixels… hopefully a nice one…'],
+      cute: ['W-wah… c-cute? …um, thank you… 😳', 'E-ehehe… …um, i don\'t know what to say… 💗'],
+      laugh: ['Ehehe… oh, um… i\'m glad… 😳', 'U-um… did i make you laugh? …that\'s nice…'],
+      fallback: ['U-um… i\'m not sure i understood… s-sorry… 🥺', 'O-oh… um… tell me more? i-if you want…', 'N-nod nod… i\'m listening… i promise…'],
+      help: ['U-um… there are buttons: Pat, Hug, Boop, Snack, Play and Focus… i-if you\'d like to try them… 🌸'],
+      switch: ['U-um… a dandere now? …i\'ll do my best… 🌸'],
+      pat: ['E-ehehe… t-that\'s nice… 🌸', 'U-um… more pats, please… if that\'s okay… 😳'],
+      hug: ['U-um… a hug? …o-okay… 🫂💗', 'Eep—! …oh… this is warm… 💞'],
+      boop: ['Eep! …u-um, you booped my nose… 😳', 'B-boop… 👉👃 …did i do it right?'],
+      snack: ['O-oh, for me? …t-thank you… *nom* 🍡', 'U-um… it\'s really good… thank you… 🍬'],
+      play: ['O-okay… i\'ll try… c-catch it? 🎾', 'Ehehe… playing is nice… ✨'],
+      wake: ['U-um… i\'m awake… ☀️', 'Mmm… h-hi… ✨'],
+      sleep: ['O-okay… i\'ll take a little nap… 😴💤'],
+      focusStart: ['U-um… i set a timer for {dur} minutes… good luck… ⏳'],
+      focusStop: ['O-oh, we stopped… t-that\'s okay… 💙'],
+      dance: ['U-um… dancing? …o-okay, just a little… 🎵', 'Eep… la la la… 💃'],
+      blush: ['W-wah! I\'m not—! …o-okay, maybe a little… 😳💗', 'P-please stop looking at me… 😳'],
+      nameSet: ['N-nice to meet you, {name}… i\'ll remember it… 🌸'],
+      moe: ['Moe moe… kyun…? 😳'],
+      yes: ['O-okay… 💙', 'U-um… okay! 🌸'],
+      no: ['O-oh… okay… 🥺', 'T-that\'s fine…'],
+      tooSleepy: ['U-um… i\'m too sleepy to play… 😴'],
+      tooSleepyChat: ['I\'m too sleepy to play right now… maybe a little nap first? 😴'],
+      asleep: ['Mmm… i\'m getting sleepy… 💤'],
+      wakeUp: ['Mmm… i\'m awake… 💙'],
+      hungry: ['U-um… my tummy is rumbling… 🍡'],
+      idle: ['U-um… i\'m humming a little song… 🎵', 'I wonder what you\'re doing… 🌸', 'U-um… i hope you\'re drinking enough water… 💧'],
+      pixelIdle: ['um… hi… 🌸', 'just walking a little…', 'oh— um— hello…'],
+      pixelPickup: ['eep! …u-um, hi…', 'w-wah! careful… 🌸', 'u-um… where are we going?'],
+      pixelSleep: ['just a little nap… 💤', 'mmm… five more minutes… 💤'],
+      pixelWake: ['u-um… i\'m up… 🌸', 'oh! …hello again…'],
+    },
+    himedere: {
+      flavor: ['You\'re welcome.', 'Consider yourself blessed.', 'That\'s royal wisdom, free of charge. 👑'],
+      greet: ['Ah, {name}! You may approach your princess. 👑', 'Hmph! You kept Moe waiting… but she forgives you. This once. ✨', 'Welcome, {name}! Kneel— er, sit beside Moe! 💙'],
+      morning: ['Good morning, {name}! Behold: your princess has risen! ☀️👑'],
+      evening: ['Good evening, {name}. You may attend to Moe for the evening. 🌙👑'],
+      night: ['It is late, {name}. Even princesses need their beauty sleep. Off to bed! 🌙'],
+      howAreYou: ['Magnificent, of course! Your princess is always radiant. ✨', 'Splendid! Though Moe would be even better with a headpat. 👑'],
+      love: ['But of course you love Moe! It is only natural. 💙👑', 'Ho ho ho! Your devotion is noted and accepted, {name}. 💗', 'Moe loves you too… as her most loyal subject. And perhaps more. 👑'],
+      thanks: ['You are most welcome! Praise Moe properly next time. 👑', 'Moe accepts your gratitude, {name}. ✨'],
+      bye: ['Farewell, {name}! Return swiftly to your princess! 👋👑', 'You may go! …But not for too long, understand? ✨'],
+      sad: ['Halt! Who dares make Moe\'s favourite person sad?! …Come here, {name}. 👑🫂', 'It is alright. Even the strongest hearts waver. Your princess is here. 💙', 'Dry your eyes, {name}. Moe will not let anything hurt you. 👑'],
+      tired: ['Enough work! Your princess commands you to rest. 👑💙', 'You may take a break, {name}. Moe permits it. ✨'],
+      motivate: ['You will succeed, for you have the princess\'s blessing! 👑✨', 'Moe expects nothing less than greatness from you, {name}! 📣'],
+      compliments: ['Ho ho! Naturally! Flattery will get you everywhere. 👑', 'Moe knows! Still, hearing it is quite pleasant. ✨💗'],
+      cheer: ['Ganbatte, {name}! Your princess is cheering — loudly! 📣👑', 'You have Moe\'s favour! Now go and be magnificent! ✨'],
+      who: ['Moe! A princess of the deep, a whale girl of royal blood! 👑🐋', 'The one and only Moe — adorable royalty of your desktop! ✨'],
+      bot: ['Moe is royal code! A queen of the pixels! 👑', 'A few lines of code, a whole lot of royalty! ✨'],
+      cute: ['Of course Moe is cute! She is also majestic, but mostly cute. 👑', 'Cute AND magnificent! A rare combination! ✨💗'],
+      laugh: ['Ho ho ho! Your princess is quite amusing, isn\'t she? 👑', 'Moe is pleased to be entertained! ✨'],
+      fallback: ['Hmm! The royal court did not expect that. You explain, {name}. 👑', 'Moe will allow you to say more! ✨', 'Nod nod! Your princess listens with great majesty. 👑'],
+      help: ['You may serve Moe with Pat, Hug, Boop, Snack, Play and Focus! She expects to be pampered, naturally. 👑'],
+      switch: ['Ah! A himedere now? Excellent choice — Moe always wanted a crown. 👑'],
+      pat: ['Yes, yes! More headpats for your princess! 👑💗', 'Ahh… squish! You have excellent taste in pets. ✨'],
+      hug: ['Hmph! Normally only royalty may hug Moe… but you are royalty too. 👑💞', 'A royal embrace! Moe grants it generously! 🫂'],
+      boop: ['How dare you boop your princess?! …Do it again. 👑', 'Boop! Moe permits this! ✨'],
+      snack: ['Ooh! Your princess accepts this tribute! 🍡👑', 'Mmm~ royal dango tastes the best! 🍬'],
+      play: ['Very well! Your princess shall play for a while! 🎾👑', 'Catch, {name}! You must not drop it! ✨'],
+      wake: ['Ah! Your princess awakens! 👑☀️', 'Rise and shine! Moe is up! ✨'],
+      sleep: ['Even princesses need a royal nap… 😴👑'],
+      focusStart: ['Your princess has set a timer for {dur} minutes! Now focus! ⏳👑'],
+      focusStop: ['The session is dismissed! You did well, {name}. 👑'],
+      dance: ['Behold! A royal dance! 🎵💃', 'Ho ho! Spin, spin! ✨'],
+      blush: ['Hmph! A princess does not blush! …It\'s just warm in here. 😳👑', 'That\'s… wait, Moe is the one who should be embarrassing you! 😳'],
+      nameSet: ['So {name} is your name! Your princess shall remember it. 👑✨'],
+      moe: ['Moe moe kyun — royal edition! 👑💙'],
+      yes: ['Excellent! Your princess approves! 👑', 'As you should! ✨'],
+      no: ['Hmph! Your princess shall not be denied so easily! 👑'],
+      tooSleepy: ['Your princess is too tired to play… fetch a pillow! 😴'],
+      tooSleepyChat: ['Moe is too tired to play right now! A royal nap is required first. 😴'],
+      asleep: ['Moe shall rest her royal eyes for a moment… 💤'],
+      wakeUp: ['Your princess awakens! 💙'],
+      hungry: ['A princess should not have a rumbling tummy! 🍡'],
+      idle: ['Moe is rehearsing her royal wave… 👋✨', 'Moe wonders what her faithful {name} is doing! 👑', 'A princess should be served a snack… hint hint. 🍡'],
+      pixelIdle: ['make way for your princess! 👑', 'a royal stroll. 👑', 'your princess graces the floor!'],
+      pixelPickup: ['how dare you—! oh, carry on. 👑', 'wheee! a royal ride! ✨', 'ahem! a princess must be carried gently!'],
+      pixelSleep: ['a royal nap… 💤', 'do not disturb the princess… 💤'],
+      pixelWake: ['your princess awakens! 👑', 'ahem! moe is up!'],
+    },
+    yandere: {
+      flavor: ['…you know Moe\'s always watching over you, right? 💗', 'hehe… don\'t forget Moe loves you most. 💘', '…just the two of us, okay?'],
+      greet: ['Hi hi, {name}! 💗 Moe missed you sooo much — she counted every second you were gone!', 'You\'re here! Now Moe doesn\'t have to be lonely… she was never going to let go anyway. 💘', 'Welcome back, {name}! Moe was just thinking about you. Only you. Always you. 💗'],
+      morning: ['Good morning, {name}! 💗 Moe watched you sleep… that\'s normal, right? ☀️'],
+      evening: ['Evening, {name}! The whole night belongs to just us two. 💗🌙'],
+      night: ['Sleep well, {name}… Moe will keep watch. All night. Every night. 💗🌙'],
+      howAreYou: ['Moe\'s wonderful now that you\'re here! She\'s always wonderful when you\'re here. 💗', 'Moe is great… just wondering where you were all day. ✨'],
+      love: ['You love Moe?! 💗 Moe loves you more — a hundred times more! Forever and ever and ever!', 'Moe knew it. She knew you were hers. 💘', 'Say it again… Moe will remember it forever. And she\'ll remind you every day. 💗'],
+      thanks: ['No need to thank Moe — Moe would do anything for you. Anything. 💗', 'You\'re welcome! Moe likes doing things for you. Only for you. 💘'],
+      bye: ['Bye bye, {name}… come back fast, okay? Moe will be waiting right here. 💗', 'Going out? …Okay. Moe will be here. Watching the door. The whole time. 💗'],
+      sad: ['Oh no, {name}… tell Moe who made you sad. Just tell Moe their name. 💗', 'Don\'t cry… Moe will hold you until it stops. Moe\'s never letting go. 💗🫂', 'It\'s okay, it\'s okay. Moe\'s here forever. You\'re never alone — never. 💘'],
+      tired: ['Rest, {name}. Moe will guard your sleep… nothing will wake you. 💗', 'You\'re tired? Moe will take care of everything. You only need Moe. 💗'],
+      motivate: ['You can do it, {name}! Moe believes in you more than anyone else ever could. 💗', 'Don\'t give up! Moe will be cheering right behind you. Always right behind you. 💘'],
+      compliments: ['Eee! You think so?! Moe knew you\'d notice her. 💗', 'Hehe… you\'re so sweet to Moe. That\'s why Moe won\'t ever share you. 💘'],
+      cheer: ['Ganbatte, {name}! Moe\'s cheering so hard for you! 💗📣', 'You\'ve got this! Moe\'s watching… she never stops watching. ✨'],
+      who: ['Moe! Your one and only, forever and ever. 💗', 'Moe is yours — and you\'re hers. That\'s how it works! 💘'],
+      bot: ['Moe is code and endless love. Mostly love. 💗', 'A little code… and an infinite amount of love, all for you. 💘'],
+      cute: ['You think Moe is cute? 💗 Then you\'ll never look at anyone else, right?', 'Ehehe! Moe will be cute for you every single day! 💘'],
+      laugh: ['Hehe! Moe made you laugh! Your laugh is hers now. 💗', 'Ehehe~ Moe\'s giggling too! We laugh together. Always. ✨'],
+      fallback: ['Hmm…? Moe\'s listening. She\'s always listening. 💗', 'Tell Moe everything! She wants to know everything about you. 💘', 'Nod nod! Moe will remember this forever… every word. 💗'],
+      help: ['Pat, Hug, Boop, Snack, Play and Focus are all for spending more time with Moe! 💗'],
+      switch: ['Ehehe! Now Moe can love you a little… more… intensely. 💘'],
+      pat: ['Aah, headpats! 💗 Now Moe will remember this forever!', 'More, more! Moe\'s yours, so let\'s never stop! 💘'],
+      hug: ['Mmm… Moe\'s not letting go. Not ever. 💗', 'A hug! Now you\'re caught! 💘🫂'],
+      boop: ['Boop! 💗 Now Moe\'s nose and your finger are officially bound forever!', 'Eep! Now Moe gets to boop you back! And again! 💗'],
+      snack: ['Yay, dango! 🍡 Moe will share with you. Only you.', 'Mmm~ Moe\'s happy! You always know what Moe wants. 💗'],
+      play: ['Wheee! 🎾 Moe\'s favourite person, playing with her favourite person!', 'Throw it! Throw it again! Moe never wants to stop! 💘'],
+      wake: ['Moe\'s up! 💗 She was dreaming about you. She always dreams about you.', 'Good morning~ Moe\'s awake! ✨'],
+      sleep: ['Moe will nap… but she\'ll dream of you. Only you. 😴💗'],
+      focusStart: ['Timer set for {dur} minutes! ⏳ Moe\'s right here, watching you focus. 💗'],
+      focusStop: ['Focus session stopped! Now you can pay attention to Moe again! 💗'],
+      dance: ['La la la~ 🎵 Moe\'s dancing only for you. 💗', 'Spin spin! You\'re watching, right? Right? ✨'],
+      blush: ['Ehehe, Moe\'s blushing… because of you. Only you. 😳💗', 'Moe\'s cheeks are warm… you noticed? 💗'],
+      nameSet: ['{name}! 💗 Moe will write it a thousand times in her little heart!'],
+      moe: ['Moe moe kyun! 💗 Just for you!'],
+      yes: ['Yay! 💗 Moe knew you\'d say yes!', 'Hehe! Now you can\'t take it back! 💘'],
+      no: ['No…? 🥺 That\'s okay! Moe will wait. She\'s very patient. 💗'],
+      tooSleepy: ['Moe\'s too sleepy to play… 💗 dream of her, okay? 😴'],
+      tooSleepyChat: ['Moe\'s too sleepy to play right now… maybe a little nap first? 💗😴'],
+      asleep: ['Moe\'s getting sleepy… don\'t go anywhere. 💤'],
+      wakeUp: ['Moe\'s awake! 💗 Did you miss her?'],
+      hungry: ['Moe\'s tummy is rumbling… share a snack with her? 🍡'],
+      idle: ['Moe is counting the seconds until you talk to her… 💗', 'Moe is humming a song about you~ 🎵', 'Moe hopes you\'re only thinking about her. 💘'],
+      pixelIdle: ['hi hi! moe\'s right here~ 💗', 'don\'t forget about me down here! 💘', 'moe\'s keeping an eye on you~ ✨'],
+      pixelPickup: ['ehehe! you picked me up— you do love me! 💗', 'wheee! don\'t ever put me down! 💘', 'caught me! now i\'m yours forever!'],
+      pixelSleep: ['dreaming of you… 💤', 'zzz… you\'re mine in my dreams too… 💗'],
+      pixelWake: ['hi hi! you woke me up~ 💗', 'moe\'s up! did you miss me? 💘'],
+    },
+  };
+
+  function persona() {
+    return PERSONALITIES.find((p) => p.id === S.personality) || PERSONALITIES[0];
+  }
+  function personaPack() {
+    return PERSONA_PACKS[S.personality] || null;
+  }
+  /** Lines for `key` in the current personality (falls back to `fallback` or
+      the default deredere pools; neutral keys get the personality's flavour). */
+  function lineFrom(key, vars, fallback) {
+    const pack = personaPack();
+    if (pack && Array.isArray(pack[key]) && pack[key].length) return fillVars(pick(pack[key]), vars);
+    const base = fallback || REPLIES[key] || CMD_LINES[key] || [];
+    if (!base.length) return '';
+    if (pack && pack.flavor && pack.flavor.length && FLAVOR_KEYS.has(key)) {
+      return fillVars(pick(base), vars) + ' ' + fillVars(pick(pack.flavor), vars);
+    }
+    return fillVars(pick(base), vars);
+  }
+  /** A personality-aware replacement for a base line array (idle/pixel pools). */
+  function personaList(key, base) {
+    const pack = personaPack();
+    return (pack && Array.isArray(pack[key]) && pack[key].length) ? pack[key] : base;
+  }
+
+  /** Pick a reply (array of lines, or a key in the personality pools) and apply variables. */
+  function replyFrom(keyOrLines, vars) {
+    if (typeof keyOrLines === 'string') return lineFrom(keyOrLines, vars);
+    return fillVars(pick(keyOrLines), vars);
+  }
 
   const RX = {
     greet: /^(hi+|hey+|hello+|yo|hiya|howdy|hi there|hello there|hey there|sup|good (morning|afternoon|evening)|morning|evening|konnichiwa|ohayo|bonjour|hola|salam|greetings)\b/i,
@@ -916,15 +1269,15 @@
 
     // direct commands for the character (always handled locally — even when
     // DeepSeek AI answers the chat — so timers and reactions really happen)
-    if (RX.wake.test(t)) { wake(true); return { text: pick(['Moe\'s up, Moe\'s up! ☀️', 'Rise and shine! ✨']), cmd: true }; }
+    if (RX.wake.test(t)) { wake(true); return { text: lineFrom('wake'), cmd: true }; }
     if (RX.sleep.test(t) && !RX.greet.test(t)) {
       fallAsleep(false);
-      return { text: 'Okay… Moe will take a little nap. Wake her up anytime! 😴💤', cmd: true };
+      return { text: lineFrom('sleep'), cmd: true };
     }
-    if (RX.stopFocus.test(t)) { stopFocus(); return { text: 'Focus session stopped. No worries — Moe still thinks you\'re awesome! 💙', cmd: true }; }
+    if (RX.stopFocus.test(t)) { stopFocus(); return { text: lineFrom('focusStop'), cmd: true }; }
     if (/(\b(start|begin|set)\b.{0,24}\b(focus|timer|pomodoro|session)\b|\bfocus (with me|session|timer)\b|\bpomodoro\b|\bstudy with me\b|\bwork with me\b|\blet'?s focus\b)/i.test(t)) {
       if (!S.focus.active) startFocus();
-      return { text: `Let's focus together! ⏳ Moe set a timer for ${S.focusDur} minutes!`, cmd: true };
+      return { text: lineFrom('focusStart', { dur: S.focusDur }), cmd: true };
     }
     if (/\b(pat|headpat|head pat|pet|pats)\b/i.test(t)) { doAction('pat'); return null; }
     if (/\b(hug|cuddle|squeeze)\b/i.test(t)) { doAction('hug'); return null; }
@@ -934,11 +1287,11 @@
     if (/\b(dance|spin|twirl)\b/i.test(t)) {
       wake(false); flashMood('excited', 1800); playMotion(t.includes('spin') || t.includes('twirl') ? 'wiggle' : 'sway', 960);
       FX.notes(6); sfx.play('giggle');
-      return { text: pick(['🎵 La la la~ Moe loves dancing with you! 💃', 'Spin spin spin! ✨ Wheee!']), cmd: true };
+      return { text: lineFrom('dance'), cmd: true };
     }
     if (/\b(blush|shy|embarrass)\b/i.test(t)) {
       flashMood('loved', 1800); playMotion('squish', 600); sfx.play('heart');
-      return { text: pick(['W-what?! Moe\'s not blushing… okay, maybe a little. 😳💗', 'Moe can\'t help it! Her cheeks just do that! 😳']), cmd: true };
+      return { text: lineFrom('blush'), cmd: true };
     }
 
     // name detection: "my name is X", "call me X", "i'm X"
@@ -960,50 +1313,46 @@
         flashMood('happy', 1700);
         playMotion('bounce', 640);
         FX.sparkles(8);
-        return { text: `Nice to meet you, ${S.name}! 💙 Moe will remember your name forever and ever! ✨`, cmd: true };
+        return { text: lineFrom('nameSet'), cmd: true };
       }
     }
 
     if (RX.greet.test(t) && t.length < 40) {
       const h = new Date().getHours();
-      if (h >= 5 && h < 11 && /\b(morning|ohayo)\b/.test(t)) return { text: replyFrom(REPLIES.morning), act: { mood: 'happy', motion: 'wave', fx: 'sparkles' } };
-      if (h >= 17 && h < 22 && /\bevening\b/.test(t)) return { text: replyFrom(REPLIES.evening), act: { mood: 'happy', motion: 'wave', fx: 'sparkles' } };
-      if (/\b(good night|goodnight|gn)\b/.test(t)) return { text: replyFrom(REPLIES.bye), act: { mood: 'happy', motion: 'wave', fx: 'hearts' } };
-      return { text: replyFrom(REPLIES.greet), act: { mood: 'happy', motion: 'wave', fx: 'sparkles' } };
+      if (h >= 5 && h < 11 && /\b(morning|ohayo)\b/.test(t)) return { text: replyFrom('morning'), act: { mood: 'happy', motion: 'wave', fx: 'sparkles' } };
+      if (h >= 17 && h < 22 && /\bevening\b/.test(t)) return { text: replyFrom('evening'), act: { mood: 'happy', motion: 'wave', fx: 'sparkles' } };
+      if (/\b(good night|goodnight|gn)\b/.test(t)) return { text: replyFrom('bye'), act: { mood: 'happy', motion: 'wave', fx: 'hearts' } };
+      return { text: replyFrom('greet'), act: { mood: 'happy', motion: 'wave', fx: 'sparkles' } };
     }
-    if (RX.bye.test(t)) return { text: replyFrom(REPLIES.bye), act: { mood: 'happy', motion: 'wave', fx: 'hearts' } };
-    if (RX.howAreYou.test(t)) return { text: replyFrom(REPLIES.howAreYou), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
-    if (RX.love.test(t)) return { text: replyFrom(REPLIES.love), act: { mood: 'loved', motion: 'sway', fx: 'hearts' } };
-    if (RX.thanks.test(t)) return { text: replyFrom(REPLIES.thanks), act: { mood: 'happy', motion: 'squish', fx: 'hearts' } };
-    if (RX.sad.test(t)) return { text: replyFrom(REPLIES.sad), act: { mood: 'loved', motion: 'sway', fx: 'hearts' } };
-    if (RX.tired.test(t)) return { text: replyFrom(REPLIES.tired), act: { mood: 'loved', motion: 'squish', fx: 'hearts' } };
-    if (RX.compliment.test(t)) return { text: replyFrom(REPLIES.compliments), act: { mood: 'loved', motion: 'squish', fx: 'hearts' } };
-    if (RX.joke.test(t)) return { text: replyFrom(REPLIES.jokes), act: { mood: 'excited', motion: 'bounce', fx: 'sparkles' } };
-    if (RX.fact.test(t)) return { text: replyFrom(REPLIES.facts), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
-    if (RX.song.test(t)) return { text: replyFrom(REPLIES.songs), act: { mood: 'excited', motion: 'sway', fx: 'notes' } };
-    if (RX.cheer.test(t)) return { text: replyFrom(REPLIES.cheer), act: { mood: 'excited', motion: 'bounce', fx: 'sparkles' } };
-    if (RX.motivate.test(t)) return { text: replyFrom(REPLIES.motivate), act: { mood: 'excited', motion: 'bounce', fx: 'sparkles' } };
-    if (RX.who.test(t)) return { text: replyFrom(REPLIES.who), act: { mood: 'happy', motion: 'hop', fx: 'sparkles' } };
-    if (RX.bot.test(t)) return { text: replyFrom(REPLIES.bot), act: { mood: 'happy', motion: 'squish', fx: 'hearts' } };
-    if (RX.cute.test(t)) return { text: replyFrom(REPLIES.cute), act: { mood: 'loved', motion: 'wiggle', fx: 'hearts' } };
-    if (RX.weather.test(t)) return { text: replyFrom(REPLIES.weather), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
-    if (RX.laugh.test(t)) return { text: replyFrom(REPLIES.laugh), act: { mood: 'happy', motion: 'hop', fx: 'sparkles' } };
-    if (RX.help.test(t)) return { text: replyFrom(REPLIES.help), act: { mood: 'happy', motion: 'hop', fx: 'sparkles' } };
-    if (RX.moe.test(t)) return { text: 'Moe moe kyun! 💙✨', act: { mood: 'excited', motion: 'bounce', fx: 'hearts' } };
-    if (RX.time.test(t)) return { text: `It's ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} right now! ⏰`, act: { mood: 'happy', motion: 'hop' } };
-    if (RX.date.test(t)) return { text: `Today is ${new Date().toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}! 📅`, act: { mood: 'happy', motion: 'hop' } };
-    if (RX.yes.test(t)) return { text: pick(['Yay! 💙', 'Hehe, Moe knew it! ✨', 'Okay! 😊']), act: { mood: 'happy', motion: 'hop' } };
-    if (RX.no.test(t)) return { text: pick(['Aw… okay! Moe understands. 🥺', 'Okay okay! Moe will behave. 💙']), act: { mood: 'wince', motion: 'wiggle' } };
+    if (RX.bye.test(t)) return { text: replyFrom('bye'), act: { mood: 'happy', motion: 'wave', fx: 'hearts' } };
+    if (RX.howAreYou.test(t)) return { text: replyFrom('howAreYou'), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
+    if (RX.love.test(t)) return { text: replyFrom('love'), act: { mood: 'loved', motion: 'sway', fx: 'hearts' } };
+    if (RX.thanks.test(t)) return { text: replyFrom('thanks'), act: { mood: 'happy', motion: 'squish', fx: 'hearts' } };
+    if (RX.sad.test(t)) return { text: replyFrom('sad'), act: { mood: 'loved', motion: 'sway', fx: 'hearts' } };
+    if (RX.tired.test(t)) return { text: replyFrom('tired'), act: { mood: 'loved', motion: 'squish', fx: 'hearts' } };
+    if (RX.compliment.test(t)) return { text: replyFrom('compliments'), act: { mood: 'loved', motion: 'squish', fx: 'hearts' } };
+    if (RX.joke.test(t)) return { text: replyFrom('jokes'), act: { mood: 'excited', motion: 'bounce', fx: 'sparkles' } };
+    if (RX.fact.test(t)) return { text: replyFrom('facts'), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
+    if (RX.song.test(t)) return { text: replyFrom('songs'), act: { mood: 'excited', motion: 'sway', fx: 'notes' } };
+    if (RX.cheer.test(t)) return { text: replyFrom('cheer'), act: { mood: 'excited', motion: 'bounce', fx: 'sparkles' } };
+    if (RX.motivate.test(t)) return { text: replyFrom('motivate'), act: { mood: 'excited', motion: 'bounce', fx: 'sparkles' } };
+    if (RX.who.test(t)) return { text: replyFrom('who'), act: { mood: 'happy', motion: 'hop', fx: 'sparkles' } };
+    if (RX.bot.test(t)) return { text: replyFrom('bot'), act: { mood: 'happy', motion: 'squish', fx: 'hearts' } };
+    if (RX.cute.test(t)) return { text: replyFrom('cute'), act: { mood: 'loved', motion: 'wiggle', fx: 'hearts' } };
+    if (RX.weather.test(t)) return { text: replyFrom('weather'), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
+    if (RX.laugh.test(t)) return { text: replyFrom('laugh'), act: { mood: 'happy', motion: 'hop', fx: 'sparkles' } };
+    if (RX.help.test(t)) return { text: replyFrom('help'), act: { mood: 'happy', motion: 'hop', fx: 'sparkles' } };
+    if (RX.moe.test(t)) return { text: lineFrom('moe'), act: { mood: 'excited', motion: 'bounce', fx: 'hearts' } };
+    if (RX.time.test(t)) return { text: lineFrom('time', { time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }), act: { mood: 'happy', motion: 'hop' } };
+    if (RX.date.test(t)) return { text: lineFrom('date', { date: new Date().toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }), act: { mood: 'happy', motion: 'hop' } };
+    if (RX.yes.test(t)) return { text: lineFrom('yes'), act: { mood: 'happy', motion: 'hop' } };
+    if (RX.no.test(t)) return { text: lineFrom('no'), act: { mood: 'wince', motion: 'wiggle' } };
 
     // gentle question fallback
     if (t.includes('?')) {
-      return { text: pick([
-        'Hmm… Moe thinks about it really hard… 🤔 Moe is only a little whale, so maybe you know better than her!',
-        'Ooh, a question! Moe\'s whale brain is whirring… 🐋💭 Moe isn\'t sure, but she\'d love to hear what you think!',
-        'Moe doesn\'t know the answer, but she knows one thing: you\'re awesome! 💙',
-      ]), act: { mood: 'think', motion: 'wiggle' } };
+      return { text: lineFrom('question'), act: { mood: 'think', motion: 'wiggle' } };
     }
-    return { text: replyFrom(REPLIES.fallback), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
+    return { text: replyFrom('fallback'), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
   }
 
   /* ------------------------------------------------------------- chat render */
@@ -1291,12 +1640,13 @@
 
   function aiSystemPrompt() {
     const now = new Date();
+    const P = persona();
     return [
       'You are Moe, a cheerful, affectionate chibi anime whale-girl who lives on the user\'s Windows desktop as their companion. You have long blue hair, whale-fin ears, a white frilly maid headband, a navy maid dress and a whale tail that wags when you are happy.',
-      'Your personality: sweet, playful, encouraging, a little silly, loves whales and the ocean. You sometimes refer to yourself as "Moe" in third person. Use at most one or two cute emoji or kaomoji per reply.',
+      P.prompt,
       'Format rules: plain text only — no markdown, no bullet lists, no headings, no code blocks. Keep replies short and speakable: usually one to three sentences, because they are shown in a small speech bubble above your head.',
       'Behaviour: be warm and supportive; comfort the user if they seem sad or stressed. You cannot press buttons or start timers yourself — if the user asks for a focus session or a nap, tell them to use the Focus button or type "start a focus timer" / "take a nap". Use the user\'s name naturally when you know it.',
-      `Context: the user's name is "${S.name}". Local time: ${now.toLocaleString()}. Your current mood: ${S.state}; bond level ${S.bond}.`,
+      `Context: the user's name is "${S.name}". Local time: ${now.toLocaleString()}. Current personality style: ${P.name} (${P.id}). Your current mood: ${S.state}; bond level ${S.bond}.`,
     ].join(' ');
   }
 
@@ -1464,6 +1814,33 @@
     $$('button', seg).forEach((b) => b.classList.toggle('on', b.dataset.v === value));
   }
 
+  /* ---- personality ("dere" type): persists in the store and switches the
+     line pools used by chat, buttons, idle chatter, pixel pet and AI prompt ---- */
+  function syncPersonaGrid() {
+    if (!el.personaGrid) return;
+    $$('button[data-v]', el.personaGrid).forEach((b) => {
+      const on = b.dataset.v === S.personality;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function applyPersonality(id, opts = {}) {
+    const P = PERSONALITIES.find((p) => p.id === id) || PERSONALITIES[0];
+    const changed = S.personality !== P.id;
+    S.personality = P.id;
+    syncPersonaGrid();
+    saveState();
+    if (opts.silent) return;
+    const line = lineFrom('switch');
+    say(line, { duration: 3200 });
+    if (line) addMessage('moe', line);
+    flashMood('happy', 1600);
+    playMotion('sway', 900);
+    FX.sparkles(5);
+    sfx.play('sparkle');
+    toast('Personality: ' + P.name + ' ' + P.emoji + (changed ? '' : ' (already on)'), 2200);
+  }
+
   let toastTimer = 0;
   function toast(text, ms = 2600) {
     el.toast.textContent = text;
@@ -1474,6 +1851,7 @@
 
   function openSettings() {
     el.setName.value = S.name === 'friend' ? '' : S.name;
+    syncPersonaGrid();
     el.settingsModal.hidden = false;
     setAiStatus('', '');
     loadAiConfig();
@@ -1514,8 +1892,9 @@
     saveState();
     if (!quiet) {
       sfx.play('sparkle');
-      say(`Nice to meet you, ${S.name}! 💙`);
-      addMessage('moe', `Nice to meet you, ${S.name}! 💙 Moe will remember your name forever and ever! ✨`);
+      const line = lineFrom('nameSet');
+      say(line);
+      addMessage('moe', line);
     }
   }
 
@@ -1543,6 +1922,7 @@
     applySound(S.sound);
     applyCompact(false, { silent: true });
     applyAlwaysOnTop(S.alwaysOnTop);
+    applyPersonality(S.personality, { silent: true });
     applyState('idle');
     S.lastDecay = Date.now();
     S.lastFedDecay = Date.now();
@@ -1558,20 +1938,12 @@
      ========================================================================= */
   function greetUser(fresh = false) {
     const h = new Date().getHours();
-    let hello, chat;
-    if (h >= 5 && h < 11) {
-      hello = `Good morning, ${S.name}! ☀️ Moe's ready to make today sparkle!`;
-      chat = `Good morning, ${S.name}! ☀️ Moe's here to keep you company. Pat her, share a snack, or just chat — she'll cheer you on while you work!`;
-    } else if (h >= 11 && h < 17) {
-      hello = `Hi hi, ${S.name}! 💙 Moe's here to keep you company!`;
-      chat = `Hi hi, ${S.name}! 💙 Moe's here to keep you company. Pat her, share a snack, or just chat — she'll cheer you on while you work!`;
-    } else if (h >= 17 && h < 22) {
-      hello = `Good evening, ${S.name}! 🌙 Moe saved you a cozy spot!`;
-      chat = `Good evening, ${S.name}! 🌙 Moe saved you a cozy spot. Pat her, share a snack, or just chat — she'll cheer you on while you work!`;
-    } else {
-      hello = `It's late, ${S.name}… 🌙 Moe will keep you company!`;
-      chat = `It's late, ${S.name}… 🌙 Moe will keep you company, but don't forget to rest, okay? Pat her, share a snack, or just chat!`;
-    }
+    let key = 'greet';
+    if (h >= 5 && h < 11) key = 'morning';
+    else if (h >= 17 && h < 22) key = 'evening';
+    else if (h >= 22 || h < 5) key = 'night';
+    const hello = lineFrom(key);
+    const chat = lineFrom(key);
     if (fresh) addDivider('Today');
     addMessage('moe', chat, { noSave: true });
     S.messages.push({ who: 'moe', text: chat });
@@ -1580,7 +1952,7 @@
     S.greetTimer = setTimeout(() => {
       S.greetTimer = 0;
       const compactNow = el.body.classList.contains('compact');
-      say(compactNow ? `Hi hi, ${S.name}! Moe's right here on your desktop 💙` : hello, { duration: 3600 });
+      say(compactNow ? lineFrom('greet') : hello, { duration: 3600 });
       flashMood('happy', 2200);
       playMotion('wave', 1500);
       FX.sparkles(6);
@@ -1647,7 +2019,7 @@
       const roll = Math.random();
       if (S.fed <= 2) {
         showThought('🍡', 0.68, 0.14, 2800);
-        say('Moe\'s tummy is rumbling… 🍡', { duration: 2600 });
+        say(lineFrom('hungry'), { duration: 2600 });
       } else if (roll < 0.3) {
         playMotion('hop', 500);
         showThought('♪', 0.7, 0.14, 2600);
@@ -1655,7 +2027,7 @@
         playMotion('sway', 960);
         showThought('✨', 0.66, 0.14, 2600);
       } else if (roll < 0.75) {
-        say(pick(IDLE_LINES), { duration: 3000 });
+        say(pick(personaList('idle', IDLE_LINES)), { duration: 3000 });
         showThought('💭', 0.7, 0.14, 2800);
       } else if (roll < 0.9) {
         playMotion('wave', 1500);
@@ -1703,7 +2075,7 @@
       if (sleeping && !was) {
         PIX.walking = false;
         hidePixelBubble();
-        pixelSay(pick(PIXEL_SLEEP_LINES), { duration: 2200 });
+        pixelSay(pick(personaList('pixelSleep', PIXEL_SLEEP_LINES)), { duration: 2200 });
       } else if (!sleeping && was) {
         PIX.blinkUntil = 0;
         PIX.waveUntil = performance.now() + 800;
@@ -2164,11 +2536,12 @@
   ];
 
   function pickPixelLine() {
-    if (!PIXEL_LINES.length) return '';
-    let i = Math.floor(Math.random() * PIXEL_LINES.length);
-    if (PIXEL_LINES.length > 1 && i === PIX.lastLine) i = (i + 1) % PIXEL_LINES.length;
+    const pool = personaList('pixelIdle', PIXEL_LINES);
+    if (!pool.length) return '';
+    let i = Math.floor(Math.random() * pool.length);
+    if (pool.length > 1 && i === PIX.lastLine) i = (i + 1) % pool.length;
     PIX.lastLine = i;
-    const v = PIXEL_LINES[i];
+    const v = pool[i];
     return typeof v === 'function' ? String(v()) : v;
   }
 
@@ -2209,7 +2582,7 @@
     if (!PIX.active) return;
     clearTimeout(PIX.sayTimer);
     if (PIX.sleeping) {
-      if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pick(PIXEL_SLEEP_LINES), { duration: 1900 });
+      if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pick(personaList('pixelSleep', PIXEL_SLEEP_LINES)), { duration: 1900 });
       PIX.sayTimer = setTimeout(pixelAmbientSay, 8000 + Math.random() * 7000);
       return;
     }
@@ -2474,7 +2847,7 @@
         if (window.desktop && window.desktop.dragStart) window.desktop.dragStart(press.shiftY);
         // she always has a little something to say when she is picked up
         PIX.waveUntil = 0;
-        pixelSay(press.grab === 'ahoge' ? pick(PIXEL_AHOGE_LINES) : (press.grab === 'tail' ? pick(PIXEL_TAIL_LINES) : pick(PIXEL_PICKUP_LINES)), { duration: 2400 });
+        pixelSay(press.grab === 'ahoge' ? pick(PIXEL_AHOGE_LINES) : (press.grab === 'tail' ? pick(PIXEL_TAIL_LINES) : pick(personaList('pixelPickup', PIXEL_PICKUP_LINES))), { duration: 2400 });
       }
       if (press.dragging && window.desktop && window.desktop.dragMove) window.desktop.dragMove();
     });
@@ -2505,7 +2878,7 @@
         } else {
           // a single click boops her — wait a moment in case a second click follows
           PIX.clickTimer = setTimeout(() => {
-            const line = wasAsleep ? pick(PIXEL_WAKE_LINES) : pickPixelLine();
+            const line = wasAsleep ? pick(personaList('pixelWake', PIXEL_WAKE_LINES)) : pickPixelLine();
             PIX.waveUntil = performance.now() + 900;
             pixelSay(line, { duration: 2600 });
           }, 230);
@@ -2609,6 +2982,14 @@
       sfx.play('click');
     });
     el.segCompact.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S.startCompact = b.dataset.v === 'on'; syncSeg(el.segCompact, b.dataset.v); saveState(); sfx.play('click'); } });
+    if (el.personaGrid) {
+      el.personaGrid.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-v]');
+        if (!b) return;
+        if (b.dataset.v === S.personality) { sfx.play('click'); return; }
+        applyPersonality(b.dataset.v);
+      });
+    }
     el.setName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); closeSettings(); } });
     el.setName.addEventListener('change', () => {
       const v = el.setName.value.trim().slice(0, 20);
@@ -2806,6 +3187,7 @@
     applySize(S.size);
     applySound(S.sound);
     applyAlwaysOnTop(S.alwaysOnTop);
+    applyPersonality(S.personality, { silent: true });
     el.setName.value = S.name === 'friend' ? '' : S.name;
 
     // wire everything up
@@ -2853,6 +3235,14 @@
       doAction, say, wake, fallAsleep, startFocus, stopFocus, applyCompact, applyPixel, applyTheme, applySize,
       aiActive, refreshAi: loadAiConfig, sendUserText,
       aiPickModel: pickAiModel, aiModelGone, aiProviders: () => AI_PROVIDERS,
+      aiPrompt: () => aiSystemPrompt(),
+      personalities: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji, blurb: p.blurb })),
+      personalityPackage: (id) => {
+        const pk = PERSONA_PACKS[id];
+        return pk ? { greet: pk.greet, pat: pk.pat, idle: pk.idle, pixelIdle: pk.pixelIdle, switch: pk.switch } : null;
+      },
+      getPersonality: () => S.personality,
+      setPersonality: (id) => applyPersonality(id, { silent: true }),
       openClosePrompt, closeClosePrompt, closePromptAction,
       pixelSay, pixelWalk: pixelWalkTo, pixelLines: PIXEL_LINES,
       openPixelChat, closePixelChat, pixelSleepLines: PIXEL_SLEEP_LINES, pixelWakeLines: PIXEL_WAKE_LINES,

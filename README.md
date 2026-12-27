@@ -23,6 +23,10 @@ talk through her using your own API key.
 | --- | --- | --- |
 | ![Pixel pet nap](docs/screenshot-pixel-nap.png) | ![Pixel pet chat](docs/screenshot-pixel-chat.png) | ![Close prompt](docs/screenshot-close-prompt.png) |
 
+| Personality picker (Settings) |
+| --- |
+| ![Personality menu](docs/screenshot-personality.png) |
+
 | Picked up by her tail |
 | --- |
 | ![Pixel pet dangling from her tail](docs/screenshot-pixel-tail.png) |
@@ -51,12 +55,13 @@ whale icon in the system tray.
 
 | | |
 | --- | --- |
-| 🐋 **Floating desktop pet** — frameless, transparent, draggable and always-on-top by default. Empty transparent areas are click-through, so she never gets in the way of your desktop. | 💬 **Offline chat** — a hand-written personality with ~20 intents: greetings, jokes, whale facts, compliments, motivation, comfort, time/date, and she remembers your name. |
+| 🐋 **Floating desktop pet** — frameless, transparent, draggable and always-on-top by default. Empty transparent areas are click-through, so she never gets in the way of your desktop. | 💬 **Offline chat** — a hand-written personality with ~20 intents: greetings, jokes, whale facts, compliments, motivation, comfort, time/date, and she remembers your name — all spoken in whichever personality you picked. |
 | 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
 | 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
+| 🎭 **Personality menu** — in **Settings → Personality** pick which kind of *dere* Moe is: **Deredere** (the default: sweet, sunny, openly affectionate classic Moe), **Tsundere** (prickly outside, soft inside, "b-baka!"), **Kuudere** (cool, calm, deadpan and quietly caring), **Dandere** (shy, stammering, easily flustered), **Himedere** (a princess who expects praise and headpats) or **Yandere** (sweetly, comically obsessive). Her choice is remembered and switches her voice everywhere: offline chat replies, the dock buttons (pat/hug/boop/snack/play), idle murmurs, the greeting, pixel-pet babble/pickup/wake/sleep lines, and the AI system prompt when AI chat is on. Switching plays an in-character line so you hear the new voice straight away. | 🚪 **Close prompt** — clicking the ✕ in the title bar (or pressing Alt+F4 / the taskbar close button) asks whether to **leave Moe running in the background** (she hides in the system tray and keeps going) or to **close her completely**, with Cancel / `Esc` to back out. In pixel-pet mode Alt+F4 shows the same choice as a native dialog. |
 | 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: she says one of her pickup lines when you lift her, her eyes look down and glance around while she's in the air, and when you drop her she floats back down to the bottom. Grab her **by her ahoge** (the loose strand on top of her head) and she instead dangles from it — the ahoge stretches, her body hangs below and sways, her legs dangle — with her own set of ahoge complaints. Grab her **by her whale tail** and she flips upside down instead: the tail keeps its normal length and stands upright at the top of the canvas as the handle, her whole body hangs below it feet-up and sways, and she protests with a handful of tail lines. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. Only the sprite itself catches the mouse — the space around her is click-through. |
-| 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. | 🚪 **Close prompt** — clicking the ✕ in the title bar (or pressing Alt+F4 / the taskbar close button) asks whether to **leave Moe running in the background** (she hides in the system tray and keeps going) or to **close her completely**, with Cancel / `Esc` to back out. In pixel-pet mode Alt+F4 shows the same choice as a native dialog. |
-| ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (Moe's persona prompt, your name and recent chat history go along with them) and shown in her speech bubble. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
+| 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. | |
+| ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (Moe's persona prompt — including the personality you picked — your name and recent chat history go along with them) and shown in her speech bubble. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
 
 ### Three modes
 
@@ -185,6 +190,18 @@ dist/                    Build output (git-ignored; created by the build script)
   keyframes drive breathing, swaying, blinking, ear twitches, the tail swish and one-shot motions (`bounce`, `sway`,
   `squish`, `wave`, `nom`, …); JavaScript swaps facial expressions, steers the head/eyes toward the
   cursor and spawns DOM particles (hearts, sparkles, notes, 💤).
+* **Personalities** – `PERSONALITIES` in `app.js` lists the six dere types (id, name, emoji, blurb
+  and the paragraph used for the optional AI chat system prompt). Deredere uses the built-in default
+  line pools (`REPLIES`, `ACTIONS[].lines`, `CMD_LINES`, `IDLE_LINES`, `PIXEL_LINES`); each other type
+  has a `PERSONA_PACKS[id]` pack that overrides chat intents, command replies, action lines
+  (`pat`/`hug`/`boop`/`snack`/`play`), idle chatter (`idle`) and pixel-pet lines (`pixelIdle`,
+  `pixelPickup`, `pixelSleep`, `pixelWake`) plus a `flavor` line appended to neutral content (jokes,
+  facts, songs, weather, time, date, question fallbacks). Every line goes through `lineFrom(key)` /
+  `personaList(key, base)`, which look up the current personality's pack first; a `switch` line is
+  said when you pick a new personality. The choice is stored as `personality` in
+  `localStorage` (`deepseek-moe:v1`) and validated on load (unknown ids fall back to deredere;
+  *Reset Moe* restores the default). `window.Moe` exposes `personalities`, `personalityPackage`,
+  `getPersonality`, `setPersonality` and `aiPrompt` for debugging and the self-test.
 * **Pixel pet** – `PIXEL_ART` in `app.js` draws a 38 × 48 pixel chibi (palette, shape helpers, an
   ahoge curling up from the centre of her headdress, a chunky whale tail with a two-lobed fluke,
   walk/held/wave/blink/nap poses) onto a `<canvas>` with `image-rendering: pixelated`. Each art pixel is
@@ -261,7 +278,10 @@ The script:
 3. assembles `dist\DeepSeek Moe-win32-x64\` with the app in `resources\app`, trims unused locales and
    renames `electron.exe` to `DeepSeek Moe.exe`;
 4. stamps the exe icon and version info with `rcedit`;
-5. launches the packaged app in self-test mode (`--smoke`): it pats Moe, chats, exercises the
+5. launches the packaged app in self-test mode (`--smoke`): it pats Moe, chats, opens Settings to
+   check the Personality menu (six cards, Deredere selected by default, clicking Tsundere persists
+   the choice, plays a switch line, answers a greeting in tsundere voice and changes the AI prompt,
+   a pat under Kuudere uses her line, then back to Deredere), exercises the
    DeepSeek AI chat path against a throw-away local mock endpoint (no internet needed), runs a
    (shortened) focus session, switches to compact mode, enters pixel pet mode (checks the 38 × 48
    canvas scaled on whole device pixels, that she starts on the ground, walks on command with her
@@ -272,7 +292,7 @@ The script:
    closes back to the exact pet window; the panel is restored afterwards), toggles the night theme,
    checks the Settings AI buttons aren't clipped, exercises the ✕ close prompt (tray vs quit options,
    Cancel / ✕ / Esc, Alt+F4 routing, the background option hiding to the tray and showing again),
-   hides/shows to the tray and verifies all 16 checks, saving captures to `docs/`.
+   hides/shows to the tray and verifies all 17 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 

@@ -886,17 +886,18 @@ ipcMain.on('moe:hide', () => {
 
 ipcMain.on('moe:quit', () => quitApp());
 
-ipcMain.on('moe:drag-start', (_e, shiftY) => {
+ipcMain.on('moe:drag-start', (_e, shiftX, shiftY) => {
   if (!win || win.isDestroyed()) return;
   if (winState.pixel && PIXEL.chatOpen) return;
   const p = screen.getCursorScreenPoint();
   const b = win.getBounds();
-  // shiftY: the renderer drew the grabbed part higher in the canvas after a
-  // pose change (grabbing her tail flips her upside down and redraws the tail
-  // at the top), so move the window down by that much to keep the grabbed
-  // part (her tail) exactly under the cursor while dragging
-  const shift = Number.isFinite(shiftY) ? shiftY : 0;
-  drag = { dx: p.x - b.x, dy: p.y - b.y - shift };
+  // shiftX / shiftY: the renderer redrew the grabbed part at a new spot in the
+  // canvas after a pose change (grabbing her tail flips her upside down and
+  // redraws the tail centred at the top), so move the window by that offset to
+  // keep the grabbed part (her tail) exactly under the cursor while dragging
+  const sx = Number.isFinite(shiftX) ? shiftX : 0;
+  const sy = Number.isFinite(shiftY) ? shiftY : 0;
+  drag = { dx: p.x - b.x - sx, dy: p.y - b.y - sy };
   if (winState.pixel) {
     PIXEL.mode = 'drag'; PIXEL.walking = false; PIXEL.vy = 0;
     PIXEL.x = b.x; PIXEL.y = b.y;
@@ -1433,7 +1434,8 @@ async function runSmoke() {
     pxAhoge.afterReset = pxAhoge.after.hang === false && pxAhoge.after.lookDown === false && pxAhoge.after.held === false && pxAhoge.after.falling === false;
 
     // --- grabbed by her tail: she flips upside down and hangs from it (normal-length
-    // tail upright at the top of the canvas as the handle, body below) and says a tail line
+    // tail centred at the top of the canvas as the handle, body swaying below) and says a tail line
+    const pxTailPre = win.getBounds();
     const pxTail = await js(`(() => {
       const cv = document.querySelector('#pixelCanvas');
       const r = cv.getBoundingClientRect();
@@ -1450,6 +1452,7 @@ async function runSmoke() {
       const g2 = window.Moe.pixelState();
       return {
         flip: st.flip, at: { ax: +((cx - r.left) / r.width * 38).toFixed(1), ay: +((cy - r.top) / r.height * 48).toFixed(1) },
+        shiftXExpect: Math.round((axArt / 38 - 0.5) * r.width),
         tailGrab: g1.tailGrab, ahogeGrab: g1.ahogeGrab, held: g1.held,
         bubble: g2.bubble, bubbleText: g2.bubbleText,
         tailLine: window.Moe.pixelTailLines.includes(g2.bubbleText),
@@ -1461,16 +1464,21 @@ async function runSmoke() {
     // drawn at the top of the canvas) stays right under the cursor
     pxTail.bounds = win.getBounds();
     pxTail.shiftedDown = pxTail.bounds.y >= pxGroundY + 90 && pxTail.bounds.y <= pxGroundY + 130;
+    pxTail.shiftedAside = Math.abs((pxTail.bounds.x - pxTailPre.x) - pxTail.shiftXExpect) <= 2;
     await capture('10-pixel-tail.png');
     const pxTailSeen = [];
-    for (let i = 0; i < 4; i++) {
+    const pxTailSway = [];
+    for (let i = 0; i < 10; i++) {
       const s = await js(`(() => window.Moe.pixelState())()`);
       pxTailSeen.push(s.gazeH + ':' + s.tailHang + ':' + s.hang + ':' + s.lookDown);
-      await sleep(170);
+      pxTailSway.push(s.tailSway);
+      await sleep(160);
     }
     pxTail.seenStates = pxTailSeen;
     pxTail.gazeVaried = new Set(pxTailSeen.map((v) => v.split(':')[0])).size > 1;
     pxTail.stayingTailHung = pxTailSeen.every((v) => v.split(':')[1] === 'true' && v.split(':')[2] === 'false' && v.split(':')[3] === 'true');
+    pxTail.swaySamples = pxTailSway;
+    pxTail.swaySideToSide = Math.max.apply(null, pxTailSway) >= 1 && Math.min.apply(null, pxTailSway) <= -1 && new Set(pxTailSway.map(Math.abs)).size > 1;
     pxTail.droppedFalling = await js(`(() => {
       const t = window.__pxTail;
       t.cv.dispatchEvent(t.mk('pointerup', 660, 300));

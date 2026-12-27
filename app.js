@@ -2314,18 +2314,27 @@
       box(g, lx, ty, 3, 3, C.white, C.out);             // white sock
       box(g, lx - 1, ty + 3, 4, 2, C.out, C.out);       // navy shoe
     }
-    // the same whale tail as always (normal length), standing upright at the
-    // top of the canvas while she is held up by it: fluke anchored at row 0,
-    // peduncle running down to her (upside-down) hip around rows 8-10
-    function drawTailHandle(g) {
+    // the same whale tail as always (normal length) as a centred handle while
+    // she is held up by it: the fluke stays anchored at the top centre (row 0,
+    // where the cursor holds it) and the peduncle curves down toward her
+    // (swaying) hips; her upside-down body hangs centred below it and swings
+    // from side to side like a pendulum
+    function drawTailHandle(g, sway) {
+      const s = sway || 0;
       const spans = [
-        [33, 35], [32, 36], [32, 36], [32, 36], [31, 36],   // fluke (rows 0-4)
-        [30, 35], [29, 34], [28, 33], [27, 32], [27, 31],   // peduncle down to the hip
+        [16, 22], [15, 23], [15, 23], [16, 22], [17, 21],   // fluke (rows 0-4), centred
       ];
+      for (let i = 0; i < 7; i++) {                        // peduncle (rows 5-11) bending toward the body
+        const k = (i + 1) / 7;
+        const cx = 19 + Math.round(s * k * k);
+        spans.push([cx - 2, cx + 2]);
+      }
       shape(g, spans, 0, C.tail, C.out);
-      rect(g, 34, 0, 1, 2, C.out);                    // notch between the two fluke lobes
-      rect(g, 33, 1, 2, 3, C.tailLt);                 // light on the fluke
-      rect(g, 30, 5, 2, 2, C.tailLt);                 // light on the peduncle
+      rect(g, 19, 0, 1, 2, C.out);                    // notch between the two fluke lobes
+      rect(g, 16, 1, 2, 2, C.tailLt);                 // light on the left lobe
+      rect(g, 21, 1, 2, 2, C.tailLt);                 // light on the right lobe
+      const lx = 19 + Math.round(s * 0.25);
+      rect(g, lx - 2, 5, 2, 2, C.tailLt);             // light on the peduncle
     }
     function drawLegHang(g, x, lift) {
       // short dangling leg while she hangs from her ahoge
@@ -2578,14 +2587,14 @@
       if (p.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); }
       g.clearRect(0, 0, W, H);
       if (tailHang) {
-        // picked up by her tail: the tail keeps its normal length and stands
-        // upright at the top of the canvas (fluke at row 0) while her whole
-        // body flips upside down and swings below it, feet up in the air
+        // picked up by her tail: the tail keeps its normal length and sits
+        // centred at the top of the canvas (fluke at row 0, anchored under the
+        // cursor) while her whole body flips upside down and swings side to
+        // side below it, feet up in the air
+        const tsway = p.tailSway || 0;
+        drawTailHandle(g, tsway);
         g.save();
-        g.translate(sway, 0);
-        drawTailHandle(g);
-        g.save();
-        g.translate(0, H);
+        g.translate(tsway, H);
         g.scale(1, -1);
         drawLeg(g, 14, 0, 0);
         drawLeg(g, 22, 0, 0);
@@ -2597,7 +2606,6 @@
         if (outfit === 'magic') drawWand(g, 26, 39);
         rect(g, 18, 30, 2, 2, C.skinSh);
         drawHead(g, p);
-        g.restore();
         g.restore();
         if (p.flip) g.restore();
         return;
@@ -2675,6 +2683,7 @@
     walking: false, dir: 1, held: false, falling: false,
     sleeping: false, chatOpen: false,
     hang: false, hangPose: false, tailHang: false, tailHangPose: false, grab: '', lookDown: false, gazeH: 0,
+    tailSway: 0,
     outfit: 'maid',
     tailOffset: 0, bodyLift: 0,
     talkUntil: 0, waveUntil: 0, blinkAt: 0, blinkUntil: 0,
@@ -2811,6 +2820,7 @@
     PIX.tailHangPose = tailHanging;
     PIX.lookDown = pickedUp;
     PIX.gazeH = gazeH;
+    PIX.tailSway = tailHanging ? Math.round(Math.sin(t / 270) * 3.4) : 0;
     PIX.outfit = S.outfit || 'maid';
     const pose = {
       outfit: S.outfit || 'maid',
@@ -2819,6 +2829,7 @@
       hang: hanging,
       tailHang: tailHanging,
       sway: dangling ? Math.round(Math.sin(t / 210)) : 0,
+      tailSway: PIX.tailSway,
       lookDown: pickedUp,
       gazeH,
       zz: sleeping ? Math.floor(t / 620) % 3 : 0,
@@ -3006,6 +3017,7 @@
       // ends up dangling from the grabbed part instead of held normally.
       const r = cv.getBoundingClientRect();
       let grab = '';
+      let shiftX = 0;
       let shiftY = 0;
       if (r.width > 0 && r.height > 0) {
         const ax = ((e.clientX - r.left) / r.width) * PIXEL_ART.W;
@@ -3020,14 +3032,17 @@
         );
         grab = byAhoge ? 'ahoge' : (byTail ? 'tail' : '');
         if (grab === 'tail') {
-          // The tail is drawn at rows 32+ (plus its wag and her body bob). She
-          // flips upside down when held by it and the tail is redrawn at row 0
-          // as the handle, so shift the window down by the tail's height when
-          // the drag starts — then the tail stays right under the cursor.
+          // The tail is drawn on her right at rows 32+ (plus its wag and her
+          // body bob). She flips upside down when held by it and the tail is
+          // redrawn centred at the top of the canvas (row 0, middle column),
+          // so shift the window down by the tail's height and sideways by the
+          // grab's offset from the middle — then the tail stays right under
+          // the cursor while her body swings below it.
           shiftY = (32 + (PIX.tailOffset || 0) + (PIX.bodyLift || 0)) * (r.height / PIXEL_ART.H);
+          shiftX = e.clientX - (r.left + r.width / 2);
         }
       }
-      press = { x: e.screenX, y: e.screenY, dragging: false, wasSleeping: PIX.sleeping, grab, shiftY };
+      press = { x: e.screenX, y: e.screenY, dragging: false, wasSleeping: PIX.sleeping, grab, shiftX, shiftY };
       PIX.grab = grab;
       PIX.hang = grab === 'ahoge';
       PIX.tailHang = false;   // flips once the drag actually starts (see pointermove)
@@ -3049,7 +3064,7 @@
         press.dragging = true;
         clearTimeout(PIX.clickTimer);
         if (press.grab === 'tail') PIX.tailHang = true;
-        if (window.desktop && window.desktop.dragStart) window.desktop.dragStart(press.shiftY);
+        if (window.desktop && window.desktop.dragStart) window.desktop.dragStart(press.shiftX || 0, press.shiftY);
         // she always has a little something to say when she is picked up
         PIX.waveUntil = 0;
         pixelSay(press.grab === 'ahoge' ? pick(PIXEL_AHOGE_LINES) : (press.grab === 'tail' ? pick(PIXEL_TAIL_LINES) : pick(personaList('pixelPickup', PIXEL_PICKUP_LINES))), { duration: 2400 });
@@ -3484,7 +3499,7 @@
       pixelState: () => ({
         active: PIX.active, walking: PIX.walking, dir: PIX.dir, held: PIX.held, falling: PIX.falling,
         sleeping: PIX.sleeping, chatOpen: PIX.chatOpen, outfit: PIX.outfit || 'maid',
-        hang: !!PIX.hangPose, ahogeGrab: PIX.grab === 'ahoge', tailHang: !!PIX.tailHangPose, tailGrab: PIX.grab === 'tail', lookDown: !!PIX.lookDown, gazeH: PIX.gazeH || 0,
+        hang: !!PIX.hangPose, ahogeGrab: PIX.grab === 'ahoge', tailHang: !!PIX.tailHangPose, tailGrab: PIX.grab === 'tail', lookDown: !!PIX.lookDown, gazeH: PIX.gazeH || 0, tailSway: PIX.tailSway || 0,
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
         bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
         bubbleText: el.pixelBubble ? el.pixelBubble.textContent : '',

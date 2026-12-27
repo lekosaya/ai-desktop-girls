@@ -1872,18 +1872,19 @@
       rect(g, 15, 29, 8, 1, C.skinSh);
       // glossy dashes on the crown
       rect(g, 12, 12, 4, 1, C.gloss); rect(g, 22, 11, 4, 1, C.gloss); rect(g, 13, 13, 2, 1, C.gloss);
-      // bangs: three soft pointed strands over her forehead
-      shape(g, [[13, 17], [13, 16], [13, 15], [13, 14]], 15, C.hair, C.out, { noTop: true });
-      shape(g, [[18, 22], [19, 21], [19, 20]], 14, C.hair, C.out, { noTop: true });
-      shape(g, [[21, 25], [22, 25], [23, 25], [24, 25]], 15, C.hair, C.out, { noTop: true });
-      rect(g, 14, 15, 1, 3, C.hairLt); rect(g, 23, 15, 1, 3, C.hairLt);
+      // bangs: three soft pointed strands over her forehead, a little longer so
+      // they frame her face and balance the size of her head
+      shape(g, [[13, 17], [13, 17], [13, 16], [13, 16], [13, 15], [13, 14]], 15, C.hair, C.out, { noTop: true });
+      shape(g, [[18, 23], [19, 22], [19, 22], [19, 21], [19, 20], [19, 20]], 14, C.hair, C.out, { noTop: true });
+      shape(g, [[21, 25], [21, 25], [22, 25], [22, 25], [23, 25], [24, 25]], 15, C.hair, C.out, { noTop: true });
+      rect(g, 14, 15, 1, 4, C.hairLt); rect(g, 23, 15, 1, 4, C.hairLt);
       // eyes (big chibi eyes; blink on demand)
       if (p.blink) {
-        rect(g, 14, 23, 3, 1, C.eye); rect(g, 22, 23, 3, 1, C.eye);
+        rect(g, 13, 22, 4, 1, C.eye); rect(g, 22, 22, 4, 1, C.eye);
       } else {
-        rect(g, 14, 21, 3, 4, C.eye); rect(g, 22, 21, 3, 4, C.eye);
-        rect(g, 14, 21, 2, 1, '#ffffff'); rect(g, 22, 21, 2, 1, '#ffffff');
-        rect(g, 15, 23, 1, 2, C.eyeSh); rect(g, 23, 23, 1, 2, C.eyeSh);
+        rect(g, 13, 20, 4, 5, C.eye); rect(g, 22, 20, 4, 5, C.eye);
+        rect(g, 13, 20, 2, 1, '#ffffff'); rect(g, 22, 20, 2, 1, '#ffffff');
+        rect(g, 14, 22, 2, 2, C.eyeSh); rect(g, 23, 22, 2, 2, C.eyeSh);
       }
       // blush + mouth
       rect(g, 12, 25, 2, 1, C.blush); rect(g, 24, 25, 2, 1, C.blush);

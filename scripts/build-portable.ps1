@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
     Builds the portable DeepSeek Moe desktop app (no Node.js / npm required).
@@ -220,8 +220,8 @@ if ($rcedit -and (Test-Path $targetExe)) {
         '--set-version-string', '"FileDescription"', "`"$appName - chibi desktop companion`"",
         '--set-version-string', '"CompanyName"', "`"$appName`"",
         '--set-version-string', '"LegalCopyright"', '"MIT License"',
-        '--set-file-version', '"1.3.0"',
-        '--set-product-version', '"1.3.0"'
+        '--set-file-version', '"1.3.1"',
+        '--set-product-version', '"1.3.1"'
     )
     $p = Start-Process -FilePath $rcedit -ArgumentList ($rcArgs -join ' ') -PassThru -WindowStyle Hidden
     $null = $p.Handle

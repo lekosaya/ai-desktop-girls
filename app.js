@@ -151,7 +151,7 @@
       composer: $('#composer'),
       chatInput: $('#chatInput'),
       btnSound: $('#btnSound'), btnTheme: $('#btnTheme'), btnCompact: $('#btnCompact'), btnPixel: $('#btnPixel'),
-      pixelCanvas: $('#pixelCanvas'), pixelBubble: $('#pixelBubble'),
+      pixelPet: $('#pixelPet'), pixelCanvas: $('#pixelCanvas'), pixelBubble: $('#pixelBubble'),
       pixelChat: $('#pixelChat'), pixelChatLog: $('#pixelChatLog'), pixelChatForm: $('#pixelChatForm'),
       pixelChatInput: $('#pixelChatInput'), pixelChatClose: $('#pixelChatClose'),
       focusCard: $('#focusCard'), focusRing: $('#focusRing'), focusTime: $('#focusTime'),
@@ -2314,18 +2314,20 @@
       box(g, lx, ty, 3, 3, C.white, C.out);             // white sock
       box(g, lx - 1, ty + 3, 4, 2, C.out, C.out);       // navy shoe
     }
-    // the same whale tail as always (normal length) as a centred handle while
-    // she is held up by it: the fluke stays anchored at the top centre (row 0,
-    // where the cursor holds it) and the peduncle curves down toward her
-    // (swaying) hips; her upside-down body hangs centred below it and swings
-    // from side to side like a pendulum
-    function drawTailHandle(g, sway) {
+    // the whale tail as a centred handle while she is held up by it: the fluke
+    // stays anchored at the top centre (row 0, where the cursor holds it) and
+    // the peduncle is a little longer than normal (extra rows = the extra
+    // canvas rows the body hangs lower into) so it is clearly visible between
+    // the fluke and her feet before curving down toward her (swaying) hips;
+    // her upside-down body swings side to side like a pendulum below it
+    function drawTailHandle(g, sway, extra) {
       const s = sway || 0;
+      const pedLen = 7 + (extra || 0);
       const spans = [
         [16, 22], [15, 23], [15, 23], [16, 22], [17, 21],   // fluke (rows 0-4), centred
       ];
-      for (let i = 0; i < 7; i++) {                        // peduncle (rows 5-11) bending toward the body
-        const k = (i + 1) / 7;
+      for (let i = 0; i < pedLen; i++) {                   // peduncle bending toward the body
+        const k = (i + 1) / pedLen;
         const cx = 19 + Math.round(s * k * k);
         spans.push([cx - 2, cx + 2]);
       }
@@ -2335,6 +2337,7 @@
       rect(g, 21, 1, 2, 2, C.tailLt);                 // light on the right lobe
       const lx = 19 + Math.round(s * 0.25);
       rect(g, lx - 2, 5, 2, 2, C.tailLt);             // light on the peduncle
+      rect(g, 19, 8, 1, 2, C.tailLt);
     }
     function drawLegHang(g, x, lift) {
       // short dangling leg while she hangs from her ahoge
@@ -2585,16 +2588,18 @@
       const liftR = walking && step === 3 ? 1 : 0;
       const swing = walking ? [0, 1, 0, -1][step] : 0;
       if (p.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); }
-      g.clearRect(0, 0, W, H);
+      g.clearRect(0, 0, W, g.canvas.height);
       if (tailHang) {
-        // picked up by her tail: the tail keeps its normal length and sits
-        // centred at the top of the canvas (fluke at row 0, anchored under the
-        // cursor) while her whole body flips upside down and swings side to
-        // side below it, feet up in the air
+        // picked up by her tail: the tail sits centred at the top of the
+        // canvas (fluke at row 0, anchored under the cursor) and is a little
+        // longer than normal so it is clearly visible, while her whole body
+        // flips upside down below it (hanging into a few extra canvas rows)
+        // and swings side to side, feet up in the air
         const tsway = p.tailSway || 0;
-        drawTailHandle(g, tsway);
+        const extra = p.tailExtra || 0;
+        drawTailHandle(g, tsway, extra);
         g.save();
-        g.translate(tsway, H);
+        g.translate(tsway, H + extra);
         g.scale(1, -1);
         drawLeg(g, 14, 0, 0);
         drawLeg(g, 22, 0, 0);
@@ -2678,6 +2683,11 @@
   /* PIXEL-ART-END */
 
   /* ---- pixel-mode engine: canvas loop, ambient lines, dragging ---- */
+  // while she hangs upside-down from her tail the canvas temporarily gains a
+  // few rows at the bottom (the canvas is bottom-anchored, so its top edge
+  // rises into the empty speech-bubble space) letting the longer tail show
+  // clearly above her body without clipping the top of her head
+  const TAIL_HANG_EXTRA = 10;
   const PIX = {
     active: false, raf: 0, ctx: null, startedAt: 0, scale: 4, flip: false,
     walking: false, dir: 1, held: false, falling: false,
@@ -2818,16 +2828,21 @@
     PIX.flip = PIX.dir > 0;   // mirrored when heading right, so the tail trails behind her (away from the walking direction)
     PIX.hangPose = hanging;
     PIX.tailHangPose = tailHanging;
+    if (el.pixelPet) el.pixelPet.classList.toggle('tail-hang', tailHanging);
     PIX.lookDown = pickedUp;
     PIX.gazeH = gazeH;
     PIX.tailSway = tailHanging ? Math.round(Math.sin(t / 270) * 3.4) : 0;
     PIX.outfit = S.outfit || 'maid';
+    // the canvas grows a few extra rows while she hangs upside-down from her tail
+    const needRows = tailHanging ? PIXEL_ART.H + TAIL_HANG_EXTRA : PIXEL_ART.H;
+    if (el.pixelCanvas && (el.pixelCanvas.height !== needRows || el.pixelCanvas.width !== PIXEL_ART.W)) sizePixelCanvas(needRows);
     const pose = {
       outfit: S.outfit || 'maid',
       walk: walking, step,
       held: held, fall: falling, sleep: sleeping,
       hang: hanging,
       tailHang: tailHanging,
+      tailExtra: tailHanging ? TAIL_HANG_EXTRA : 0,
       sway: dangling ? Math.round(Math.sin(t / 210)) : 0,
       tailSway: PIX.tailSway,
       lookDown: pickedUp,
@@ -2852,18 +2867,20 @@
   /** Size the pixel canvas on whole device pixels so every art pixel stays crisp.
       Art pixels are shown at ~3.33 CSS px (a little smaller than the old 4x),
       rounded to an integer number of device pixels for the current display scale. */
-  function sizePixelCanvas() {
+  function sizePixelCanvas(rows) {
     const cv = el.pixelCanvas;
     if (!cv) return;
     const dpr = window.devicePixelRatio || 1;
     const n = Math.max(2, Math.round(10 * dpr / 3));   // device px per art pixel
+    const hRows = rows || (PIX.tailHangPose ? PIXEL_ART.H + TAIL_HANG_EXTRA : PIXEL_ART.H);
     PIX.scale = n;
     cv.width = PIXEL_ART.W;
-    cv.height = PIXEL_ART.H;
+    cv.height = hRows;
     cv.style.width = (PIXEL_ART.W * n / dpr) + 'px';
-    cv.style.height = (PIXEL_ART.H * n / dpr) + 'px';
+    cv.style.height = (hRows * n / dpr) + 'px';
     // the bubble / chat box use this to sit right above her head
-    document.documentElement.style.setProperty('--px-canvas-h', (PIXEL_ART.H * n / dpr) + 'px');
+    document.documentElement.style.setProperty('--px-canvas-h', (hRows * n / dpr) + 'px');
+    PIX.ctx = cv.getContext('2d');
     if (PIX.ctx) PIX.ctx.imageSmoothingEnabled = false;
   }
 
@@ -2878,6 +2895,7 @@
     PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
     PIX.talkUntil = 0; PIX.waveUntil = 0; PIX.blinkUntil = 0; PIX.blinkAt = PIX.startedAt + 1700;
     if (el.pixelBubble) el.pixelBubble.classList.remove('show');
+    if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
     if (el.pixelChat) el.pixelChat.hidden = true;
     cancelAnimationFrame(PIX.raf);
@@ -2894,6 +2912,7 @@
     PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
     PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
     PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
+    if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
     if (el.pixelChat) el.pixelChat.hidden = true;
   }
@@ -3035,10 +3054,12 @@
           // The tail is drawn on her right at rows 32+ (plus its wag and her
           // body bob). She flips upside down when held by it and the tail is
           // redrawn centred at the top of the canvas (row 0, middle column),
-          // so shift the window down by the tail's height and sideways by the
-          // grab's offset from the middle — then the tail stays right under
-          // the cursor while her body swings below it.
-          shiftY = (32 + (PIX.tailOffset || 0) + (PIX.bodyLift || 0)) * (r.height / PIXEL_ART.H);
+          // on a canvas that temporarily grows TAIL_HANG_EXTRA rows taller
+          // upward, so shift the window down by the tail's height plus those
+          // extra rows and sideways by the grab's offset from the middle —
+          // then the tail stays right under the cursor while her body swings
+          // below it, with the longer tail clearly visible above her.
+          shiftY = (32 + TAIL_HANG_EXTRA + (PIX.tailOffset || 0) + (PIX.bodyLift || 0)) * (r.height / PIXEL_ART.H);
           shiftX = e.clientX - (r.left + r.width / 2);
         }
       }

@@ -1452,6 +1452,7 @@ async function runSmoke() {
       const g2 = window.Moe.pixelState();
       return {
         flip: st.flip, at: { ax: +((cx - r.left) / r.width * 38).toFixed(1), ay: +((cy - r.top) / r.height * 48).toFixed(1) },
+        rowPx: r.height / 48,
         shiftXExpect: Math.round((axArt / 38 - 0.5) * r.width),
         tailGrab: g1.tailGrab, ahogeGrab: g1.ahogeGrab, held: g1.held,
         bubble: g2.bubble, bubbleText: g2.bubbleText,
@@ -1460,11 +1461,17 @@ async function runSmoke() {
     })()`);
     await sleep(320);
     pxTail.pose = await js(`(() => window.Moe.pixelState())()`);
-    // the window moved down by the height of the tail so the flipped tail (now
-    // drawn at the top of the canvas) stays right under the cursor
+    // the window moved down by the height of the tail (plus the extra rows the
+    // canvas grows for her longer tail handle) so the flipped tail (now drawn
+    // at the top of the canvas) stays right under the cursor
     pxTail.bounds = win.getBounds();
-    pxTail.shiftedDown = pxTail.bounds.y >= pxGroundY + 90 && pxTail.bounds.y <= pxGroundY + 130;
+    pxTail.shiftRows = (pxTail.bounds.y - pxGroundY) / pxTail.rowPx;
+    pxTail.shiftedDown = pxTail.shiftRows >= 39 && pxTail.shiftRows <= 45;
     pxTail.shiftedAside = Math.abs((pxTail.bounds.x - pxTailPre.x) - pxTail.shiftXExpect) <= 2;
+    pxTail.canvasTall = await js(`(() => {
+      const c = document.querySelector('#pixelCanvas');
+      return c.width === 38 && c.height === 58 && document.querySelector('#pixelPet').classList.contains('tail-hang');
+    })()`);
     await capture('10-pixel-tail.png');
     const pxTailSeen = [];
     const pxTailSway = [];
@@ -1488,6 +1495,10 @@ async function runSmoke() {
     pxTail.after = await js(`(() => window.Moe.pixelState())()`);
     pxTail.landedOnGround = Math.abs(win.getBounds().y - pxGroundY) <= 1;
     pxTail.afterReset = pxTail.after.tailHang === false && pxTail.after.hang === false && pxTail.after.lookDown === false && pxTail.after.held === false && pxTail.after.falling === false;
+    pxTail.canvasRestored = await js(`(() => {
+      const c = document.querySelector('#pixelCanvas');
+      return c.width === 38 && c.height === 48 && !document.querySelector('#pixelPet').classList.contains('tail-hang');
+    })()`);
 
     // --- nap: after 40 s without interaction she curls up on the ground (the
     // test hook jumps the 40 s timer to "now" so the self-test stays quick)

@@ -1372,6 +1372,18 @@ body.pixel .pixel-pet { display: block; }
   transform: translateX(-50%) rotate(45deg);
 }
 .pixel-bubble.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+/* while she dangles from her tail the canvas grows upward into the bubble
+   space, so keep the speech bubble compact at the very top so it never covers
+   the longer tail / fluke under the cursor */
+.pixel-pet.tail-hang .pixel-bubble {
+  top: 0;
+  max-width: calc(100% - 4px);
+  padding: 3px 7px;
+  font-size: 10.5px;
+  line-height: 1.25;
+  transform: translate(-50%, 4px) scale(1);
+}
+.pixel-pet.tail-hang .pixel-bubble.show { transform: translate(-50%, 0) scale(1); }
 /* while the mini chat is open the window grows upward: the chat box sits at the
    top and her speech bubble floats just above her head */
 body.pixel.chat-open .pixel-bubble {

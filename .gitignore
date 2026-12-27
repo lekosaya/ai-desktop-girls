@@ -1,0 +1,10 @@
+# dependencies & build output
+node_modules/
+dist/
+dist-installer/
+build/
+
+# local logs / OS junk
+*.log
+Thumbs.db
+desktop.ini

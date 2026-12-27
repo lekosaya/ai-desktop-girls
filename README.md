@@ -1,5 +1,237 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/icon.svg" width="84" height="84" alt="DeepSeek Moe icon">
 
-# nonspecific projects and stuff
+# DeepSeek Moe 🐋
 
-Created in DeepAI Code.
+**A cute chibi DeepSeek anime girl who lives on your Windows desktop.**
+
+Moe is a desktop companion app (Electron, bundled into a self-contained portable exe): a tiny
+blue-haired whale girl in a maid outfit (complete with whale-fin ears and a swishing whale tail)
+who floats above your windows, reacts when you pat or feed her, chats with you offline, naps when
+she's sleepy and runs 25-minute focus sessions by your side. Her character, animations, sounds and
+icon are all original vector / synthesized assets — nothing is loaded from the internet. She is
+fully offline by default, with an **optional AI chat mode** you can switch on in Settings to let a
+real model — DeepSeek, a free provider (OpenRouter, Google Gemini, Groq) or a local Ollama model —
+talk through her using your own API key.
+
+![DeepSeek Moe — full panel](docs/screenshot-panel.png)
+
+| Floating on your desktop | Midnight theme |
+| --- | --- |
+| ![Compact mode](docs/screenshot-compact.png) | ![Night theme](docs/screenshot-night.png) |
+
+---
+
+## Run it
+
+**Ready to go (no install needed):** double-click
+
+```
+dist\DeepSeek Moe-win32-x64\DeepSeek Moe.exe
+```
+
+or double-click **`Start DeepSeek Moe.bat`** in the project root, which starts the built app (and
+builds it automatically if `dist\` is missing or was cleaned).
+
+Moe starts as a small floating companion in the bottom-right corner of your screen and puts a blue
+whale icon in the system tray.
+
+> Windows 10/11 (x64). Built with Electron 45 (Chromium) — self-contained, no runtime to install.
+
+---
+
+## What she does
+
+| | |
+| --- | --- |
+| 🐋 **Floating desktop pet** — frameless, transparent, draggable and always-on-top by default. Empty transparent areas are click-through, so she never gets in the way of your desktop. | 💬 **Offline chat** — a hand-written personality with ~20 intents: greetings, jokes, whale facts, compliments, motivation, comfort, time/date, and she remembers your name. |
+| 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
+| 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
+| 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks keep her full; naps restore energy. Mood drives her facial expression. | 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, two window modes (floating pet / full panel), window position remembered, single instance, everything stored locally. |
+| ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (Moe's persona prompt, your name and recent chat history go along with them) and shown in her speech bubble. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
+
+### Two modes
+
+* **Compact (floating) mode** — a 400 × 540 transparent window with just Moe, a small glass dock and a
+  **💬 Chat** button. This is how she starts.
+* **Full panel** — a 1140 × 780 window with the character stage on the left and chat, quick replies and
+  stats on the right. Press `Esc` or the `◀` button to fold back into compact mode.
+
+You can drag the window by the title bar in full mode, or by grabbing Moe herself in either mode.
+
+### Controls
+
+| Action | Mouse | Keyboard |
+| --- | --- | --- |
+| Pat / Hug / Boop | Dock buttons, or click Moe | `P` / `H` / `B` |
+| Snack / Play | Dock buttons | `S` / `G` |
+| Focus timer on/off | Focus button (right-click to change length) | `F` |
+| Chat | "💬 Chat" button or tray menu | – |
+| Compact ↔ full panel | `◀` / `Esc` | `C` |
+| Day / Night theme | ☀️/🌙 title-bar button | `T` |
+| Sound on/off | 🔊 title-bar button | `M` |
+| Wake her up | Click anywhere | `W` |
+| Hide to tray | `✕` in the title bar, or tray icon click | – |
+| Quit | Tray menu → *Quit DeepSeek Moe* | – |
+
+The tray menu also offers *Say something*, *Start a focus session*, *Nap time*, *Always on top* and
+*Compact mode*.
+
+### Things to say to her
+
+`hi moe` · `my name is Alex` · `how are you?` · `tell me a joke` · `tell me something` ·
+`i love you` · `cheer me up` · `i'm tired…` · `i'm sad` · `you're so cute` · `sing` · `dance` ·
+`it's dark in here` → she reacts · `pat` / `hug` / `boop` / `snack` / `play` ·
+`start a focus session` · `stop the focus session` · `take a nap` · `wake up` ·
+`what time is it?` · `what can you do?`
+
+She also reacts to the time of day (morning / afternoon / evening / late night), and her mood depends
+on how full and rested she is.
+
+### Optional: let a real AI talk through her (free options included)
+
+AI chat works with **any OpenAI-compatible API** — you pick a provider preset, paste its key, and the
+model, base URL and key are saved locally to `ai-config.json` (the key field is cleared again).
+
+1. Open **⚙ Settings → AI chat** and switch it to **On**.
+2. Click one of the **Quick setup** chips:
+   - **DeepSeek** — the official API (`https://api.deepseek.com`, model `deepseek-chat`). Paid; needs credit.
+   - **OpenRouter · free** — `https://openrouter.ai/api/v1` with a free model such as
+     `deepseek/deepseek-chat-v3-0324:free`. Free key from <https://openrouter.ai/keys>, no card.
+     Any model ending in `:free` on <https://openrouter.ai/models> works (rate-limited).
+   - **Gemini · free tier** — Google AI Studio's OpenAI-compatible endpoint
+     (`https://generativelanguage.googleapis.com/v1beta/openai`, model `gemini-3.5-flash-lite`).
+     Free key from <https://aistudio.google.com/apikey>, no card (rate-limited).
+   - **Groq · free tier** — `https://api.groq.com/openai/v1` (e.g. `llama-3.3-70b-versatile`).
+     Free key from <https://console.groq.com/keys>, no card (rate-limited).
+   - **Ollama · local** — a model running on your own PC (`http://localhost:11434/v1`, no key needed;
+     install from <https://ollama.com>, then `ollama pull llama3.2`). Completely free and offline.
+3. Paste the key into the **API key** field, press **Test connection**. A ✓ message shows the
+   model's reply. Providers retire model names now and then: if that happens, **Test connection**
+   fetches the provider's current model list, switches to the best replacement and tests again;
+   **Fetch models** lists the models your provider offers right now (OpenAI-style `/models`, or
+   Gemini's native list) and offers them in the Model box.
+4. Close Settings. A **✨ AI chat** pill appears next to her mood, and the footer reminds you of the
+   host that chat messages go to.
+
+The **Model** field accepts any model name your provider offers; the **API base URL** field accepts any
+OpenAI-compatible base URL. Free tiers are rate-limited and their model names change over time.
+
+With AI chat on, ordinary messages in the composer are sent to the configured provider (together with
+your name, her mood and the last ~16 chat messages) and the answer is what Moe says. Things like
+`start a focus session`, `take a nap`, `pat`, `call me Alex`, the dock buttons, the tray, the timer
+and idle chatter all stay local and keep working without internet. Switching AI **Off** returns her to
+the built-in offline brain.
+
+---
+
+## Project layout
+
+```
+index.html               App UI + hand-built SVG chibi character (all poses/expressions in one inline SVG)
+styles.css               Themes, layout, CSS character animation rig, responsive + compact mode
+app.js                   Character controller, particles, offline chat "brain", optional DeepSeek AI chat, focus timer, stats, settings
+electron/main.js         Desktop shell: transparent always-on-top window, tray, compact mode, drag IPC, DeepSeek API proxy, self-test
+electron/preload.js      Minimal contextBridge API (no Node.js exposed to the page; AI key never crosses it)
+assets/
+  icon.svg / .png / .ico Original chibi app & tray icon (rendered from the SVG)
+  sounds/*.wav           Synthesized sound effects (pop, giggle, heart, nom, chime, …)
+scripts/
+  build-portable.ps1     Zero-dependency Windows build: fetches Electron, assembles dist\, stamps icon, self-tests
+  icon-app/              Tiny Electron app that rasterises assets/icon.svg → icon.png + multi-size icon.ico
+tools/
+  Generate-Sounds.ps1    Re-generates assets/sounds/*.wav with a tiny software synth
+docs/                    Screenshots captured from the real packaged app
+dist/                    Build output (git-ignored; created by the build script)
+```
+
+### How it works
+
+* **Renderer** – plain HTML/CSS/JS with no framework and no network requests. The character is an
+  inline SVG with grouped parts (head, irises, hair, ears, ahoge, whale tail, arm, mouth shapes, eye
+  sets). The back hair (crown + both long locks) is one continuous path and the front hair pieces
+  share a single view-box gradient, so there are no seams in the hair. CSS
+  keyframes drive breathing, swaying, blinking, ear twitches, the tail swish and one-shot motions (`bounce`, `sway`,
+  `squish`, `wave`, `nom`, …); JavaScript swaps facial expressions, steers the head/eyes toward the
+  cursor and spawns DOM particles (hearts, sparkles, notes, 💤).
+* **Main process** – creates a frameless `transparent` `BrowserWindow`, keeps it above other windows
+  (toggleable), remembers its position per mode (`window-state.json`), toggles between the compact
+  and full sizes over IPC, and owns the tray icon/menu. A second launch focuses the existing window.
+  It also owns the optional AI chat: `moe:ai-get / moe:ai-set / moe:ai-chat` IPC handlers read
+  `ai-config.json` and POST to `<baseUrl>/chat/completions` with the stored key, so the key never
+  enters the renderer. Any OpenAI-compatible provider works (DeepSeek, OpenRouter, Gemini, Groq,
+  local Ollama); local base URLs (`localhost` / `127.0.0.1`) don't need a key at all.
+* **Privacy** – the renderer is sandboxed from Node (`contextIsolation: true`, `nodeIntegration:
+  false`) and navigation and pop-ups are blocked. The app makes **no outbound requests unless you
+  turn on AI chat**; in that mode only the chat messages (plus your name, her mood and
+  recent history as context) are sent to the API endpoint you configured. Settings, bond level and
+  chat history live in `%APPDATA%\DeepSeek Moe` (`window-state.json`, `ai-config.json`, and
+  Chromium's local storage); delete that folder (or use *Settings → Reset Moe*) to start fresh.
+
+---
+
+## Build from source
+
+### Option A — no tooling required (what was used to produce `dist\`)
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-portable.ps1
+```
+
+The script:
+
+1. downloads Electron 45.8.2 (win32-x64, ~158 MB) into `%LOCALAPPDATA%\DeepSeekMoeBuild` — cached for later builds;
+2. renders `assets/icon.svg` to `icon.png` + multi-size `icon.ico` with Electron;
+3. assembles `dist\DeepSeek Moe-win32-x64\` with the app in `resources\app`, trims unused locales and
+   renames `electron.exe` to `DeepSeek Moe.exe`;
+4. stamps the exe icon and version info with `rcedit`;
+5. launches the packaged app in self-test mode (`--smoke`): it pats Moe, chats, exercises the
+   DeepSeek AI chat path against a throw-away local mock endpoint (no internet needed), runs a
+   (shortened) focus session, switches to compact mode and back, toggles the night theme, hides/shows
+   to the tray and verifies all 14 checks, saving captures to `docs/`.
+
+Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
+
+### Option B — Node.js developers
+
+```bash
+npm install          # installs Electron + electron-builder
+npm start            # run from source
+npm run smoke        # automated UI/window self-test
+npm run icon         # re-render icons from assets/icon.svg
+npm run dist         # optional single-file portable exe via electron-builder → dist-installer/
+```
+
+### Regenerating assets
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\Generate-Sounds.ps1   # rewrite assets\sounds\*.wav
+```
+
+The icon and all in-app art are edited in `assets/icon.svg` and the inline SVG at the top of
+`index.html`.
+
+---
+
+## Customising Moe
+
+* **Colours / themes** – CSS variables at the top of `styles.css` (`html[data-theme="day"]` and
+  `html[data-theme="night"]`). The character palette lives in the `<defs>` gradients of `index.html`.
+* **Personality & dialogue** – the `REPLIES` and `IDLE_LINES` tables plus the `brain()` rules in
+  `app.js`; add an entry and a regex to teach her new tricks. For DeepSeek AI mode, her persona and
+  formatting rules live in `aiSystemPrompt()` in `app.js` (edit it to change how the model talks).
+* **Focus length** – right-click the Focus button in the app, or change the default in `app.js`
+  (`focusDur: 25`).
+* **Window sizes** – `SIZES` in `electron/main.js`.
+* **AI defaults** – `AI_DEFAULTS` in `electron/main.js` (default model and API base URL), or change
+  them per-user in Settings.
+
+---
+
+## Notes
+
+* Fan-made, non-commercial project. Moe is an original chibi character inspired by the supplied
+  reference illustration (blue hair, whale-fin ears, maid headdress, cyan bow); the artwork in this
+  repository was drawn from scratch as vectors. “DeepSeek” and its whale mascot belong to their
+  respective owners; this app is not affiliated with DeepSeek.
+* Uses [Electron](https://www.electronjs.org/) (MIT). Electron's license files are included in the
+  portable build.

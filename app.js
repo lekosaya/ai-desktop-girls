@@ -1,0 +1,2000 @@
+/* ==========================================================================
+   DeepSeek Moe — desktop companion logic
+   Pure vanilla JS, no dependencies, no network. Everything stays local.
+   ========================================================================== */
+(() => {
+  'use strict';
+
+  /* ------------------------------------------------------------------ utils */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+  const randInt = (lo, hi) => Math.floor(rand(lo, hi + 1));
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const lastPick = new WeakMap();
+  function pick(arr) {
+    if (!arr || !arr.length) return '';
+    if (arr.length === 1) return arr[0];
+    let i = Math.floor(Math.random() * arr.length);
+    if (lastPick.get(arr) === i) i = (i + 1 + Math.floor(Math.random() * (arr.length - 1))) % arr.length;
+    lastPick.set(arr, i);
+    return arr[i];
+  }
+
+  /* ---------------------------------------------------------------- storage */
+  const STORE_KEY = 'deepseek-moe:v1';
+  const store = {
+    read() {
+      try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (e) { return null; }
+    },
+    write(obj) {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(obj)); } catch (e) { /* private mode etc. */ }
+    },
+    clear() {
+      try { localStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
+    },
+  };
+
+  /* ------------------------------------------------------------------ state */
+  const DEFAULTS = {
+    name: 'friend',
+    theme: 'day',
+    size: 'm',
+    sound: true,
+    alwaysOnTop: true,
+    startCompact: true,
+    bond: 0,
+    fed: 6,
+    energy: 8,
+    focusDur: 25,
+    messages: [],
+    lastSeen: 0,
+  };
+
+  const S = Object.assign({}, DEFAULTS, {
+    sleeping: false,
+    focus: { active: false, endAt: 0, total: 0, timer: 0, doneTimer: 0 },
+    idleSince: Date.now(),
+    typing: false,
+    cooldowns: {},
+    flashTimer: 0,
+    motionTimer: 0,
+    motion: null,
+    bubbleTimer: 0,
+    thoughtTimer: 0,
+    zzzTimer: 0,
+    greetTimer: 0,
+    idleTimer: 0,
+    lastAction: 0,
+    msgCount: 0,
+  });
+
+  function loadState() {
+    const saved = store.read();
+    if (!saved || typeof saved !== 'object') return;
+    for (const k of Object.keys(DEFAULTS)) {
+      if (k in saved && saved[k] !== undefined && saved[k] !== null) S[k] = saved[k];
+    }
+    S.bond = clamp(Number(S.bond) || 0, 0, 9999);
+    S.fed = clamp(Number(S.fed) || 0, 0, 10);
+    S.energy = clamp(Number(S.energy) || 0, 0, 10);
+    S.name = String(S.name || 'friend').slice(0, 20);
+    S.focusDur = [15, 25, 45, 60].includes(Number(S.focusDur)) ? Number(S.focusDur) : 25;
+    if (!Array.isArray(S.messages)) S.messages = [];
+    // gentle offline decay: she gets a little hungry / sleepy while you're away
+    if (S.lastSeen) {
+      const mins = clamp((Date.now() - S.lastSeen) / 60000, 0, 60 * 24);
+      S.fed = clamp(S.fed - Math.floor(mins / 25), 0, 10);
+      S.energy = clamp(S.energy - Math.floor(mins / 12), 0, 10);
+    }
+  }
+
+  function saveState() {
+    store.write({
+      name: S.name, theme: S.theme, size: S.size, sound: S.sound,
+      alwaysOnTop: S.alwaysOnTop, startCompact: S.startCompact,
+      bond: S.bond, fed: S.fed, energy: S.energy, focusDur: S.focusDur,
+      messages: S.messages.slice(-40), lastSeen: Date.now(),
+    });
+  }
+
+  /* ------------------------------------------------------------------ sound */
+  const sfx = {
+    volume: 0.5,
+    cache: {},
+    play(name) {
+      if (!S.sound || !name) return;
+      try {
+        let base = this.cache[name];
+        if (!base) {
+          base = new Audio('assets/sounds/' + name + '.wav');
+          base.preload = 'auto';
+          this.cache[name] = base;
+        }
+        const node = base.cloneNode(true);
+        node.volume = this.volume;
+        const p = node.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (e) { /* audio not available — stay silent */ }
+    },
+  };
+
+  /* ------------------------------------------------------------ DOM handles */
+  const el = {};
+  function grabDom() {
+    Object.assign(el, {
+      html: document.documentElement,
+      body: document.body,
+      stage: $('#stage'),
+      stageHost: $('#stage-host'),
+      speech: $('#speech'),
+      fxLayer: $('#fxLayer'),
+      thinkLayer: $('#thinkLayer'),
+      moeSvg: $('#moeSvg'),
+      char: $('#char'),
+      head: $('#head'),
+      irises: $$('.iris'),
+      moodTag: $('#moodTag'),
+      moodPill: $('#moodPill'),
+      moodText: $('#moodText'),
+      bondVal: $('#bondVal'), fedVal: $('#fedVal'), energyVal: $('#energyVal'),
+      statBond: $('#statBond'), statFed: $('#statFed'), statEnergy: $('#statEnergy'),
+      chatLog: $('#chatLog'),
+      chips: $('#chips'),
+      composer: $('#composer'),
+      chatInput: $('#chatInput'),
+      btnSound: $('#btnSound'), btnTheme: $('#btnTheme'), btnCompact: $('#btnCompact'),
+      focusCard: $('#focusCard'), focusRing: $('#focusRing'), focusTime: $('#focusTime'),
+      focusLabel: $('#focusLabel'), focusHint: $('#focusHint'), btnFocusStop: $('#btnFocusStop'),
+      actionBtns: $$('.action-btn'),
+      btnSettings: $('#btnSettings'), settingsModal: $('#settingsModal'),
+      btnSettingsClose: $('#btnSettingsClose'), btnSettingsDone: $('#btnSettingsDone'),
+      btnReset: $('#btnReset'), setName: $('#setName'),
+      segTheme: $('#setTheme'), segSize: $('#setSize'), segSound: $('#setSound'),
+      segTop: $('#setTop'), segCompact: $('#setCompact'),
+      toast: $('#toast'),
+      aiPill: $('#aiPill'), segAi: $('#setAi'), aiPanel: $('#aiPanel'), aiKey: $('#aiKey'),
+      btnAiKeyEye: $('#btnAiKeyEye'), aiModel: $('#aiModel'), aiBase: $('#aiBase'), aiPresets: $('#aiPresets'),
+      btnAiTest: $('#btnAiTest'), btnAiModels: $('#btnAiModels'), aiStatus: $('#aiStatus'), aiKeyHint: $('#aiKeyHint'),
+      footHint: $('#footHint'), modalNote: $('#modalNote'),
+    });
+  }
+
+  /* =========================================================================
+     CHARACTER
+     ========================================================================= */
+  const C = { face: { eyes: 'normal', mouth: 'open', blush: 'soft' } };
+
+  const BASE_FACE = {
+    idle:    { eyes: 'normal', mouth: 'open',  blush: 'soft' },
+    happy:   { eyes: 'happy',  mouth: 'open',  blush: 'soft' },
+    loved:   { eyes: 'happy',  mouth: 'cat',   blush: 'max'  },
+    excited: { eyes: 'happy',  mouth: 'open',  blush: 'max'  },
+    sleep:   { eyes: 'sleep',  mouth: 'flat',  blush: 'soft' },
+    focused: { eyes: 'normal', mouth: 'smile', blush: 'soft' },
+    hungry:  { eyes: 'normal', mouth: 'open',  blush: 'soft' },
+    wince:   { eyes: 'wince',  mouth: 'o',     blush: 'soft' },
+    think:   { eyes: 'normal', mouth: 'cat',   blush: 'soft' },
+  };
+
+  function setFace(eyes, mouth, blush) {
+    if (eyes) { C.face.eyes = eyes; el.char.dataset.eyes = eyes; }
+    if (mouth) { C.face.mouth = mouth; el.char.dataset.mouth = mouth; }
+    if (blush) { C.face.blush = blush; el.char.dataset.blush = blush; }
+  }
+
+  function computeBaseState() {
+    if (S.sleeping) return 'sleep';
+    if (S.focus.active) return 'focused';
+    if (S.fed <= 2 && S.energy > 2) return 'hungry';
+    return 'idle';
+  }
+
+  function applyState(name) {
+    S.state = name;
+    el.char.dataset.state = name;
+    const f = BASE_FACE[name] || BASE_FACE.idle;
+    setFace(f.eyes, f.mouth, f.blush);
+  }
+
+  /** Briefly show an emotion, then settle back to the base state. */
+  function flashMood(name, ms = 1800) {
+    clearTimeout(S.flashTimer);
+    applyState(name);
+    S.flashTimer = setTimeout(() => {
+      if (S.state === name) applyState(computeBaseState());
+    }, ms);
+  }
+
+  /** Play a one-shot (or looping) motion on the character rig. */
+  function playMotion(name, dur = 0) {
+    clearTimeout(S.motionTimer);
+    if (S.motion) el.char.classList.remove('motion-' + S.motion);
+    S.motion = name;
+    if (!name) return;
+    // force a reflow so the same motion can replay back-to-back
+    void el.char.offsetWidth;
+    el.char.classList.add('motion-' + name);
+    if (dur > 0) {
+      S.motionTimer = setTimeout(() => {
+        el.char.classList.remove('motion-' + name);
+        S.motion = null;
+      }, dur);
+    }
+  }
+
+  /* ----------------------------------------------------------- particles/fx */
+  function hostRect() {
+    return el.stageHost.getBoundingClientRect();
+  }
+
+  function spawnParticle(o) {
+    const p = document.createElement('span');
+    p.className = 'particle ' + (o.cls || 'rise');
+    p.textContent = o.glyph;
+    p.style.left = (o.x - 12) + 'px';
+    p.style.top = (o.y - 12) + 'px';
+    p.style.fontSize = (o.size || 22) + 'px';
+    p.style.setProperty('--dx', (o.dx || 0) + 'px');
+    p.style.setProperty('--dy', (o.dy || -90) + 'px');
+    p.style.setProperty('--dur', (o.dur || 1400) + 'ms');
+    p.style.setProperty('--r0', (o.r0 || 0) + 'deg');
+    p.style.setProperty('--r1', (o.r1 || 0) + 'deg');
+    p.style.animationDelay = (o.delay || 0) + 'ms';
+    el.fxLayer.appendChild(p);
+    const ttl = (o.dur || 1400) + (o.delay || 0) + 120;
+    setTimeout(() => p.remove(), ttl);
+  }
+
+  const FX = {
+    hearts(n = 6) {
+      const r = hostRect();
+      const cx = r.left + r.width * 0.5, top = r.top + r.height * 0.26;
+      const glyphs = ['💙', '💗', '💖', '💙', '💕', '✨'];
+      for (let i = 0; i < n; i++) {
+        spawnParticle({
+          glyph: glyphs[i % glyphs.length],
+          x: cx + rand(-0.22, 0.22) * r.width, y: top + rand(-0.06, 0.12) * r.height,
+          dx: rand(-46, 46), dy: -rand(80, 150), dur: rand(1100, 1700), delay: i * 70,
+          size: rand(17, 27), r0: rand(-15, 15), r1: rand(-25, 25), cls: 'rise',
+        });
+      }
+    },
+    sparkles(n = 10) {
+      const r = hostRect();
+      const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.42;
+      const glyphs = ['✨', '⭐', '💫', '✨', '🌟'];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + rand(-0.3, 0.3);
+        const d = rand(0.22, 0.5) * r.width;
+        spawnParticle({
+          glyph: glyphs[i % glyphs.length],
+          x: cx + Math.cos(a) * 30, y: cy + Math.sin(a) * 26,
+          dx: Math.cos(a) * d, dy: Math.sin(a) * d * 0.8 - 18, dur: rand(800, 1200), delay: i * 25,
+          size: rand(15, 24), r0: 0, r1: rand(-90, 90), cls: 'burst',
+        });
+      }
+    },
+    petals(n = 12) {
+      const r = hostRect();
+      const cx = r.left + r.width * 0.5, top = r.top + r.height * 0.18;
+      const glyphs = ['🌸', '💮', '🌸', '🌷', '✨'];
+      for (let i = 0; i < n; i++) {
+        spawnParticle({
+          glyph: glyphs[i % glyphs.length],
+          x: cx + rand(-0.34, 0.34) * r.width, y: top + rand(-40, 40),
+          dx: rand(-60, 60), dy: rand(150, 260), dur: rand(1500, 2300), delay: i * 60,
+          size: rand(15, 24), r0: rand(-40, 40), r1: rand(-200, 200), cls: 'fall',
+        });
+      }
+    },
+    notes(n = 6) {
+      const r = hostRect();
+      const cx = r.left + r.width * 0.5, top = r.top + r.height * 0.24;
+      const glyphs = ['🎵', '🎶', '♪', '♫'];
+      for (let i = 0; i < n; i++) {
+        spawnParticle({
+          glyph: glyphs[i % glyphs.length],
+          x: cx + rand(-0.18, 0.18) * r.width, y: top + rand(-0.05, 0.1) * r.height,
+          dx: rand(-30, 30) + (i % 2 ? 26 : -26), dy: -rand(90, 150), dur: rand(1300, 1800), delay: i * 110,
+          size: rand(18, 25), r0: rand(-12, 12), r1: rand(-20, 20), cls: 'float',
+        });
+      }
+    },
+    food(n = 6) {
+      const r = hostRect();
+      const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.5;
+      const glyphs = ['🍡', '🍬', '🍓', '🍰', '🍡', '✨'];
+      for (let i = 0; i < n; i++) {
+        const a = rand(-Math.PI, 0);
+        spawnParticle({
+          glyph: glyphs[i % glyphs.length],
+          x: cx + rand(-24, 24), y: cy,
+          dx: Math.cos(a) * rand(40, 90), dy: Math.sin(a) * rand(40, 80) - 10, dur: rand(800, 1100), delay: i * 40,
+          size: rand(16, 23), r0: rand(-20, 20), r1: rand(-90, 90), cls: 'burst',
+        });
+      }
+    },
+    sweat(n = 5) {
+      const r = hostRect();
+      const cx = r.left + r.width * 0.5, top = r.top + r.height * 0.3;
+      for (let i = 0; i < n; i++) {
+        spawnParticle({
+          glyph: '💦', x: cx + rand(-0.2, 0.2) * r.width, y: top + rand(0, 30),
+          dx: rand(-50, 50), dy: rand(-50, -10), dur: rand(600, 900), delay: i * 50,
+          size: rand(14, 20), cls: 'burst',
+        });
+      }
+    },
+    stars(n = 3) {
+      const r = hostRect();
+      const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.44;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        spawnParticle({
+          glyph: '💫', x: cx + Math.cos(a) * 34, y: cy + Math.sin(a) * 26,
+          dx: Math.cos(a) * 54, dy: Math.sin(a) * 40, dur: 900, delay: i * 60,
+          size: rand(16, 22), cls: 'burst',
+        });
+      }
+    },
+  };
+
+  function showThought(glyph, xFrac = 0.66, yFrac = 0.16, dur = 2600) {
+    const r = hostRect();
+    const t = document.createElement('span');
+    t.className = 'thought';
+    t.textContent = glyph;
+    t.style.left = (r.left + r.width * xFrac) + 'px';
+    t.style.top = (r.top + r.height * yFrac) + 'px';
+    t.style.animationDuration = dur + 'ms';
+    el.thinkLayer.appendChild(t);
+    setTimeout(() => t.remove(), dur + 100);
+  }
+
+  /* ------------------------------------------------------------ speech bubble */
+  function positionSpeech() {
+    const r = hostRect();
+    if (!r.width) return;
+    const left = clamp(r.left + r.width * 0.5, 90, window.innerWidth - 90);
+    const top = Math.max(r.top + r.height * 0.11, 56);
+    el.speech.style.left = left + 'px';
+    el.speech.style.top = top + 'px';
+  }
+
+  function say(text, opts = {}) {
+    if (!text) return;
+    const dur = opts.duration || clamp(1500 + text.length * 45, 1800, 4200);
+    el.speech.textContent = text;
+    positionSpeech();
+    el.speech.classList.remove('pop');
+    void el.speech.offsetWidth;
+    el.speech.classList.add('show', 'pop');
+    clearTimeout(S.bubbleTimer);
+    S.bubbleTimer = setTimeout(() => {
+      el.speech.classList.remove('show', 'pop');
+    }, dur);
+  }
+
+  function hideSpeech() {
+    clearTimeout(S.bubbleTimer);
+    el.speech.classList.remove('show', 'pop');
+  }
+
+  /* ----------------------------------------------------------- head tracking */
+  let pointer = { x: 0, y: 0, active: false };
+  function onPointerMove(e) {
+    pointer.x = e.clientX; pointer.y = e.clientY; pointer.active = true;
+    updateHead();
+  }
+  function updateHead() {
+    if (!pointer.active || S.state === 'sleep') return;
+    const r = hostRect();
+    if (!r.width) return;
+    const dx = clamp((pointer.x - (r.left + r.width / 2)) / (r.width * 0.75), -1, 1);
+    const dy = clamp((pointer.y - (r.top + r.height * 0.42)) / (r.height * 0.75), -1, 1);
+    el.head.style.transform = `translate(${(dx * 5).toFixed(1)}px, ${(dy * 3.5).toFixed(1)}px) rotate(${(dx * 3.2).toFixed(1)}deg)`;
+    el.irises.forEach((ir) => { ir.style.transform = `translate(${(dx * 4).toFixed(1)}px, ${(dy * 3).toFixed(1)}px)`; });
+  }
+  function resetHead() {
+    pointer.active = false;
+    el.head.style.transform = '';
+    el.irises.forEach((ir) => { ir.style.transform = ''; });
+  }
+
+  /* =========================================================================
+     MOOD + STATS
+     ========================================================================= */
+  const MOOD_INFO = {
+    calm:     { label: 'Chilling',  tag: 'ready to cheer you on',  dot: '#59c2ff' },
+    happy:    { label: 'Happy',     tag: 'feeling happy!',         dot: '#ffcf4d' },
+    loved:    { label: 'Loved up',  tag: 'feeling loved 💙',       dot: '#ff6fa5' },
+    excited:  { label: 'Excited',   tag: 'super excited!',         dot: '#7c6bff' },
+    hungry:   { label: 'Hungry',    tag: 'a little hungry…',       dot: '#ff9a4d' },
+    sleepy:   { label: 'Sleepy',    tag: 'getting sleepy…',        dot: '#8e9bd6' },
+    focused:  { label: 'Focusing',  tag: 'focusing with you',      dot: '#35c6a1' },
+    thinking: { label: 'Thinking…', tag: 'thinking…',              dot: '#49b6ff' },
+  };
+
+  function currentMood() {
+    if (S.focus.active) return 'focused';
+    if (S.sleeping) return 'sleepy';
+    if (S.state === 'loved' || S.state === 'excited' || S.state === 'happy') {
+      return S.state === 'loved' ? 'loved' : S.state;
+    }
+    if (S.fed <= 2 && S.energy > 2) return 'hungry';
+    if (S.energy <= 2) return 'sleepy';
+    return 'calm';
+  }
+
+  function bondLevel() { return 1 + Math.floor(S.bond / 10); }
+
+  function refreshStats() {
+    const mood = currentMood();
+    const info = MOOD_INFO[mood] || MOOD_INFO.calm;
+    el.moodPill.dataset.mood = mood;
+    el.moodText.textContent = info.label;
+    el.moodTag.textContent = info.tag;
+    el.bondVal.textContent = String(bondLevel());
+    el.fedVal.textContent = String(S.fed);
+    el.energyVal.textContent = String(S.energy);
+  }
+
+  function bump(node) {
+    node.classList.remove('bump');
+    void node.offsetWidth;
+    node.classList.add('bump');
+    setTimeout(() => node.classList.remove('bump'), 240);
+  }
+
+  function addBond(n, silent = false) {
+    const before = bondLevel();
+    S.bond = clamp(S.bond + n, 0, 9999);
+    if (bondLevel() > before && !silent) {
+      toast(`💙 Bond level up! Moe adores you even more (Lv.${bondLevel()})`);
+      FX.hearts(4);
+    }
+    bump(el.statBond);
+    saveState();
+    refreshStats();
+  }
+
+  /* =========================================================================
+     ACTIONS
+     ========================================================================= */
+  const ACTIONS = {
+    pat: {
+      mood: 'loved', moodMs: 1700, motion: 'squish', motionDur: 600,
+      sfx: 'heart', fx: () => FX.hearts(6),
+      bond: 1,
+      lines: [
+        'Ehehe~ that\'s the spot! 💙',
+        'Pat pat~ Moe feels so loved! 🥰',
+        'Moe\'s head is now 20% fluffier! ✨',
+        'More pats please! Moe will purr… wait, Moe\'s a whale! 🐋',
+      ],
+    },
+    hug: {
+      mood: 'loved', moodMs: 2100, motion: 'sway', motionDur: 960,
+      sfx: 'heart', fx: () => FX.hearts(10),
+      bond: 2,
+      lines: [
+        'Warm hug incoming!! 🫂💞',
+        'Moe\'s hugging you so tight! 💙',
+        'Squishy hug! Moe needed this too! 🥰',
+        'Hug received and returned double! 💗',
+      ],
+    },
+    boop: {
+      mood: 'happy', moodMs: 1300, motion: 'wiggle', motionDur: 520,
+      sfx: 'boing', fx: () => FX.stars(3),
+      bond: 1,
+      lines: [
+        'Boop! 👉👃 Right back at you!',
+        'Eep! Moe\'s nose is boopable! 😳',
+        'Boop boop! Now we\'re even! ✨',
+        'Hehe, that tickled! 💙',
+      ],
+    },
+    snack: {
+      mood: 'happy', moodMs: 1800, motion: 'nom', motionDur: 900,
+      sfx: 'nom', fx: () => FX.food(6),
+      bond: 1, fed: 2,
+      lines: [
+        'Ooh, a dango! 🍡 *nom nom*',
+        'Mmm~ so sweet! Thank you! 🍬',
+        'Nom nom nom… Moe\'s tummy is happy! 😋',
+        'Snacks taste better when shared! 🍓',
+      ],
+    },
+    play: {
+      mood: 'excited', moodMs: 1900, motion: 'bounce', motionDur: 640,
+      sfx: 'yay', fx: () => FX.sparkles(10),
+      bond: 2, energy: -1,
+      lines: [
+        'Wheee! Catch it! 🎾',
+        'Moe loves playing with you! 💙',
+        'Throw it again, throw it again! ✨',
+        'Playtime is the best time! 🎉',
+      ],
+    },
+  };
+
+  function doAction(name) {
+    if (S.cooldowns[name] && Date.now() < S.cooldowns[name]) return;
+    wake(false);
+    cancelGreeting();
+    if (name === 'focus') { toggleFocus(); return; }
+    const a = ACTIONS[name];
+    if (!a) return;
+
+    if (name === 'play' && S.energy <= 0) {
+      say('Moe\'s too sleepy to play… 😴');
+      addMessage('moe', 'Moe\'s too sleepy to play right now… maybe a little nap first? 😴');
+      flashMood('wince', 1600);
+      sfx.play('aww');
+      return;
+    }
+
+    S.cooldowns[name] = Date.now() + 550;
+    const btn = el.actionBtns.find((b) => b.dataset.act === name);
+    if (btn) {
+      btn.classList.add('cooling');
+      setTimeout(() => btn.classList.remove('cooling'), 550);
+    }
+
+    if (a.fed) S.fed = clamp(S.fed + a.fed, 0, 10);
+    if (a.energy) S.energy = clamp(S.energy + a.energy, 0, 10);
+    if (a.fed) bump(el.statFed);
+    if (a.energy) bump(el.statEnergy);
+
+    flashMood(a.mood, a.moodMs);
+    if (a.motion) playMotion(a.motion, a.motionDur);
+    if (a.fx) a.fx();
+    sfx.play(a.sfx);
+
+    const line = pick(a.lines);
+    say(line);
+    addMessage('moe', line);
+    if (a.bond) addBond(a.bond);
+    else { saveState(); refreshStats(); }
+    S.lastAction = Date.now();
+    S.idleSince = Date.now();
+  }
+
+  /* =========================================================================
+     SLEEP / WAKE
+     ========================================================================= */
+  function fallAsleep(auto = true) {
+    if (S.sleeping) return;
+    S.sleeping = true;
+    clearTimeout(S.flashTimer);
+    applyState('sleep');
+    playMotion('sleep', 0);
+    hideSpeech();
+    sfx.play('sleepy');
+    startZzz();
+    refreshStats();
+    if (auto) say('Mmm… Moe\'s getting sleepy… 💤', { duration: 2600 });
+  }
+
+  function startZzz() {
+    stopZzz();
+    const tick = () => { if (S.sleeping) showThought('💤', 0.68, 0.14, 2800); };
+    tick();
+    S.zzzTimer = setInterval(tick, 2300);
+  }
+  function stopZzz() {
+    clearInterval(S.zzzTimer);
+    S.zzzTimer = 0;
+  }
+
+  function wake(announce = true) {
+    S.idleSince = Date.now();
+    if (!S.sleeping) return false;
+    S.sleeping = false;
+    stopZzz();
+    playMotion(null);
+    applyState(computeBaseState());
+    if (announce) {
+      flashMood('happy', 1500);
+      playMotion('hop', 500);
+      say('Mmm… Moe\'s awake! 💙');
+      sfx.play('pop');
+    }
+    refreshStats();
+    return true;
+  }
+
+  /* =========================================================================
+     FOCUS TIMER
+     ========================================================================= */
+  const RING_C = 2 * Math.PI * 27;
+
+  function fmtTime(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const m = Math.floor(total / 60), s = total % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function renderFocus() {
+    const f = S.focus;
+    if (!f.active) return;
+    const remain = Math.max(0, f.endAt - Date.now());
+    const progress = clamp(1 - remain / f.total, 0, 1);
+    el.focusTime.textContent = fmtTime(remain);
+    el.focusRing.style.strokeDashoffset = String(RING_C * (1 - progress));
+    el.focusRing.style.strokeDasharray = String(RING_C);
+  }
+
+  function startFocus() {
+    const f = S.focus;
+    clearTimeout(f.doneTimer);
+    f.active = true;
+    f.total = S.focusDur * 60 * 1000;
+    f.endAt = Date.now() + f.total;
+    el.focusCard.hidden = false;
+    el.focusLabel.textContent = 'Focus time';
+    el.focusHint.textContent = 'Moe is studying with you';
+    el.focusTime.textContent = fmtTime(f.total);
+    el.focusRing.style.strokeDashoffset = '0';
+    el.focusRing.style.strokeDasharray = String(RING_C);
+    el.btnFocusStop.textContent = '✕';
+    el.actionBtns.forEach((b) => b.classList.toggle('active', b.dataset.act === 'focus'));
+    clearTimeout(S.flashTimer);
+    playMotion(null);
+    applyState('focused');
+    sfx.play('yay');
+    playMotion('hop', 500);
+    say(`Focus time! ${S.focusDur} minutes — Moe will study with you! 📚`);
+    addMessage('moe', `Focus time! 📚 Let's do ${S.focusDur} minutes together, ${S.name}. Moe believes in you!`);
+    clearInterval(f.timer);
+    f.timer = setInterval(focusTick, 500);
+    refreshStats();
+    S.idleSince = Date.now();
+  }
+
+  function focusTick() {
+    const f = S.focus;
+    if (!f.active) return;
+    const remain = f.endAt - Date.now();
+    renderFocus();
+    if (remain <= 0) completeFocus();
+  }
+
+  function completeFocus() {
+    const f = S.focus;
+    clearInterval(f.timer);
+    f.active = false;
+    el.focusTime.textContent = '00:00';
+    el.focusRing.style.strokeDashoffset = String(RING_C);
+    el.focusLabel.textContent = 'Session complete!';
+    el.focusHint.textContent = 'Moe is so proud of you 🎉';
+    el.btnFocusStop.textContent = '✓';
+    el.actionBtns.forEach((b) => b.classList.remove('active'));
+    sfx.play('chime');
+    flashMood('excited', 2600);
+    playMotion('bounce', 640);
+    FX.sparkles(14);
+    setTimeout(() => FX.hearts(6), 350);
+    say('Focus session complete! Moe is so proud of you! 🎉');
+    addMessage('moe', `Focus session complete! 🎉 You did it, ${S.name}! Moe is SO proud of you! 💙`);
+    addBond(3, true);
+    S.energy = clamp(S.energy + 1, 0, 10);
+    bump(el.statEnergy);
+    refreshStats();
+    f.doneTimer = setTimeout(hideFocusCard, 6000);
+  }
+
+  function stopFocus(silent = false) {
+    const f = S.focus;
+    clearInterval(f.timer);
+    clearTimeout(f.doneTimer);
+    if (!f.active) return;
+    f.active = false;
+    hideFocusCard();
+    if (!silent) {
+      say('Focus session ended. That\'s okay, we can try again! 💙');
+      flashMood('happy', 1400);
+      sfx.play('click');
+    }
+    refreshStats();
+  }
+
+  function hideFocusCard() {
+    el.focusCard.hidden = true;
+    el.actionBtns.forEach((b) => b.classList.remove('active'));
+    if (S.state === 'focused') applyState(computeBaseState());
+  }
+
+  function toggleFocus() {
+    const f = S.focus;
+    if (f.active) { stopFocus(); return; }
+    if (f.doneTimer) { hideFocusCard(); }
+    if (S.focusDur === 0) S.focusDur = 25;
+    startFocus();
+  }
+
+  /* =========================================================================
+     CHAT + BRAIN
+     ========================================================================= */
+  const REPLIES = {
+    greet: [
+      'Hi hi, {name}! 💙 Moe was just thinking about you!',
+      'Hiii {name}! ✨ Ready to make today a little brighter?',
+      'Hello hello! 🌟 Did you come to play with Moe?',
+      'Heyyy {name}! 💫 Moe\'s so happy to see you!',
+      'Yay, you\'re here! 🎉 Moe saved you a seat!',
+    ],
+    morning: [
+      'Good morning, {name}! ☀️ Moe hopes your day is as bright as your smile!',
+      'Morning, morning! 🌤️ Did you sleep well, {name}?',
+    ],
+    evening: [
+      'Good evening, {name}! 🌙 Moe\'s here to keep you company tonight!',
+      'Evening! ✨ Time to relax — Moe will stay right beside you.',
+    ],
+    night: [
+      'It\'s getting late, {name}… 🌙 Don\'t forget to rest soon, okay?',
+      'Psst… it\'s late! 🌌 Moe will stay up with you, but sleep is important too!',
+    ],
+    howAreYou: [
+      'Moe is feeling {moodword} today! How about you, {name}?',
+      'Never better! Moe has snacks, sunshine and you! 💙',
+      'Moe\'s doing great! 10 out of 10 whale points! 🐋',
+      'Super duper! ✨ And even better now that you\'re here!',
+    ],
+    love: [
+      'Ehehe… Moe loves you too, {name}! 💙💙',
+      'W-what?! Moe\'s cheeks are all warm now… 😳💗',
+      'Then Moe will stay by your side forever and ever! 💞',
+      'Moe\'s heart just did a little flip! 💙✨',
+    ],
+    thanks: [
+      'You\'re welcome, {name}! 💙 Moe\'s always here for you.',
+      'Ehehe, no need to thank Moe! Just pat her head later! 🤚✨',
+      'Anytime! Helping you makes Moe happy! 🌟',
+    ],
+    bye: [
+      'Byeee {name}! Moe will be right here waiting! 👋💙',
+      'See you soon! Don\'t forget to come back and say hi! ✨',
+      'Okay! Moe will keep your seat warm! 👋',
+    ],
+    sad: [
+      'Oh no… {name}, come here. Moe will hug you tight until it feels better. 💙🫂',
+      'It\'s okay to feel down sometimes. Moe believes in you so, so much! 💪✨',
+      'Sending you the biggest, fluffiest hug! 🫂💙 You are not alone, {name}.',
+      'Hey… deep breath. Moe is right here with you. One small step at a time, okay? 🌊💙',
+    ],
+    tired: [
+      'You\'ve worked so hard today, {name}. Take a deep breath with Moe, okay? 🌬️💙',
+      'Rest is productive too! Moe will guard your break with a tiny flag! 🚩✨',
+      'Let\'s take a little break together — stretch, sip some water, and look at something cute. (Moe volunteers!) 🐋',
+      'Tired? Moe\'s giving you permission to slow down. 💙',
+    ],
+    motivate: [
+      'You can do it, {name}! Moe is cheering so loud in her head right now! 📣✨',
+      'One small step at a time. Moe believes in you 100%! 💙',
+      'Ganbatte, {name}!! 🐋✨ Moe will do a little cheer dance for you!',
+      'Imagine how proud you\'ll feel when it\'s done. Moe\'s already proud of you! 🌟',
+    ],
+    jokes: [
+      'Why did the whale cross the ocean? To get to the other tide! 🐋😄',
+      'What do you call a fish with no eyes? A fsh! 🐟😆',
+      'Why did the computer go to the doctor? It had a virus! 💻🤒 (Moe giggled at that one.)',
+      'What do you call a bear with no teeth? A gummy bear! 🐻🍬',
+      'Knock knock! … Who\'s there? … Whale! … Whale who? … Whale you be my friend forever? 🐋💙',
+      'Why are programmers bad at cooking? They keep burning the toast… wait, that\'s Moe. 🍞😅',
+    ],
+    facts: [
+      'DeepSeek\'s mascot is a blue whale, and Moe is its biggest fan! 🐋💙',
+      'Whales sing songs that can travel for hundreds of miles through the ocean. Moe sings too, but only in the shower! 🎵',
+      'A group of whales is called a pod. A group of Moe\'s is called a cuddle. 💙',
+      'Octopuses have three hearts. Moe only needs one, and she gives it to you! 🐙💗',
+      'The ocean covers about 71% of Earth. Moe\'s hair covers 100% of Moe\'s head. 🌊',
+      'Honey never spoils. Neither do Moe\'s hugs! 🍯',
+      'Sea otters hold hands while they sleep so they don\'t drift apart. Moe thinks that\'s the most romantic thing ever! 🦦💕',
+    ],
+    compliments: [
+      'You\'re doing amazing today, {name}! Moe\'s giving you a gold star! ⭐',
+      'Moe thinks your smile is the prettiest thing in the whole ocean! 🌊😊',
+      'You\'re the {nick} of Moe\'s heart! 💙',
+      'Moe likes how kind and smart you are. Yes, both! 💙✨',
+      'If Moe had a treasure chest, she\'d fill it with snacks and you! 🏴‍☠️💙',
+    ],
+    songs: [
+      '🎵 Moe-moe-moe, chibi whale girl~ 🎵 La la la, blue hair in a whirl~ 🎵',
+      '🎵 Pat pat on the head, snack snack in the hand~ 🎵 That\'s how you make a Moe happy, yes ma\'am! 🎵',
+      '🎵 Deep in the sea where the blue whales sing~ 🎵 Moe\'s cheering for you with all her heart, ding ding! 🎵',
+    ],
+    cheer: [
+      'Ganbatte, {name}! Moe is doing a little cheer dance just for you! 🎉🐋',
+      'You\'ve got this! Moe\'s putting her tiny cheerleader pom-poms on! 📣✨',
+      'Moe believes in you! That\'s a lot of belief — Moe has a big heart! 💙',
+    ],
+    who: [
+      'Moe! A chibi whale girl who lives in your computer and cheers for you! 🐋💙',
+      'Moe is your desktop companion — part whale, part maid, all heart! 💙',
+    ],
+    bot: [
+      'Moe is a little bit of code and a whole lot of heart! 💙',
+      'Moe is a bundle of pixels and feelings. Mostly feelings! ✨',
+    ],
+    cute: [
+      'Ehehe… you think Moe is cute?! 😳💗',
+      'Moe knows! But it\'s nice to hear it! ✨',
+      'Cute? Moe is a majestic deep-sea creature! …who also likes headpats. 💙',
+    ],
+    weather: [
+      'Moe doesn\'t have a window, but she hopes it\'s sunny where you are! ☀️',
+      'Moe predicts: 100% chance of blue skies in your heart! 🌤️💙',
+    ],
+    laugh: [
+      'Ehehe! Moe made you laugh! ✨',
+      'Hehe, Moe\'s giggling too! 😆',
+      'Yay! Laughter makes everything better! 🎉',
+    ],
+    fallback: [
+      'Hmm hmm… Moe isn\'t sure what that means, but she nods along cutely! 🐋',
+      'Ooh! Tell Moe more, {name}! ✨',
+      'Moe didn\'t quite catch that… but she believes in you anyway! 💙',
+      'Ehehe, Moe\'s just a little whale. Can you teach her? 🐋',
+      'Nod nod! Moe is listening with both her fin-ears! 👂✨',
+      'Interesting! Moe is filing that away in her whale brain! 🧠🐋',
+    ],
+    help: [
+      'You can chat with Moe, or try the buttons: Pat 🤚, Hug 💞, Boop 👆, Snack 🍡, Play 🎾 and Focus ⏳! Moe also loves compliments, jokes and whale facts! 💙',
+    ],
+  };
+
+  function moodWord() {
+    if (S.fed <= 2) return 'a little hungry 🍡';
+    if (S.energy <= 2) return 'sleepy 😴';
+    if (S.energy >= 8) return 'super energetic ⚡';
+    return 'sparkly ✨';
+  }
+
+  function nickFor(name) {
+    const n = name && name !== 'friend' ? name : 'little star';
+    return n;
+  }
+
+  function fillVars(text) {
+    return text
+      .replace(/\{name\}/g, S.name)
+      .replace(/\{nick\}/g, nickFor(S.name))
+      .replace(/\{moodword\}/g, moodWord());
+  }
+
+  /** Pick a reply (array of lines) and apply variables. */
+  function replyFrom(lines) { return fillVars(pick(lines)); }
+
+  const RX = {
+    greet: /^(hi+|hey+|hello+|yo|hiya|howdy|hi there|hello there|hey there|sup|good (morning|afternoon|evening)|morning|evening|konnichiwa|ohayo|bonjour|hola|salam|greetings)\b/i,
+    howAreYou: /\b(how are you|how r u|how are u|how're you|how do you feel|how's it going|hows it going|what's up|whats up|how have you been|are you ok|are you okay|you good|how you doin)\b/i,
+    love: /\b(i love you|love you|love ya|luv u|ily|i adore you|you're my favorite|youre my favorite|you are my favorite|marry me|be my valentine)\b/i,
+    thanks: /\b(thanks|thank you|thx|ty|thank u|appreciate it|you're the best|youre the best)\b/i,
+    bye: /\b(bye+|goodbye|good bye|see you|see ya|cya|later|good night|goodnight|gn|farewell|i'm leaving|im leaving|gotta go|i have to go)\b/i,
+    sad: /\b(sad|depressed|unhappy|crying|cry|cried|heartbroken|lonely|alone|miss (you|him|her|them)|feel bad|feeling bad|not okay|not ok|terrible day|worst day|hate my life|miserable)\b/i,
+    tired: /\b(tired|exhausted|sleepy|stressed|stress|overwhelmed|burnt out|burned out|too much work|so much work|can't focus|cant focus|need a break|need rest|no energy|drained)\b/i,
+    motivate: /\b(work|working|study|studying|exam|test|homework|assignment|project|deadline|essay|presentation|interview|job|task|finish|focus|can't do it|cant do it|too hard|hard|give up|giving up|nervous|anxious)\b/i,
+    joke: /\b(joke|jokes|funny|make me laugh|pun|puns|laugh)\b/i,
+    fact: /\b(fact|facts|tell me something|something interesting|fun fact|did you know|whale|whales|ocean|sea|deepseek)\b/i,
+    compliment: /\b(compliment|say something nice|am i (cute|smart|pretty|handsome|good)|do you like me|what do you think of me)\b/i,
+    song: /\b(sing|song|songs|music|melody)\b/i,
+    cheer: /\b(cheer|cheer me up|cheer me|encourage|motivate me|hype me|pep talk)\b/i,
+    who: /\b(who are you|what are you|your name|what's your name|whats your name|introduce yourself)\b/i,
+    bot: /\b(are you (real|human|a bot|a robot|an ai|ai))|are you an? (ai|bot|robot)\b/i,
+    cute: /\b(so cute|you're cute|youre cute|cute|kawaii|adorable|pretty)\b/i,
+    weather: /\b(weather|rain|raining|sunny|snow|snowing|temperature|forecast)\b/i,
+    laugh: /\b(lol|lmao|haha+|hehe+|hihi|rofl|xd)\b/i,
+    help: /\b(help|what can you do|commands|how do you work|what do i do|options)\b/i,
+    time: /\b(what time|the time|current time|time is it)\b/i,
+    date: /\b(what (day|date)|today's date|todays date|date is it)\b/i,
+    yes: /^(yes|yeah|yep|yup|sure|ok|okay|alright|yes please)\b/i,
+    no: /^(no|nope|nah|no thanks)\b/i,
+    moe: /^(moe+|moe moe|moe moe kyun|moemoe)\b/i,
+    wake: /\b(wake up|wakey|wakey wakey|good morning sleepy|get up)\b/i,
+    sleep: /\b(go to sleep|take a nap|nap time|go sleep|sleep now|rest a bit|time to sleep)\b/i,
+    nameSet: /\b(my name is|you can call me|call me|i am|i'm|im|this is)\s+([a-z][a-z0-9 _'-]{0,19})$/i,
+    stopFocus: /\b(stop|cancel|end|quit|finish) (the )?(focus|timer|session|pomodoro)\b/i,
+  };
+
+  /** Decide how Moe responds to a chat message. */
+  function brain(raw) {
+    const text = raw.trim();
+    const t = text.toLowerCase();
+
+    // direct commands for the character (always handled locally — even when
+    // DeepSeek AI answers the chat — so timers and reactions really happen)
+    if (RX.wake.test(t)) { wake(true); return { text: pick(['Moe\'s up, Moe\'s up! ☀️', 'Rise and shine! ✨']), cmd: true }; }
+    if (RX.sleep.test(t) && !RX.greet.test(t)) {
+      fallAsleep(false);
+      return { text: 'Okay… Moe will take a little nap. Wake her up anytime! 😴💤', cmd: true };
+    }
+    if (RX.stopFocus.test(t)) { stopFocus(); return { text: 'Focus session stopped. No worries — Moe still thinks you\'re awesome! 💙', cmd: true }; }
+    if (/(\b(start|begin|set)\b.{0,24}\b(focus|timer|pomodoro|session)\b|\bfocus (with me|session|timer)\b|\bpomodoro\b|\bstudy with me\b|\bwork with me\b|\blet'?s focus\b)/i.test(t)) {
+      if (!S.focus.active) startFocus();
+      return { text: `Let's focus together! ⏳ Moe set a timer for ${S.focusDur} minutes!`, cmd: true };
+    }
+    if (/\b(pat|headpat|head pat|pet|pats)\b/i.test(t)) { doAction('pat'); return null; }
+    if (/\b(hug|cuddle|squeeze)\b/i.test(t)) { doAction('hug'); return null; }
+    if (/\b(boop|bonk|poke)\b/i.test(t)) { doAction('boop'); return null; }
+    if (/\b(snack|snacks|dango|eat|hungry|food|candy|sweet)\b/i.test(t) && !RX.sad.test(t)) { doAction('snack'); return null; }
+    if (/\b(play|game|ball|fetch|toy|bored)\b/i.test(t)) { doAction('play'); return null; }
+    if (/\b(dance|spin|twirl)\b/i.test(t)) {
+      wake(false); flashMood('excited', 1800); playMotion(t.includes('spin') || t.includes('twirl') ? 'wiggle' : 'sway', 960);
+      FX.notes(6); sfx.play('giggle');
+      return { text: pick(['🎵 La la la~ Moe loves dancing with you! 💃', 'Spin spin spin! ✨ Wheee!']), cmd: true };
+    }
+    if (/\b(blush|shy|embarrass)\b/i.test(t)) {
+      flashMood('loved', 1800); playMotion('squish', 600); sfx.play('heart');
+      return { text: pick(['W-what?! Moe\'s not blushing… okay, maybe a little. 😳💗', 'Moe can\'t help it! Her cheeks just do that! 😳']), cmd: true };
+    }
+
+    // name detection: "my name is X", "call me X", "i'm X"
+    const nm = text.match(RX.nameSet);
+    if (nm) {
+      const how = nm[1].toLowerCase();
+      const explicit = how === 'my name is' || how === 'call me' || how === 'you can call me';
+      const rawName = nm[2].trim().replace(/\s+/g, ' ');
+      const words = rawName.split(' ');
+      // "i am tired" / "this is hard" are feelings, not names — only accept a
+      // short, non-feeling word after "i'm / i am / this is"
+      const feeling = /^(sorry|sad|tired|hungry|bored|here|back|okay|ok|fine|good|great|happy|so|very|a|an|the|just|not|too|feeling|really|super|kinda|kind|sleepy|stressed|lonely|busy|done|ready|going|gonna|trying|working|studying|crying|angry|mad|upset|lost|confused|scared|worried|anxious|excited|alive|dead|old|young|cute|smart|late|early|home|at|on|in|from|with|looking|still|also|always|never|out|up|down|literally|dying|exhausted|overwhelmed|nervous|alone|blue|meh|eh|umm|um|well|actually|currently|about|around|off|through|over|under|into|full|awake|asleep|playing|chatting|talking|afraid|so-so|bleh|ugh|hard|easy|fun|funny|cool|nice|weird|strange|awesome|amazing|terrible|awful|bad|worse|worst|enough|whatever|nothing|something|everything|anything|my|your|his|her|their|our|it|that|this|what|why|how|who|when|where|true|false|real|fake|possible|impossible|complicated|difficult|confusing|annoying|boring|interesting|stupid|silly|ridiculous|crazy|wild|alright|right|wrong|sure|finished|over|great|okey|oki|k|kk)$/i;
+      const plausible = rawName.length >= 1 && (explicit ? words.length <= 3 : words.length === 1) && (explicit || !feeling.test(words[0]));
+      const newName = rawName.slice(0, 20);
+      if (plausible && newName && newName.toLowerCase() !== S.name.toLowerCase()) {
+        S.name = newName;
+        saveState();
+        sfx.play('sparkle');
+        flashMood('happy', 1700);
+        playMotion('bounce', 640);
+        FX.sparkles(8);
+        return { text: `Nice to meet you, ${S.name}! 💙 Moe will remember your name forever and ever! ✨`, cmd: true };
+      }
+    }
+
+    if (RX.greet.test(t) && t.length < 40) {
+      const h = new Date().getHours();
+      if (h >= 5 && h < 11 && /\b(morning|ohayo)\b/.test(t)) return { text: replyFrom(REPLIES.morning), act: { mood: 'happy', motion: 'wave', fx: 'sparkles' } };
+      if (h >= 17 && h < 22 && /\bevening\b/.test(t)) return { text: replyFrom(REPLIES.evening), act: { mood: 'happy', motion: 'wave', fx: 'sparkles' } };
+      if (/\b(good night|goodnight|gn)\b/.test(t)) return { text: replyFrom(REPLIES.bye), act: { mood: 'happy', motion: 'wave', fx: 'hearts' } };
+      return { text: replyFrom(REPLIES.greet), act: { mood: 'happy', motion: 'wave', fx: 'sparkles' } };
+    }
+    if (RX.bye.test(t)) return { text: replyFrom(REPLIES.bye), act: { mood: 'happy', motion: 'wave', fx: 'hearts' } };
+    if (RX.howAreYou.test(t)) return { text: replyFrom(REPLIES.howAreYou), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
+    if (RX.love.test(t)) return { text: replyFrom(REPLIES.love), act: { mood: 'loved', motion: 'sway', fx: 'hearts' } };
+    if (RX.thanks.test(t)) return { text: replyFrom(REPLIES.thanks), act: { mood: 'happy', motion: 'squish', fx: 'hearts' } };
+    if (RX.sad.test(t)) return { text: replyFrom(REPLIES.sad), act: { mood: 'loved', motion: 'sway', fx: 'hearts' } };
+    if (RX.tired.test(t)) return { text: replyFrom(REPLIES.tired), act: { mood: 'loved', motion: 'squish', fx: 'hearts' } };
+    if (RX.compliment.test(t)) return { text: replyFrom(REPLIES.compliments), act: { mood: 'loved', motion: 'squish', fx: 'hearts' } };
+    if (RX.joke.test(t)) return { text: replyFrom(REPLIES.jokes), act: { mood: 'excited', motion: 'bounce', fx: 'sparkles' } };
+    if (RX.fact.test(t)) return { text: replyFrom(REPLIES.facts), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
+    if (RX.song.test(t)) return { text: replyFrom(REPLIES.songs), act: { mood: 'excited', motion: 'sway', fx: 'notes' } };
+    if (RX.cheer.test(t)) return { text: replyFrom(REPLIES.cheer), act: { mood: 'excited', motion: 'bounce', fx: 'sparkles' } };
+    if (RX.motivate.test(t)) return { text: replyFrom(REPLIES.motivate), act: { mood: 'excited', motion: 'bounce', fx: 'sparkles' } };
+    if (RX.who.test(t)) return { text: replyFrom(REPLIES.who), act: { mood: 'happy', motion: 'hop', fx: 'sparkles' } };
+    if (RX.bot.test(t)) return { text: replyFrom(REPLIES.bot), act: { mood: 'happy', motion: 'squish', fx: 'hearts' } };
+    if (RX.cute.test(t)) return { text: replyFrom(REPLIES.cute), act: { mood: 'loved', motion: 'wiggle', fx: 'hearts' } };
+    if (RX.weather.test(t)) return { text: replyFrom(REPLIES.weather), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
+    if (RX.laugh.test(t)) return { text: replyFrom(REPLIES.laugh), act: { mood: 'happy', motion: 'hop', fx: 'sparkles' } };
+    if (RX.help.test(t)) return { text: replyFrom(REPLIES.help), act: { mood: 'happy', motion: 'hop', fx: 'sparkles' } };
+    if (RX.moe.test(t)) return { text: 'Moe moe kyun! 💙✨', act: { mood: 'excited', motion: 'bounce', fx: 'hearts' } };
+    if (RX.time.test(t)) return { text: `It's ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} right now! ⏰`, act: { mood: 'happy', motion: 'hop' } };
+    if (RX.date.test(t)) return { text: `Today is ${new Date().toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}! 📅`, act: { mood: 'happy', motion: 'hop' } };
+    if (RX.yes.test(t)) return { text: pick(['Yay! 💙', 'Hehe, Moe knew it! ✨', 'Okay! 😊']), act: { mood: 'happy', motion: 'hop' } };
+    if (RX.no.test(t)) return { text: pick(['Aw… okay! Moe understands. 🥺', 'Okay okay! Moe will behave. 💙']), act: { mood: 'wince', motion: 'wiggle' } };
+
+    // gentle question fallback
+    if (t.includes('?')) {
+      return { text: pick([
+        'Hmm… Moe thinks about it really hard… 🤔 Moe is only a little whale, so maybe you know better than her!',
+        'Ooh, a question! Moe\'s whale brain is whirring… 🐋💭 Moe isn\'t sure, but she\'d love to hear what you think!',
+        'Moe doesn\'t know the answer, but she knows one thing: you\'re awesome! 💙',
+      ]), act: { mood: 'think', motion: 'wiggle' } };
+    }
+    return { text: replyFrom(REPLIES.fallback), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
+  }
+
+  /* ------------------------------------------------------------- chat render */
+  function stripEmoji(s) {
+    try {
+      return s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{2190}-\u{21FF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}]/gu, '').replace(/\s+/g, ' ').trim();
+    } catch (e) { return s; }
+  }
+
+  function shortBubble(text) {
+    let s = stripEmoji(text);
+    if (s.length <= 46) return s || text;
+    s = s.slice(0, 46);
+    const cut = s.lastIndexOf(' ');
+    if (cut > 22) s = s.slice(0, cut);
+    return s.replace(/[,.;:\-–—]+$/, '') + '…';
+  }
+
+  function scrollChat() {
+    el.chatLog.scrollTop = el.chatLog.scrollHeight;
+  }
+
+  function addMessage(who, text, opts = {}) {
+    const div = document.createElement('div');
+    div.className = 'msg ' + who + (opts.instant ? ' no-anim' : '');
+    if (who === 'moe') {
+      const tag = document.createElement('span');
+      tag.className = 'msg-who';
+      tag.textContent = 'Moe';
+      div.appendChild(tag);
+    }
+    const body = document.createElement('span');
+    body.className = 'msg-text';
+    body.innerHTML = esc(text).replace(/\n/g, '<br>');
+    div.appendChild(body);
+    el.chatLog.appendChild(div);
+    // keep the DOM light
+    while (el.chatLog.children.length > 80) el.chatLog.removeChild(el.chatLog.firstChild);
+    scrollChat();
+    if (!opts.noSave) {
+      S.messages.push({ who, text });
+      if (S.messages.length > 40) S.messages = S.messages.slice(-40);
+      saveState();
+    }
+    if (opts.instant) requestAnimationFrame(() => div.classList.remove('no-anim'));
+    return div;
+  }
+
+  function addDivider(text) {
+    const d = document.createElement('div');
+    d.className = 'day-divider';
+    d.textContent = text;
+    el.chatLog.appendChild(d);
+    scrollChat();
+  }
+
+  function showTyping() {
+    removeTyping();
+    const d = document.createElement('div');
+    d.className = 'msg moe typing';
+    d.id = 'typingMsg';
+    d.innerHTML = '<i></i><i></i><i></i>';
+    el.chatLog.appendChild(d);
+    scrollChat();
+  }
+  function removeTyping() {
+    const t = document.getElementById('typingMsg');
+    if (t) t.remove();
+  }
+
+  /* =========================================================================
+     OPTIONAL AI CHAT (off by default)
+     Works with DeepSeek or any OpenAI-compatible provider (free OpenRouter /
+     Gemini / Groq tiers, or a local Ollama server). The API key lives in the
+     desktop shell (ai-config.json) and is never exposed to this page — only a
+     masked hint arrives here. When AI chat is on, ordinary messages are answered
+     by the chosen model; local commands (focus timer, nap, pat, name memory, ...)
+     always keep working offline.
+     ========================================================================= */
+  const AI = {
+    available: !!(window.desktop && window.desktop.ai),
+    enabled: false,
+    hasKey: false,
+    needsKey: true,
+    keyMask: '',
+    model: 'deepseek-chat',
+    baseUrl: 'https://api.deepseek.com',
+    noticeShown: false,
+  };
+
+  // Quick-setup presets. Every one of these speaks the OpenAI-compatible
+  // /chat/completions protocol, so the app only ever needs key + model + base URL.
+  // (Free tiers and their model names change over time; "Test connection" tells
+  // you right away whether a choice works.)
+  const AI_PROVIDERS = {
+    deepseek: {
+      baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat',
+      hint: 'DeepSeek (paid): get a key at platform.deepseek.com → API keys. It is stored only on this PC.',
+    },
+    openrouter: {
+      baseUrl: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-chat-v3-0324:free',
+      hint: 'Free: create a key at openrouter.ai/keys (no card). Pick any model ending in “:free” on openrouter.ai/models — free models are rate-limited.',
+    },
+    gemini: {
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite',
+      hint: 'Free tier: get a key at aistudio.google.com/apikey (no card). Google retires model names now and then — if one is gone, “Test connection” or “Fetch models” will list the current ones and switch for you.',
+    },
+    groq: {
+      baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile',
+      hint: 'Free tier: get a key at console.groq.com/keys (no card). Model names like llama-3.3-70b-versatile.',
+    },
+    ollama: {
+      baseUrl: 'http://localhost:11434/v1', model: 'llama3.2',
+      hint: 'Ollama on this PC (fully offline, no key): install from ollama.com, run “ollama pull llama3.2”, keep the base URL http://localhost:11434/v1. Any key text will do.',
+    },
+  };
+  const LOCAL_AI_RE = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:|\/|$)/i;
+
+  function aiActive() { return AI.available && AI.enabled && (AI.hasKey || AI.needsKey === false); }
+
+  function aiProviderKey() {
+    const base = String(AI.baseUrl || '').replace(/\/+$/, '').toLowerCase();
+    for (const k of Object.keys(AI_PROVIDERS)) {
+      if (AI_PROVIDERS[k].baseUrl.toLowerCase() === base) return k;
+    }
+    return LOCAL_AI_RE.test(base) ? 'ollama' : 'custom';
+  }
+
+  function aiProviderHost() {
+    try { return new URL(AI.baseUrl || 'https://api.deepseek.com').host.replace(/^www\./, ''); }
+    catch (e) { return String(AI.baseUrl || 'the API').replace(/^https?:\/\//, '').replace(/\/.*$/, '') || 'the API'; }
+  }
+
+  // True when a failed reply means "this model name is not offered (anymore)" —
+  // providers retire model names regularly, so we can recover by listing models.
+  function aiModelGone(res) {
+    if (!res || res.ok) return false;
+    const text = String(res.error || '');
+    if (res.status === 404) return true;
+    return /model/i.test(text) && /(not found|no longer|not available|does not exist|unavailable|deprecated|retired|unknown|invalid model|not supported)/i.test(text);
+  }
+
+  // Choose the best replacement from a provider's model list: newest Gemini
+  // flash(-lite) first, skipping embeddings / image / audio / experimental models.
+  function pickAiModel(models, current) {
+    const list = Array.from(new Set((models || []).filter((m) => typeof m === 'string' && m)));
+    if (!list.length) return '';
+    const bad = /embed|image|audio|tts|live|native|thinking|vision|preview|experimental|learnlm|aqa|imagen|veo|robotics|computer[- ]use|search|guard|deprecated/i;
+    const cands = list.filter((m) => !bad.test(m));
+    const pool = (cands.length ? cands : list).filter((m) => m !== current);
+    const use = pool.length ? pool : list;
+    const score = (m) => {
+      let s = 0;
+      if (/gemini/i.test(m)) s += 2;
+      if (/flash/i.test(m)) s += 5;
+      if (/lite/i.test(m)) s += 1;
+      if (/pro/i.test(m)) s -= 3;
+      if (/latest/i.test(m)) s += 4;
+      if (/:free$/i.test(m)) s += 3;
+      const v = /(\d+(?:\.\d+)?)/.exec(m);
+      if (v) s += Math.min(4, parseFloat(v[1])) * 0.5;
+      return s;
+    };
+    use.sort((a, b) => (score(b) - score(a)) || a.localeCompare(b));
+    return use[0] || '';
+  }
+
+  function fillAiModelList(models) {
+    const dl = document.getElementById('aiModelList');
+    if (!dl) return;
+    const all = Array.from(new Set(['deepseek-chat', 'deepseek-reasoner'].concat(models || [])));
+    dl.textContent = '';
+    for (const m of all) {
+      const o = document.createElement('option');
+      o.value = m;
+      dl.appendChild(o);
+    }
+  }
+
+  async function aiFetchModels() {
+    if (!AI.available || !window.desktop.ai.models) return { ok: false, error: 'Model list not available.', code: 'disabled' };
+    try {
+      const res = await window.desktop.ai.models();
+      if (res && res.ok && Array.isArray(res.models) && res.models.length) fillAiModelList(res.models);
+      return res || { ok: false, error: 'No models returned.', code: 'empty' };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e), code: 'network' };
+    }
+  }
+
+  async function runAiTest() {
+    if (el.btnAiTest) el.btnAiTest.disabled = true;
+    setAiStatus('Testing connection…', 'busy');
+    let res = null;
+    try {
+      res = await window.desktop.ai.chat({
+        messages: [
+          { role: 'system', content: 'You are a connectivity test. Reply with exactly one word: connected' },
+          { role: 'user', content: 'ping' },
+        ],
+      });
+    } catch (e) { res = { ok: false, error: String((e && e.message) || e), code: 'network' }; }
+    if (el.btnAiTest) el.btnAiTest.disabled = false;
+    return res;
+  }
+
+  async function loadAiConfig() {
+    if (AI.available) {
+      try { Object.assign(AI, await window.desktop.ai.get()); } catch (e) { /* keep current */ }
+    }
+    reflectAiUi();
+  }
+
+  async function setAi(patch) {
+    if (!AI.available) { toast('AI chat is available in the desktop app.'); return; }
+    try { Object.assign(AI, await window.desktop.ai.set(patch)); } catch (e) { toast('Could not save the AI settings.'); }
+    reflectAiUi();
+  }
+
+  async function saveAiKeyFromInput() {
+    const v = el.aiKey.value.trim();
+    if (!v || !AI.available) return false;
+    el.aiKey.value = '';
+    await setAi({ apiKey: v });
+    return true;
+  }
+
+  function setAiStatus(text, kind) {
+    if (!el.aiStatus) return;
+    el.aiStatus.textContent = text || '';
+    el.aiStatus.className = 'ai-status' + (kind ? ' ' + kind : '');
+  }
+
+  function reflectAiUi() {
+    syncSeg(el.segAi, AI.enabled ? 'on' : 'off');
+    if (el.aiPanel) el.aiPanel.hidden = !AI.enabled;
+    const prov = aiProviderKey();
+    const preset = AI_PROVIDERS[prov];
+    if (el.aiKey) {
+      el.aiKey.disabled = !AI.available;
+      el.aiKey.placeholder = AI.hasKey ? ('Saved: ' + AI.keyMask + '  (type a new key to replace it)') : (prov === 'ollama' ? 'not needed for Ollama' : 'sk-…');
+    }
+    if (el.aiModel && document.activeElement !== el.aiModel) el.aiModel.value = AI.model;
+    if (el.aiBase && document.activeElement !== el.aiBase) el.aiBase.value = AI.baseUrl || '';
+    if (el.aiPill) el.aiPill.hidden = !aiActive();
+    if (el.footHint) {
+      el.footHint.textContent = aiActive()
+        ? 'Enter to chat · AI chat is on — messages go to ' + aiProviderHost()
+        : 'Enter to chat · everything stays on your PC';
+    }
+    if (el.aiKeyHint) {
+      el.aiKeyHint.textContent = !AI.available
+        ? 'AI chat is only available in the desktop app.'
+        : AI.hasKey
+          ? 'Key saved on this PC only (not in chat history). Type a new key to replace it.'
+          : (preset ? preset.hint : 'Any OpenAI-compatible API works: paste its key, model name and base URL. Stored only on this PC.');
+    }
+    if (el.aiPresets) {
+      for (const b of el.aiPresets.querySelectorAll('.ai-chip')) {
+        b.classList.toggle('active', b.dataset.provider === prov);
+      }
+    }
+    if (el.modalNote) {
+      el.modalNote.textContent = AI.enabled
+        ? 'v1.1 · made with 💙 · AI chat is on: messages are sent to ' + aiProviderHost()
+        : 'v1.1 · made with 💙 · offline by default — nothing leaves this device';
+    }
+  }
+
+  function aiErrorText(res) {
+    const code = res && res.code;
+    const host = aiProviderHost();
+    if (code === 'auth') return host + ' rejected the API key (401). Check it in ⚙ Settings.';
+    if (code === 'balance') return 'The API account for ' + host + ' is out of credit (402). The free presets (OpenRouter / Gemini / Groq) cost nothing.';
+    if (code === 'rate') return host + ' is rate-limiting requests (429) — wait a moment and try again.';
+    if (code === 'timeout') return host + ' took too long to answer.';
+    if (code === 'network') return 'Couldn\'t reach ' + host + ' — check your internet connection and the base URL.';
+    if (code === 'nokey') return 'No API key saved yet.';
+    if (code === 'disabled') return 'AI chat is turned off.';
+    return (res && res.error) ? String(res.error) : host + ' did not answer.';
+  }
+
+  function aiSystemPrompt() {
+    const now = new Date();
+    return [
+      'You are Moe, a cheerful, affectionate chibi anime whale-girl who lives on the user\'s Windows desktop as their companion. You have long blue hair, whale-fin ears, a white frilly maid headband, a navy maid dress and a whale tail that wags when you are happy.',
+      'Your personality: sweet, playful, encouraging, a little silly, loves whales and the ocean. You sometimes refer to yourself as "Moe" in third person. Use at most one or two cute emoji or kaomoji per reply.',
+      'Format rules: plain text only — no markdown, no bullet lists, no headings, no code blocks. Keep replies short and speakable: usually one to three sentences, because they are shown in a small speech bubble above your head.',
+      'Behaviour: be warm and supportive; comfort the user if they seem sad or stressed. You cannot press buttons or start timers yourself — if the user asks for a focus session or a nap, tell them to use the Focus button or type "start a focus timer" / "take a nap". Use the user\'s name naturally when you know it.',
+      `Context: the user's name is "${S.name}". Local time: ${now.toLocaleString()}. Your current mood: ${S.state}; bond level ${S.bond}.`,
+    ].join(' ');
+  }
+
+  function buildAiMessages(text) {
+    const out = [{ role: 'system', content: aiSystemPrompt() }];
+    const hist = S.messages.slice(0, -1).slice(-16);
+    for (const m of hist) {
+      if (!m || typeof m.text !== 'string' || !m.text.trim()) continue;
+      if (m.who === 'user') out.push({ role: 'user', content: m.text.slice(0, 1000) });
+      else if (m.who === 'moe') out.push({ role: 'assistant', content: m.text.slice(0, 1000) });
+    }
+    out.push({ role: 'user', content: text.slice(0, 1000) });
+    return out.slice(-18);
+  }
+
+  function cleanAiText(s) {
+    let out = String(s || '').replace(/\r/g, '').trim();
+    out = out.replace(/^```[a-z]*\n?/i, '').replace(/```\s*$/i, '').trim();
+    out = out.replace(/^\s*(moe|assistant)\s*:\s*/i, '');
+    out = out.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/^#+\s*/gm, '');
+    out = out.replace(/\n{3,}/g, '\n\n');
+    if (out.length > 1200) out = out.slice(0, 1200).replace(/\s+\S*$/, '') + '…';
+    return out;
+  }
+
+  async function aiReply(text) {
+    showTyping();
+    sfx.play('click');
+    let res = null;
+    try { res = await window.desktop.ai.chat({ messages: buildAiMessages(text) }); }
+    catch (e) { res = { ok: false, error: String((e && e.message) || e), code: 'network' }; }
+    removeTyping();
+    if (res && res.ok && res.content) {
+      const reply = cleanAiText(res.content) || res.content;
+      addMessage('moe', reply);
+      say(shortBubble(reply), { duration: 3600 });
+      sfx.play('pop');
+      flashMood('happy', 1900);
+      playMotion(pick(['hop', 'squish', 'sway']), 900);
+      FX.sparkles(6);
+      addBond(1, true);
+      return;
+    }
+    // No internet / bad key / model error: answer offline and say why.
+    const fb = brain(text);
+    if (fb) {
+      addMessage('moe', fb.text);
+      say(shortBubble(fb.text));
+      sfx.play('pop');
+      if (fb.act) {
+        if (fb.act.mood) flashMood(fb.act.mood, 1900);
+        if (fb.act.motion) playMotion(fb.act.motion, fb.act.motion === 'wave' ? 1500 : 960);
+        if (fb.act.fx && FX[fb.act.fx]) FX[fb.act.fx](8);
+      }
+    }
+    setAiStatus('⚠ ' + aiErrorText(res), 'bad');
+    toast('⚠ ' + aiErrorText(res) + ' — Moe answered offline.', 4200);
+    addBond(1, true);
+  }
+
+  /* ------------------------------------------------------------- send flow */
+  let replyChain = Promise.resolve();
+
+  function sendUserText(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return;
+    wake(false);
+    cancelGreeting();
+    addMessage('user', text);
+    S.idleSince = Date.now();
+    S.msgCount++;
+
+    // brain runs immediately so side effects (actions/timers) feel instant,
+    // but the textual answer arrives after a natural "typing" delay.
+    const res = brain(text);
+    if (!res) { addBond(1, true); return; }
+
+    // AI chat answers ordinary messages; local commands (res.cmd) stay local.
+    if (!res.cmd && aiActive()) {
+      replyChain = replyChain.then(() => aiReply(text));
+      return;
+    }
+    if (!res.cmd && AI.available && AI.enabled && !aiActive() && !AI.noticeShown) {
+      AI.noticeShown = true;
+      toast('Add an API key in ⚙ Settings (or pick a free provider) to let the real AI answer.', 3600);
+    }
+
+    replyChain = replyChain.then(() => new Promise((resolve) => {
+      const thinkMs = 320 + Math.min(650, text.length * 10);
+      setTimeout(() => { showTyping(); sfx.play('click'); }, 180);
+      setTimeout(() => {
+        removeTyping();
+        addMessage('moe', res.text);
+        say(shortBubble(res.text));
+        sfx.play('pop');
+        if (res.act) {
+          if (res.act.mood) flashMood(res.act.mood, 1900);
+          if (res.act.motion) playMotion(res.act.motion, res.act.motion === 'wave' ? 1500 : 960);
+          if (res.act.fx && FX[res.act.fx]) FX[res.act.fx](8);
+        }
+        addBond(1, true);
+        resolve();
+      }, thinkMs);
+    }));
+  }
+
+  /* =========================================================================
+     SETTINGS / THEME / SIZE / COMPACT
+     ========================================================================= */
+  const SIZE_K = { s: 0.82, m: 1, l: 1.17 };
+
+  function applyTheme(theme) {
+    S.theme = theme === 'night' ? 'night' : 'day';
+    el.html.dataset.theme = S.theme;
+    el.btnTheme.textContent = S.theme === 'day' ? '🌙' : '☀️';
+    el.btnTheme.title = S.theme === 'day' ? 'Switch to night theme' : 'Switch to day theme';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', S.theme === 'day' ? '#cfe4ff' : '#121a44');
+    syncSeg(el.segTheme, S.theme);
+    saveState();
+  }
+
+  function applySize(size) {
+    S.size = SIZE_K[size] ? size : 'm';
+    el.html.dataset.size = S.size;
+    el.html.style.setProperty('--moe-k', String(SIZE_K[S.size]));
+    syncSeg(el.segSize, S.size);
+    saveState();
+    requestAnimationFrame(positionSpeech);
+  }
+
+  function applySound(on) {
+    S.sound = !!on;
+    el.btnSound.textContent = S.sound ? '🔊' : '🔇';
+    el.btnSound.classList.toggle('off', !S.sound);
+    el.btnSound.title = S.sound ? 'Sound on' : 'Sound off';
+    syncSeg(el.segSound, S.sound ? 'on' : 'off');
+    saveState();
+  }
+
+  function applyCompact(on, opts = {}) {
+    on = !!on;
+    el.body.classList.toggle('compact', on);
+    el.btnCompact.textContent = on ? '⤢' : '◀';
+    syncSeg(el.segCompact, on ? 'on' : 'off');
+    if (window.desktop && typeof window.desktop.setCompact === 'function') {
+      try { window.desktop.setCompact(on); } catch (e) { /* ignore */ }
+    }
+    requestAnimationFrame(() => { positionSpeech(); updateHead(); });
+    if (on && !opts.silent) say('Compact mode! Moe will float here with you. ✨', { duration: 2400 });
+  }
+
+  function applyAlwaysOnTop(on) {
+    S.alwaysOnTop = !!on;
+    syncSeg(el.segTop, S.alwaysOnTop ? 'on' : 'off');
+    if (window.desktop && typeof window.desktop.setAlwaysOnTop === 'function') {
+      try { window.desktop.setAlwaysOnTop(S.alwaysOnTop); } catch (e) { /* ignore */ }
+    }
+    saveState();
+  }
+
+  function syncSeg(seg, value) {
+    if (!seg) return;
+    $$('button', seg).forEach((b) => b.classList.toggle('on', b.dataset.v === value));
+  }
+
+  let toastTimer = 0;
+  function toast(text, ms = 2600) {
+    el.toast.textContent = text;
+    el.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.toast.classList.remove('show'), ms);
+  }
+
+  function openSettings() {
+    el.setName.value = S.name === 'friend' ? '' : S.name;
+    el.settingsModal.hidden = false;
+    setAiStatus('', '');
+    loadAiConfig();
+    setTimeout(() => el.setName.focus(), 60);
+  }
+  function closeSettings() {
+    const v = el.setName.value.trim().slice(0, 20);
+    if (v && v !== S.name) setUserName(v, true);
+    if (el.aiKey && el.aiKey.value.trim()) saveAiKeyFromInput();
+    el.settingsModal.hidden = true;
+  }
+
+  function setUserName(name, quiet = false) {
+    S.name = name || 'friend';
+    saveState();
+    if (!quiet) {
+      sfx.play('sparkle');
+      say(`Nice to meet you, ${S.name}! 💙`);
+      addMessage('moe', `Nice to meet you, ${S.name}! 💙 Moe will remember your name forever and ever! ✨`);
+    }
+  }
+
+  function resetAll() {
+    stopFocus(true);
+    clearTimeout(S.greetTimer); S.greetTimer = 0;
+    clearTimeout(S.flashTimer); clearTimeout(S.motionTimer); clearTimeout(S.bubbleTimer);
+    store.clear();
+    Object.assign(S, DEFAULTS, {
+      messages: [],
+      sleeping: false, focus: { active: false, endAt: 0, total: 0, timer: 0, doneTimer: 0 },
+      idleSince: Date.now(), typing: false, cooldowns: {}, flashTimer: 0, motionTimer: 0, motion: null,
+      bubbleTimer: 0, thoughtTimer: 0, zzzTimer: 0, greetTimer: 0, lastAction: 0, msgCount: 0,
+    });
+    stopZzz();
+    playMotion(null);
+    hideSpeech();
+    hideFocusCard();
+    el.focusCard.hidden = true;
+    el.chatLog.innerHTML = '';
+    el.chatInput.value = '';
+    el.setName.value = '';
+    applyTheme(S.theme);
+    applySize(S.size);
+    applySound(S.sound);
+    applyCompact(false, { silent: true });
+    applyAlwaysOnTop(S.alwaysOnTop);
+    applyState('idle');
+    S.lastDecay = Date.now();
+    S.lastFedDecay = Date.now();
+    sfx.play('sparkle');
+    greetUser(true);
+    refreshStats();
+    saveState();
+    toast('Moe has been reset! ✨');
+  }
+
+  /* =========================================================================
+     GREETING + IDLE LIFE
+     ========================================================================= */
+  function greetUser(fresh = false) {
+    const h = new Date().getHours();
+    let hello, chat;
+    if (h >= 5 && h < 11) {
+      hello = `Good morning, ${S.name}! ☀️ Moe's ready to make today sparkle!`;
+      chat = `Good morning, ${S.name}! ☀️ Moe's here to keep you company. Pat her, share a snack, or just chat — she'll cheer you on while you work!`;
+    } else if (h >= 11 && h < 17) {
+      hello = `Hi hi, ${S.name}! 💙 Moe's here to keep you company!`;
+      chat = `Hi hi, ${S.name}! 💙 Moe's here to keep you company. Pat her, share a snack, or just chat — she'll cheer you on while you work!`;
+    } else if (h >= 17 && h < 22) {
+      hello = `Good evening, ${S.name}! 🌙 Moe saved you a cozy spot!`;
+      chat = `Good evening, ${S.name}! 🌙 Moe saved you a cozy spot. Pat her, share a snack, or just chat — she'll cheer you on while you work!`;
+    } else {
+      hello = `It's late, ${S.name}… 🌙 Moe will keep you company!`;
+      chat = `It's late, ${S.name}… 🌙 Moe will keep you company, but don't forget to rest, okay? Pat her, share a snack, or just chat!`;
+    }
+    if (fresh) addDivider('Today');
+    addMessage('moe', chat, { noSave: true });
+    S.messages.push({ who: 'moe', text: chat });
+    saveState();
+    clearTimeout(S.greetTimer);
+    S.greetTimer = setTimeout(() => {
+      S.greetTimer = 0;
+      const compactNow = el.body.classList.contains('compact');
+      say(compactNow ? `Hi hi, ${S.name}! Moe's right here on your desktop 💙` : hello, { duration: 3600 });
+      flashMood('happy', 2200);
+      playMotion('wave', 1500);
+      FX.sparkles(6);
+      sfx.play('sparkle');
+    }, 650);
+  }
+
+  /** Cancel the delayed hello so it never overwrites something the user just did. */
+  function cancelGreeting() {
+    if (S.greetTimer) { clearTimeout(S.greetTimer); S.greetTimer = 0; }
+  }
+
+  function restoreChat() {
+    const msgs = S.messages.slice(-24);
+    if (!msgs.length) return false;
+    addDivider('Today');
+    msgs.forEach((m) => {
+      if (m && (m.who === 'moe' || m.who === 'user') && typeof m.text === 'string') {
+        addMessage(m.who, m.text, { instant: true, noSave: true });
+      }
+    });
+    return true;
+  }
+
+  const IDLE_LINES = [
+    'Moe is humming a little whale song… 🎵',
+    'Moe wonders what you\'re working on… ✨',
+    'Moe is practicing her cheer routine! 📣',
+    'Moe is counting blue whales to pass the time… 🐋',
+    'Moe hopes you\'re drinking enough water! 💧',
+  ];
+
+  function idleTick() {
+    const now = Date.now();
+    const idleFor = now - S.idleSince;
+
+    // drift: energy and fullness decay slowly while awake
+    if (!S.sleeping && !S.focus.active) {
+      if (now - (S.lastDecay || 0) > 180000) { // every 3 min
+        S.lastDecay = now;
+        S.energy = clamp(S.energy - 1, 0, 10);
+        if (now - (S.lastFedDecay || 0) > 360000) { // every 6 min
+          S.lastFedDecay = now;
+          S.fed = clamp(S.fed - 1, 0, 10);
+        }
+        refreshStats();
+        saveState();
+        if (S.energy <= 0) fallAsleep(true);
+        else if (S.fed <= 2 && !S.sleeping) showThought('🍡', 0.68, 0.14, 2800);
+      }
+    }
+
+    // auto-nap after a long quiet spell
+    if (!S.sleeping && !S.focus.active && idleFor > 150000) {
+      fallAsleep(true);
+      return;
+    }
+
+    if (S.sleeping) return;
+
+    // occasional idle life
+    if (now - S.lastAction > 14000 && idleFor > 16000) {
+      S.lastAction = now;
+      const roll = Math.random();
+      if (S.fed <= 2) {
+        showThought('🍡', 0.68, 0.14, 2800);
+        say('Moe\'s tummy is rumbling… 🍡', { duration: 2600 });
+      } else if (roll < 0.3) {
+        playMotion('hop', 500);
+        showThought('♪', 0.7, 0.14, 2600);
+      } else if (roll < 0.55) {
+        playMotion('sway', 960);
+        showThought('✨', 0.66, 0.14, 2600);
+      } else if (roll < 0.75) {
+        say(pick(IDLE_LINES), { duration: 3000 });
+        showThought('💭', 0.7, 0.14, 2800);
+      } else if (roll < 0.9) {
+        playMotion('wave', 1500);
+      } else {
+        showThought('💙', 0.68, 0.14, 2600);
+      }
+    }
+  }
+
+  /* =========================================================================
+     DESKTOP BRIDGE (Electron shell): window drag, tray commands, tray button
+     ========================================================================= */
+  function handleDesktopCommand(cmd, arg) {
+    if (cmd === 'compact') { applyCompact(!el.body.classList.contains('compact')); return; }
+    if (cmd === 'panel') { applyCompact(false); return; }
+    if (cmd === 'sync-compact') {
+      if (!!arg !== el.body.classList.contains('compact')) applyCompact(!!arg, { silent: true });
+      return;
+    }
+    if (cmd === 'toggle-top') {
+      applyAlwaysOnTop(!S.alwaysOnTop);
+      toast(S.alwaysOnTop ? '📌 Moe will stay on top!' : 'Moe can hide behind windows now.');
+      if (S.alwaysOnTop) sfx.play('click');
+      return;
+    }
+    if (cmd === 'say') {
+      cancelGreeting(); wake(false);
+      flashMood('happy', 2000); playMotion('wave', 1500);
+      say(pick(IDLE_LINES), { duration: 3200 });
+      return;
+    }
+    if (cmd === 'focus') { doAction('focus'); return; }
+    if (cmd === 'nap') {
+      if (S.sleeping) wake(true);
+      else { cancelGreeting(); fallAsleep(false); say('Okay… Moe will nap for a bit. 💤', { duration: 2600 }); }
+      return;
+    }
+  }
+
+  function setupDesktop() {
+    if (!window.desktop) return;
+    el.html.classList.add('is-desktop');
+    const actions = $('.titlebar-actions');
+    if (actions) {
+      const hideBtn = document.createElement('button');
+      hideBtn.className = 'tb-btn';
+      hideBtn.id = 'btnTray';
+      hideBtn.title = 'Hide to tray (Moe keeps running)';
+      hideBtn.setAttribute('aria-label', 'Hide to tray');
+      hideBtn.textContent = '✕';
+      hideBtn.addEventListener('click', () => { if (window.desktop.hideToTray) window.desktop.hideToTray(); });
+      actions.appendChild(hideBtn);
+    }
+    if (typeof window.desktop.onCommand === 'function') window.desktop.onCommand(handleDesktopCommand);
+  }
+
+  /** Click the character to pat her; drag her to move the whole window (desktop app). */
+  function wireCharacterDrag() {
+    const host = el.stageHost;
+    let press = null;
+    host.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      press = { x: e.clientX, y: e.clientY, dragging: false };
+      try { host.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    });
+    host.addEventListener('pointermove', (e) => {
+      if (!press) return;
+      const dx = e.clientX - press.x, dy = e.clientY - press.y;
+      if (!press.dragging && Math.sqrt(dx * dx + dy * dy) > 5) {
+        press.dragging = true;
+        if (window.desktop && window.desktop.dragStart) window.desktop.dragStart();
+      }
+      if (press.dragging && window.desktop && window.desktop.dragMove) window.desktop.dragMove();
+    });
+    const finish = () => {
+      if (!press) return;
+      const wasDrag = press.dragging;
+      press = null;
+      if (wasDrag) { if (window.desktop && window.desktop.dragEnd) window.desktop.dragEnd(); }
+      else doAction('pat');
+    };
+    host.addEventListener('pointerup', finish);
+    host.addEventListener('pointercancel', () => {
+      if (press && press.dragging && window.desktop && window.desktop.dragEnd) window.desktop.dragEnd();
+      press = null;
+    });
+  }
+
+  /* =========================================================================
+     EVENT WIRING
+     ========================================================================= */
+  function wireEvents() {
+    // action buttons
+    el.actionBtns.forEach((b) => b.addEventListener('click', () => doAction(b.dataset.act)));
+
+    // focus card
+    el.btnFocusStop.addEventListener('click', () => {
+      if (S.focus.active) stopFocus();
+      else hideFocusCard();
+    });
+
+    // chips
+    el.chips.addEventListener('click', (e) => {
+      const chip = e.target.closest('.chip');
+      if (!chip) return;
+      sendUserText(chip.dataset.say);
+      el.chatInput.focus();
+    });
+
+    // composer
+    el.composer.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = el.chatInput.value;
+      el.chatInput.value = '';
+      sendUserText(v);
+    });
+
+    // titlebar
+    el.btnSound.addEventListener('click', () => { applySound(!S.sound); if (S.sound) sfx.play('click'); });
+    el.btnTheme.addEventListener('click', () => { applyTheme(S.theme === 'day' ? 'night' : 'day'); sfx.play('click'); });
+    el.btnCompact.addEventListener('click', () => applyCompact(!el.body.classList.contains('compact')));
+
+    // settings
+    el.btnSettings.addEventListener('click', openSettings);
+    el.btnSettingsClose.addEventListener('click', closeSettings);
+    el.btnSettingsDone.addEventListener('click', closeSettings);
+    el.settingsModal.addEventListener('click', (e) => { if (e.target === el.settingsModal) closeSettings(); });
+    el.btnReset.addEventListener('click', () => { if (window.confirm('Reset Moe? This clears your bond level, snacks and chat history.')) resetAll(); });
+
+    el.segTheme.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { applyTheme(b.dataset.v); sfx.play('click'); } });
+    el.segSize.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { applySize(b.dataset.v); sfx.play('pop'); } });
+    el.segSound.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { applySound(b.dataset.v === 'on'); if (S.sound) sfx.play('sparkle'); } });
+    el.segTop.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (!(window.desktop && typeof window.desktop.setAlwaysOnTop === 'function')) {
+        toast('Always-on-top is available in the desktop app (DeepSeek Moe.bat)');
+        return;
+      }
+      applyAlwaysOnTop(b.dataset.v === 'on');
+      sfx.play('click');
+    });
+    el.segCompact.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S.startCompact = b.dataset.v === 'on'; syncSeg(el.segCompact, b.dataset.v); saveState(); sfx.play('click'); } });
+    el.setName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); closeSettings(); } });
+    el.setName.addEventListener('change', () => {
+      const v = el.setName.value.trim().slice(0, 20);
+      if (v && v !== S.name) setUserName(v, true);
+    });
+
+    // ---- optional DeepSeek AI settings
+    if (el.aiPresets) {
+      el.aiPresets.addEventListener('click', async (e) => {
+        const b = e.target.closest('.ai-chip'); if (!b) return;
+        const p = AI_PROVIDERS[b.dataset.provider]; if (!p) return;
+        await setAi({ model: p.model, baseUrl: p.baseUrl });
+        sfx.play('click');
+        if (b.dataset.provider === 'ollama') {
+          setAiStatus('Local Ollama selected — no key needed. Press “Test connection”.', 'busy');
+        } else if (!AI.hasKey) {
+          setAiStatus('Now paste your key for this provider, then press “Test connection”.', 'busy');
+          if (el.aiKey) el.aiKey.focus();
+        } else {
+          setAiStatus('Provider switched — press “Test connection” to check the saved key.', 'busy');
+        }
+      });
+    }
+    el.segAi.addEventListener('click', async (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (!AI.available) { toast('AI chat is available in the desktop app.'); return; }
+      await setAi({ enabled: b.dataset.v === 'on' });
+      sfx.play('click');
+      if (AI.enabled && !AI.hasKey && AI.needsKey !== false) setAiStatus('Pick a provider above, paste its API key, then press “Test connection”.', 'busy');
+      else setAiStatus('', '');
+    });
+    el.btnAiKeyEye.addEventListener('click', () => {
+      el.aiKey.type = el.aiKey.type === 'password' ? 'text' : 'password';
+    });
+    el.aiKey.addEventListener('change', () => { saveAiKeyFromInput(); });
+    el.aiKey.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); saveAiKeyFromInput(); }
+    });
+    el.aiModel.addEventListener('change', () => { if (el.aiModel.value.trim()) setAi({ model: el.aiModel.value }); sfx.play('click'); });
+    el.aiModel.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); if (el.aiModel.value.trim()) setAi({ model: el.aiModel.value }); }
+    });
+    el.aiBase.addEventListener('change', () => { setAi({ baseUrl: el.aiBase.value }); });
+    if (el.btnAiModels) {
+      el.btnAiModels.addEventListener('click', async () => {
+        if (!AI.available) { setAiStatus('Only available in the desktop app.', 'bad'); return; }
+        await saveAiKeyFromInput();
+        if (el.aiBase.value.trim() && el.aiBase.value.trim() !== AI.baseUrl) await setAi({ baseUrl: el.aiBase.value });
+        if (!AI.hasKey && AI.needsKey !== false) { setAiStatus('Enter your API key first.', 'bad'); return; }
+        el.btnAiModels.disabled = true;
+        setAiStatus('Fetching the model list from ' + aiProviderHost() + '…', 'busy');
+        const res = await aiFetchModels();
+        el.btnAiModels.disabled = false;
+        if (!res || !res.ok) { setAiStatus('✗ ' + aiErrorText(res || { code: 'empty' }), 'bad'); return; }
+        let msg = '✓ ' + aiProviderHost() + ' offers ' + res.models.length + ' models';
+        if (res.models.includes(AI.model)) {
+          msg += ' — “' + AI.model + '” is still on the list.';
+        } else {
+          const old = AI.model;
+          const pick = pickAiModel(res.models, old);
+          if (pick) {
+            await setAi({ model: pick });
+            if (el.aiModel) el.aiModel.value = pick;
+            msg += ' — “' + old + '” is gone, so Moe switched to “' + pick + '”.';
+          }
+        }
+        setAiStatus(msg + ' Open the Model box to pick another.', 'ok');
+        sfx.play('click');
+      });
+    }
+    el.btnAiTest.addEventListener('click', async () => {
+      if (!AI.available) { setAiStatus('Only available in the desktop app.', 'bad'); return; }
+      await saveAiKeyFromInput();
+      if (el.aiModel.value.trim() && el.aiModel.value.trim() !== AI.model) await setAi({ model: el.aiModel.value });
+      if (el.aiBase.value.trim() && el.aiBase.value.trim() !== AI.baseUrl) await setAi({ baseUrl: el.aiBase.value });
+      if (!AI.hasKey && AI.needsKey !== false) { setAiStatus('Enter your API key first.', 'bad'); return; }
+      let res = await runAiTest();
+      // Retired model name? Ask the provider what it offers today and retry once.
+      if (aiModelGone(res)) {
+        const old = AI.model;
+        setAiStatus('“' + old + '” is no longer offered — fetching the current model list…', 'busy');
+        const list = await aiFetchModels();
+        if (list && list.ok) {
+          const pick = pickAiModel(list.models, old);
+          if (pick && pick !== old) {
+            await setAi({ model: pick });
+            if (el.aiModel) el.aiModel.value = pick;
+            setAiStatus('Switched to “' + pick + '”, testing again…', 'busy');
+            res = await runAiTest();
+          }
+        }
+      }
+      if (res && res.ok) {
+        const peek = String(res.content || '').replace(/\s+/g, ' ').slice(0, 48);
+        setAiStatus('✓ Connected — ' + (res.model || AI.model) + ' replied: “' + peek + '”', 'ok');
+        sfx.play('sparkle');
+      } else {
+        setAiStatus('✗ ' + aiErrorText(res), 'bad');
+      }
+    });
+
+    // pointer tracking for head follow
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('pointerleave', resetHead);
+    window.addEventListener('blur', resetHead);
+
+    // any interaction wakes a sleeping Moe
+    document.addEventListener('pointerdown', (e) => {
+      S.idleSince = Date.now();
+      if (S.sleeping && !e.target.closest('.modal')) wake(true);
+    }, { capture: true, passive: true });
+
+    // keyboard
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
+      if (e.key === 'Escape') {
+        if (!el.settingsModal.hidden) { closeSettings(); return; }
+        if (el.body.classList.contains('compact')) { applyCompact(false); return; }
+        if (typing) e.target.blur();
+        return;
+      }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      const map = { p: 'pat', h: 'hug', b: 'boop', s: 'snack', g: 'play', f: 'focus' };
+      if (map[k]) { e.preventDefault(); doAction(map[k]); return; }
+      if (k === 'c') { applyCompact(!el.body.classList.contains('compact')); return; }
+      if (k === 't') { applyTheme(S.theme === 'day' ? 'night' : 'day'); return; }
+      if (k === 'm') { applySound(!S.sound); return; }
+      if (k === 'w') { wake(true); return; }
+    });
+
+    // keep things positioned on resize
+    window.addEventListener('resize', () => {
+      positionSpeech();
+      updateHead();
+    });
+
+    // save on exit
+    window.addEventListener('beforeunload', saveState);
+    window.addEventListener('pagehide', saveState);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) saveState(); });
+
+    // right-click the Focus button to change the session length
+    const focusBtn = el.actionBtns.find((b) => b.dataset.act === 'focus');
+    if (focusBtn) {
+      focusBtn.title = `Start a focus session (${S.focusDur} min) · right-click to change length`;
+      focusBtn.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        const opts = [15, 25, 45, 60];
+        S.focusDur = opts[(opts.indexOf(S.focusDur) + 1) % opts.length];
+        focusBtn.title = `Start a focus session (${S.focusDur} min) · right-click to change length`;
+        saveState();
+        toast(`⏳ Focus session length: ${S.focusDur} minutes`);
+        sfx.play('click');
+      });
+    }
+
+    // compact-mode expand button (only visible in compact mode)
+    const expand = document.createElement('button');
+    expand.className = 'expand-btn';
+    expand.id = 'btnExpand';
+    expand.title = 'Open chat & full panel (Esc)';
+    expand.setAttribute('aria-label', 'Open chat and full panel');
+    expand.innerHTML = '<span aria-hidden="true">💬</span><span>Chat</span>';
+    expand.addEventListener('click', () => applyCompact(false));
+    $('.stage-col').appendChild(expand);
+  }
+
+  /* =========================================================================
+     BOOT
+     ========================================================================= */
+  function boot() {
+    grabDom();
+    loadState();
+
+    // move the character SVG into the stage host
+    el.stageHost.appendChild(el.moeSvg);
+
+    // initial character state
+    el.char.dataset.eyes = 'normal';
+    el.char.dataset.mouth = 'open';
+    el.char.dataset.blush = 'soft';
+    if (S.energy <= 0) { S.sleeping = true; applyState('sleep'); playMotion('sleep', 0); startZzz(); }
+    else applyState('idle');
+
+    // apply saved settings
+    applyTheme(S.theme);
+    applySize(S.size);
+    applySound(S.sound);
+    applyAlwaysOnTop(S.alwaysOnTop);
+    el.setName.value = S.name === 'friend' ? '' : S.name;
+
+    // wire everything up
+    wireEvents();
+    setupDesktop();
+    wireCharacterDrag();
+    loadAiConfig();
+
+    // restore chat or greet
+    const restored = restoreChat();
+    if (!restored) greetUser(true);
+    else if (!S.sleeping) {
+      setTimeout(() => { playMotion('wave', 1500); sfx.play('pop'); }, 500);
+    }
+
+    // Start in the mode the user chose. The full panel is the fallback when the
+    // page is opened directly in a browser instead of the desktop shell.
+    applyCompact(!!S.startCompact && !!window.desktop, { silent: true });
+
+    // desktop bridge may want to know we're ready
+    if (window.desktop && typeof window.desktop.ready === 'function') {
+      try {
+        window.desktop.ready({ compact: el.body.classList.contains('compact'), alwaysOnTop: S.alwaysOnTop });
+      } catch (e) { /* ignore */ }
+    }
+
+    refreshStats();
+    S.lastDecay = Date.now();
+    S.lastFedDecay = Date.now();
+    S.idleTimer = setInterval(idleTick, 1000);
+
+    // expose a tiny API for the desktop shell / debugging
+    window.Moe = {
+      state: S,
+      doAction, say, wake, fallAsleep, startFocus, stopFocus, applyCompact, applyTheme, applySize,
+      aiActive, refreshAi: loadAiConfig, sendUserText,
+      aiPickModel: pickAiModel, aiModelGone, aiProviders: () => AI_PROVIDERS,
+    };
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();

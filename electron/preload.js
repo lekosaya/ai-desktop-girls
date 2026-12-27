@@ -1,0 +1,47 @@
+'use strict';
+
+/* Exposes a tiny, explicit desktop bridge to the renderer.
+   The page itself has no Node.js access (contextIsolation is on). */
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('desktop', {
+  isDesktop: true,
+  platform: process.platform,
+
+  /** Tell the shell the UI is ready and hand over the saved preferences. */
+  ready: (payload) => ipcRenderer.send('moe:ready', payload && typeof payload === 'object' ? payload : {}),
+
+  /** Switch between the full panel window and the small floating pet window. */
+  setCompact: (compact) => ipcRenderer.send('moe:set-compact', !!compact),
+
+  /** Pin the companion above normal windows. */
+  setAlwaysOnTop: (on) => ipcRenderer.send('moe:set-top', !!on),
+
+  /** Hide to the system tray (the app keeps running). */
+  hideToTray: () => ipcRenderer.send('moe:hide'),
+
+  /** Fully quit the app. */
+  quit: () => ipcRenderer.send('moe:quit'),
+
+  /** Drag the whole window by grabbing the character. */
+  dragStart: () => ipcRenderer.send('moe:drag-start'),
+  dragMove: () => ipcRenderer.send('moe:drag-move'),
+  dragEnd: () => ipcRenderer.send('moe:drag-end'),
+
+  /** Commands coming from the tray menu. */
+  onCommand: (cb) => {
+    if (typeof cb !== 'function') return;
+    ipcRenderer.on('moe:command', (_event, cmd, arg) => cb(cmd, arg));
+  },
+
+  /** Optional AI chat (DeepSeek or any OpenAI-compatible provider). Off by
+      default; handled by the main process. The API key is stored in the app's
+      data folder and never exposed here. */
+  ai: {
+    get: () => ipcRenderer.invoke('moe:ai-get'),
+    set: (patch) => ipcRenderer.invoke('moe:ai-set', patch && typeof patch === 'object' ? patch : {}),
+    chat: (payload) => ipcRenderer.invoke('moe:ai-chat', payload && typeof payload === 'object' ? payload : {}),
+    models: () => ipcRenderer.invoke('moe:ai-models'),
+  },
+});

@@ -1,0 +1,290 @@
+#requires -Version 5.1
+<#
+.SYNOPSIS
+    Builds the portable DeepSeek Moe desktop app (no Node.js / npm required).
+
+.DESCRIPTION
+    Downloads a prebuilt Electron runtime into a local cache, renders the app icon,
+    assembles the companion into dist\DeepSeek Moe-win32-x64\ and stamps the exe
+    with its icon and version info. Finally it launches the packaged app in
+    self-test mode to make sure the real window, IPC bridge, compact mode and
+    focus timer all work.
+
+.PARAMETER ElectronVersion
+    Electron release to bundle (default 45.8.2).
+
+.PARAMETER OutDir
+    Output folder (default: .\dist).
+
+.PARAMETER SkipSmoke
+    Skip the automated self-test of the packaged app.
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-portable.ps1
+#>
+param(
+    [string]$ElectronVersion = '45.8.2',
+    [string]$OutDir = (Join-Path $PSScriptRoot '..\dist'),
+    [switch]$SkipSmoke
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$cache = Join-Path $env:LOCALAPPDATA 'DeepSeekMoeBuild'
+$appName = 'DeepSeek Moe'
+$targetName = "$appName-win32-x64"
+$outDirFull = [System.IO.Path]::GetFullPath($OutDir)
+$target = Join-Path $outDirFull $targetName
+$targetExe = Join-Path $target "$appName.exe"
+
+New-Item -ItemType Directory -Force -Path $cache | Out-Null
+
+function Write-Step([string]$text) { Write-Host "==> $text" -ForegroundColor Cyan }
+function Write-Ok([string]$text) { Write-Host "    $text" -ForegroundColor DarkGray }
+
+function Invoke-Download([string]$Url, [string]$Destination, [long]$MinBytes) {
+    if ((Test-Path $Destination) -and ((Get-Item $Destination).Length -ge $MinBytes)) { return }
+    Write-Step "Downloading $(Split-Path $Destination -Leaf)"
+    $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+    $ok = $false
+    if ($curl) {
+        & $curl.Source -sSL --retry 3 --fail -o $Destination $Url
+        if ($LASTEXITCODE -eq 0 -and (Test-Path $Destination) -and ((Get-Item $Destination).Length -ge $MinBytes)) { $ok = $true }
+    }
+    if (-not $ok) {
+        Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
+        $ok = (Test-Path $Destination) -and ((Get-Item $Destination).Length -ge $MinBytes)
+    }
+    if (-not $ok) { throw "Download failed: $Url" }
+    Write-Ok ("{0:N1} MB" -f ((Get-Item $Destination).Length / 1MB))
+}
+
+# Electron must never be launched as plain Node.js (some dev shells set this)
+function Remove-NodeModeEnv {
+    if (Test-Path Env:ELECTRON_RUN_AS_NODE) { Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue }
+}
+
+function Invoke-Electron([string]$Exe, [string[]]$Arguments, [string]$LogDir) {
+    Remove-NodeModeEnv
+    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+    $stdout = Join-Path $LogDir 'stdout.txt'
+    $stderr = Join-Path $LogDir 'stderr.txt'
+    $argLine = ($Arguments | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+    $p = Start-Process -FilePath $Exe -ArgumentList $argLine -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    $null = $p.Handle   # cache the handle so ExitCode is available after waiting (Windows PowerShell 5.1 quirk)
+    if (-not $p.WaitForExit(150000)) {
+        try { $p.Kill() } catch { }
+        throw "Electron process timed out: $Exe $argLine"
+    }
+    $p.Refresh()
+    return [pscustomobject]@{ ExitCode = $p.ExitCode; StdOut = $stdout; StdErr = $stderr }
+}
+
+# --------------------------------------------------------------------------
+# 1. Electron runtime (cached)
+# --------------------------------------------------------------------------
+$zipName = "electron-v$ElectronVersion-win32-x64.zip"
+$zipPath = Join-Path $cache $zipName
+$electronUrl = "https://github.com/electron/electron/releases/download/v$ElectronVersion/$zipName"
+if (-not ((Test-Path $zipPath) -and ((Get-Item $zipPath).Length -ge 100MB))) {
+    $urls = @(
+        $electronUrl,
+        "https://npmmirror.com/mirrors/electron/$ElectronVersion/$zipName"
+    )
+    $done = $false
+    foreach ($u in $urls) {
+        try { Invoke-Download $u $zipPath 100MB; $done = $true; break } catch { Write-Ok "Mirror failed: $u" }
+    }
+    if (-not $done) { throw 'Could not download the Electron runtime. Check your internet connection and try again.' }
+} else {
+    Write-Step "Using cached Electron $ElectronVersion"
+}
+
+$electronDir = Join-Path $cache "electron-v$ElectronVersion-win32-x64"
+if (-not (Test-Path (Join-Path $electronDir 'electron.exe'))) {
+    Write-Step 'Extracting Electron runtime'
+    if (Test-Path $electronDir) { Remove-Item -Recurse -Force $electronDir }
+    Expand-Archive -Path $zipPath -DestinationPath $electronDir -Force
+}
+Write-Ok "runtime: $electronDir"
+
+$rcedit = Join-Path $cache 'rcedit-x64.exe'
+try {
+    Invoke-Download 'https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe' $rcedit 1000000
+} catch {
+    Write-Ok "rcedit unavailable ($($_.Exception.Message)); the exe will keep Electron's default icon."
+    $rcedit = $null
+}
+
+# --------------------------------------------------------------------------
+# 2. App icon (rendered from assets\icon.svg with Chromium)
+# --------------------------------------------------------------------------
+Write-Step 'Rendering app icon (assets\icon.png, assets\icon.ico)'
+$iconLog = Join-Path $cache 'logs\icon'
+$iconRes = Invoke-Electron (Join-Path $electronDir 'electron.exe') @((Join-Path $root 'scripts\icon-app')) $iconLog
+if ($iconRes.ExitCode -ne 0 -or -not (Test-Path (Join-Path $root 'assets\icon.ico'))) {
+    $errText = (Get-Content $iconRes.StdErr -ErrorAction SilentlyContinue | Select-Object -Last 8) -join "`n"
+    throw "Icon rendering failed (exit $($iconRes.ExitCode)): $errText"
+}
+Write-Ok ((Get-Content $iconRes.StdOut -ErrorAction SilentlyContinue | Where-Object { $_ -match 'icon\.' }) -join ' | ')
+
+# --------------------------------------------------------------------------
+# 3. Assemble the portable app folder
+# --------------------------------------------------------------------------
+Write-Step "Assembling $target"
+# If Moe is running from the target folder, Windows locks the exe/dlls and the
+# old build cannot be replaced. Fail early with a friendly hint instead.
+$runningHere = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+    try { $_.Path -and $_.Path.StartsWith($target, [System.StringComparison]::OrdinalIgnoreCase) } catch { $false }
+})
+if ($runningHere.Count -gt 0) {
+    throw "DeepSeek Moe is running from '$target'. Quit it first (tray icon -> Quit DeepSeek Moe), then build again."
+}
+if (Test-Path $target) {
+    for ($try = 1; $try -le 3; $try++) {
+        try { Remove-Item -Recurse -Force $target -ErrorAction Stop; break }
+        catch { if ($try -eq 3) { throw }; Start-Sleep -Milliseconds 600 }
+    }
+}
+New-Item -ItemType Directory -Force -Path $target | Out-Null
+Copy-Item -Path (Join-Path $electronDir '*') -Destination $target -Recurse -Force
+
+$resources = Join-Path $target 'resources'
+$defaultApp = Join-Path $resources 'default_app.asar'
+if (Test-Path $defaultApp) { Remove-Item -Force $defaultApp }
+
+# keep only the locales the app can actually use (saves ~45 MB)
+$locales = Join-Path $target 'locales'
+if (Test-Path $locales) {
+    Get-ChildItem $locales -Filter '*.pak' | Where-Object { $_.Name -notin @('en-US.pak', 'en-GB.pak') } | Remove-Item -Force
+}
+
+$oldExe = Join-Path $target 'electron.exe'
+if (Test-Path $oldExe) { Rename-Item -Path $oldExe -NewName "$appName.exe" }
+
+$appDir = Join-Path $resources 'app'
+New-Item -ItemType Directory -Force -Path $appDir | Out-Null
+foreach ($f in @('index.html', 'styles.css', 'app.js', 'package.json')) {
+    Copy-Item -Path (Join-Path $root $f) -Destination (Join-Path $appDir $f) -Force
+}
+New-Item -ItemType Directory -Force -Path (Join-Path $appDir 'electron') | Out-Null
+foreach ($f in @('main.js', 'preload.js')) {
+    Copy-Item -Path (Join-Path $root "electron\$f") -Destination (Join-Path $appDir "electron\$f") -Force
+}
+$appAssets = Join-Path $appDir 'assets'
+New-Item -ItemType Directory -Force -Path $appAssets | Out-Null
+foreach ($f in @('icon.ico', 'icon.png', 'icon.svg')) {
+    Copy-Item -Path (Join-Path $root "assets\$f") -Destination (Join-Path $appAssets $f) -Force
+}
+Copy-Item -Path (Join-Path $root 'assets\sounds') -Destination (Join-Path $appAssets 'sounds') -Recurse -Force
+
+# a small readme next to the exe
+$distReadme = @"
+$appName - portable desktop companion
+=====================================
+
+Run "$appName.exe" to start Moe. She lives in your system tray:
+click the tray icon to show/hide her, right-click it for the menu
+(compact mode, always on top, focus session, nap, quit).
+
+Tips
+  * Drag her by the character (or the title bar) to move the window.
+  * Click Moe to pat her head.
+  * "Compact mode" turns the window into a small floating pet with a
+    transparent background. Press Esc or the expand button to go back.
+  * Chat with her, share snacks, play, and start 25-minute focus sessions.
+
+Your settings, bond level and chat history are stored locally in
+%APPDATA%\$appName - nothing ever leaves your PC.
+"@
+Set-Content -Path (Join-Path $target 'README.txt') -Value $distReadme -Encoding UTF8
+
+# --------------------------------------------------------------------------
+# 4. Stamp the exe with our icon and version info
+# --------------------------------------------------------------------------
+if ($rcedit -and (Test-Path $targetExe)) {
+    Write-Step 'Stamping exe icon and version info'
+    $rcArgs = @(
+        "`"$targetExe`"",
+        '--set-icon', "`"$(Join-Path $root 'assets\icon.ico')`"",
+        '--set-version-string', '"ProductName"', "`"$appName`"",
+        '--set-version-string', '"FileDescription"', "`"$appName - chibi desktop companion`"",
+        '--set-version-string', '"CompanyName"', "`"$appName`"",
+        '--set-version-string', '"LegalCopyright"', '"MIT License"',
+        '--set-file-version', '"1.1.0"',
+        '--set-product-version', '"1.1.0"'
+    )
+    $p = Start-Process -FilePath $rcedit -ArgumentList ($rcArgs -join ' ') -PassThru -WindowStyle Hidden
+    $null = $p.Handle
+    $p.WaitForExit()
+    $p.Refresh()
+    if ($p.ExitCode -ne 0) { Write-Ok "rcedit exited with $($p.ExitCode) (icon may not be embedded)" }
+}
+
+# --------------------------------------------------------------------------
+# 5. Smoke test the packaged app for real
+# --------------------------------------------------------------------------
+$smokeOk = $false
+if (-not $SkipSmoke) {
+    Write-Step 'Running packaged app self-test (a window opens for ~20 seconds)'
+    $smokeOut = Join-Path $cache ("smoke-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    if (Test-Path $smokeOut) { Remove-Item -Recurse -Force $smokeOut }
+    New-Item -ItemType Directory -Force -Path $smokeOut | Out-Null
+    $env:MOE_SMOKE_OUT = $smokeOut
+    $res = Invoke-Electron $targetExe @('--smoke') $smokeOut
+    if (Test-Path Env:MOE_SMOKE_OUT) { Remove-Item Env:MOE_SMOKE_OUT -ErrorAction SilentlyContinue }
+    $resultFile = Join-Path $smokeOut 'result.json'
+    if (-not (Test-Path $resultFile)) {
+        $errText = (Get-Content $res.StdErr -ErrorAction SilentlyContinue | Select-Object -Last 10) -join "`n"
+        throw "Self-test produced no result (exit $($res.ExitCode)). $errText"
+    }
+    $steps = Get-Content $resultFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $errors = @($steps | Where-Object { $_.PSObject.Properties.Name -contains 'error' })
+    $byName = @{}
+    foreach ($s in $steps) { if ($s.PSObject.Properties.Name -contains 'step') { $byName[$s.step] = $s } }
+
+    $checks = [ordered]@{
+        'bridge available'   = ($byName['boot'].info.hasMoe -eq $true) -and ($byName['boot'].info.bridge -eq $true)
+        'renderer isolated'  = ($byName['boot'].info.bridgeNode -eq $false)
+        'window visible'     = ($byName['boot'].visible -eq $true)
+        'tray icon ready'    = ($byName['boot'].tray -eq $true)
+        'always on top'      = ($byName['boot'].alwaysOnTop -eq $true)
+        'whale tail sways'   = ($byName['boot'].info.tail -eq $true) -and (@('tail-sway', 'tail-wag', 'tail-sleep') -contains $byName['boot'].info.tailAnim)
+        'pat reaction'       = ($byName['pat'].info.state -eq 'loved') -and ($byName['pat'].info.particles -gt 0) -and ($byName['pat'].info.tailAnim -eq 'tail-wag')
+        'chat + name memory' = ($byName['chat'].info.name -eq 'Tester')
+        'DeepSeek AI (mock)' = ($byName['ai-chat'].info.last.who -eq 'moe') -and ($byName['ai-chat'].info.last.text -match 'mock DeepSeek') -and ($byName['ai-chat'].info.aiActive -eq $true) -and ($byName['ai-chat'].info.pillShown -eq $true) -and ($byName['ai-chat'].testStatus.kind -match '\bok\b') -and ($byName['ai-chat'].testStatus.text -match 'Connected') -and ($byName['ai-chat'].testStatus.keyValue -eq '') -and ($byName['ai-chat'].testStatus.keyPlaceholder -match '^Saved: ') -and ($byName['ai-chat'].cmdInfo.sleeping -eq $true) -and ($byName['ai-chat'].mockHits -ge 2) -and ($byName['ai-chat'].customModel.kept -eq 'acme/custom-model:free') -and ($byName['ai-chat'].customModel.rejected -eq 'acme/custom-model:free') -and ($byName['ai-chat'].customModel.baseUrl -eq 'http://127.0.0.1:11434/v1') -and ($byName['ai-chat'].customModel.needsKey -eq $false) -and ($byName['ai-chat'].modelsProbe.ok -eq $true) -and (@($byName['ai-chat'].modelsProbe.models) -contains 'mock-model-b') -and ($byName['ai-chat'].modelsProbe.pick -eq 'gemini-3.5-flash-lite') -and ($byName['ai-chat'].modelsProbe.gone -eq $true) -and ($byName['ai-chat'].modelsProbe.fine -eq $false) -and ($byName['ai-chat'].presets.geminiModel -eq 'gemini-3.5-flash-lite') -and ($byName['ai-off'].info.aiActive -eq $false) -and ($byName['ai-off'].info.pillShown -eq $false)
+        'focus timer'        = ($byName['focus-start'].info.active -eq $true) -and ($byName['focus-complete'].info.active -eq $false)
+        'compact 400x540'    = ($byName['compact'].info.compact -eq $true) -and ($byName['compact'].bounds.width -eq 400) -and ($byName['compact'].bounds.height -eq 540)
+        'back to panel'      = ($byName['night'].info.compact -eq $false) -and ($byName['night'].bounds.width -eq 1140)
+        'hide + show (tray)' = ($byName['tray-hide-show'].hidden -eq $true) -and ($byName['tray-hide-show'].shownAgain -eq $true)
+        'window state saved' = ($null -ne $byName['files'].windowState)
+    }
+    $failed = @()
+    foreach ($k in $checks.Keys) {
+        if ($checks[$k]) { Write-Ok ("[pass] " + $k) } else { Write-Host ("    [FAIL] " + $k) -ForegroundColor Red; $failed += $k }
+    }
+    if ($errors.Count -gt 0) { throw "Self-test reported an error: $($errors[0].error)" }
+    if ($failed.Count -gt 0) { throw "Self-test failed: $($failed -join ', ')" }
+    $smokeOk = $true
+
+    # keep the captures as documentation
+    $docs = Join-Path $root 'docs'
+    New-Item -ItemType Directory -Force -Path $docs | Out-Null
+    foreach ($pair in @(@('01-normal.png', 'screenshot-panel.png'), @('02-pat.png', 'screenshot-pat.png'), @('04-compact.png', 'screenshot-compact.png'), @('05-night.png', 'screenshot-night.png'))) {
+        $src = Join-Path $smokeOut $pair[0]
+        if (Test-Path $src) { Copy-Item -Path $src -Destination (Join-Path $docs $pair[1]) -Force }
+    }
+}
+
+# --------------------------------------------------------------------------
+# 6. Summary
+# --------------------------------------------------------------------------
+$sizeMb = [math]::Round(((Get-ChildItem $target -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
+Write-Host ''
+Write-Host "Built $appName portable" -ForegroundColor Green
+Write-Host "  exe     : $targetExe"
+Write-Host "  folder  : $target ($sizeMb MB)"
+Write-Host "  self-test: $(if ($SkipSmoke) { 'skipped' } elseif ($smokeOk) { 'passed' } else { 'not run' })"
+Write-Host ''

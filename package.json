@@ -1,0 +1,48 @@
+{
+  "name": "deepseek-moe",
+  "productName": "DeepSeek Moe",
+  "version": "1.1.0",
+  "description": "A cute chibi DeepSeek anime girl desktop companion who floats on your desktop, keeps you company and cheers you on while you work.",
+  "main": "electron/main.js",
+  "author": "DeepSeek Moe",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "smoke": "electron . --smoke",
+    "icon": "electron scripts/icon-app",
+    "build:portable": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-portable.ps1",
+    "pack": "electron-builder --win --dir",
+    "dist": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.deepseekmoe.companion",
+    "productName": "DeepSeek Moe",
+    "files": [
+      "index.html",
+      "styles.css",
+      "app.js",
+      "assets/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist-installer",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "portable": {
+      "artifactName": "DeepSeek-Moe-${version}-portable.exe"
+    }
+  }
+}

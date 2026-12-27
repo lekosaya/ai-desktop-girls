@@ -1,4 +1,122 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#9333ea"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">NP</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>DeepSeek Moe</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7fc4ff"/>
+      <stop offset="0.5" stop-color="#5a80f6"/>
+      <stop offset="1" stop-color="#3c4ede"/>
+    </linearGradient>
+    <radialGradient id="bgGlow" cx="0.25" cy="0.15" r="0.8">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.5"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6f93f8"/>
+      <stop offset="0.55" stop-color="#4b86f3"/>
+      <stop offset="1" stop-color="#6cc4fb"/>
+    </linearGradient>
+    <linearGradient id="hairDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f58cf"/>
+      <stop offset="1" stop-color="#4f90ee"/>
+    </linearGradient>
+    <linearGradient id="iris" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22309a"/>
+      <stop offset="0.5" stop-color="#3c78f0"/>
+      <stop offset="1" stop-color="#8fe4ff"/>
+    </linearGradient>
+    <linearGradient id="fin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c3a92"/>
+      <stop offset="1" stop-color="#4a5fd6"/>
+    </linearGradient>
+    <linearGradient id="bow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7fe0ff"/>
+      <stop offset="1" stop-color="#2a8bee"/>
+    </linearGradient>
+    <clipPath id="cardClip"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#cardClip)">
+    <rect width="512" height="512" fill="url(#bg)"/>
+    <rect width="512" height="512" fill="url(#bgGlow)"/>
+    <circle cx="430" cy="430" r="150" fill="#ffffff" opacity="0.07"/>
+    <circle cx="70" cy="450" r="90" fill="#9fe6ff" opacity="0.14"/>
+  </g>
+
+  <!-- back hair -->
+  <path d="M256 108 C 150 108 92 180 96 272 C 98 330 84 392 58 442 C 96 452 128 438 146 414 C 158 440 190 452 220 444 C 236 436 246 424 250 414 L 262 414 C 266 424 276 436 292 444 C 322 452 354 440 366 414 C 384 438 416 452 454 442 C 428 392 414 330 416 272 C 420 180 362 108 256 108 Z" fill="url(#hairDark)" stroke="#1f2a6b" stroke-width="12" stroke-linejoin="round" clip-path="url(#cardClip)"/>
+
+  <!-- whale-fin ears -->
+  <path d="M124 280 C 90 268 48 284 22 316 C 54 330 96 334 128 326 Z" fill="url(#fin)" stroke="#1f2a6b" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M388 280 C 422 268 464 284 490 316 C 458 330 416 334 384 326 Z" fill="url(#fin)" stroke="#1f2a6b" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M44 314 C 68 320 96 322 120 318" fill="none" stroke="#c9efff" stroke-width="8" stroke-linecap="round" opacity="0.85"/>
+  <path d="M468 314 C 444 320 416 322 392 318" fill="none" stroke="#c9efff" stroke-width="8" stroke-linecap="round" opacity="0.85"/>
+
+  <!-- face -->
+  <ellipse cx="256" cy="300" rx="136" ry="122" fill="#ffe9dc" stroke="#1f2a6b" stroke-width="12"/>
+
+  <!-- blush -->
+  <ellipse cx="150" cy="358" rx="30" ry="15" fill="#ff8fb1" opacity="0.6"/>
+  <ellipse cx="362" cy="358" rx="30" ry="15" fill="#ff8fb1" opacity="0.6"/>
+
+  <!-- left eye -->
+  <g>
+    <ellipse cx="196" cy="304" rx="42" ry="49" fill="#ffffff"/>
+    <ellipse cx="200" cy="308" rx="34" ry="43" fill="url(#iris)"/>
+    <ellipse cx="200" cy="314" rx="17" ry="22" fill="#18216a"/>
+    <ellipse cx="200" cy="336" rx="17" ry="10" fill="#a8ecff" opacity="0.8"/>
+    <circle cx="184" cy="286" r="12" fill="#ffffff"/>
+    <circle cx="216" cy="328" r="6" fill="#ffffff"/>
+    <path d="M152 294 C 160 262 208 252 230 278" fill="none" stroke="#1f2a6b" stroke-width="15" stroke-linecap="round"/>
+    <path d="M152 286 L 136 272 M 162 270 L 150 252" fill="none" stroke="#1f2a6b" stroke-width="11" stroke-linecap="round"/>
+  </g>
+  <!-- right eye -->
+  <g>
+    <ellipse cx="316" cy="304" rx="42" ry="49" fill="#ffffff"/>
+    <ellipse cx="312" cy="308" rx="34" ry="43" fill="url(#iris)"/>
+    <ellipse cx="312" cy="314" rx="17" ry="22" fill="#18216a"/>
+    <ellipse cx="312" cy="336" rx="17" ry="10" fill="#a8ecff" opacity="0.8"/>
+    <circle cx="296" cy="286" r="12" fill="#ffffff"/>
+    <circle cx="328" cy="328" r="6" fill="#ffffff"/>
+    <path d="M360 294 C 352 262 304 252 282 278" fill="none" stroke="#1f2a6b" stroke-width="15" stroke-linecap="round"/>
+    <path d="M360 286 L 376 272 M 350 270 L 362 252" fill="none" stroke="#1f2a6b" stroke-width="11" stroke-linecap="round"/>
+  </g>
+
+  <!-- open smile -->
+  <path d="M226 360 C 240 370 272 370 286 360 C 284 386 272 398 256 398 C 240 398 228 386 226 360 Z" fill="#e2526e" stroke="#1f2a6b" stroke-width="11" stroke-linejoin="round"/>
+  <path d="M244 388 C 250 381 262 381 268 388 C 262 395 250 395 244 388 Z" fill="#ff8aa0"/>
+
+  <!-- bangs -->
+  <path d="M110 286 C 100 196 164 128 256 128 C 348 128 412 196 402 286 C 386 258 366 240 344 232 C 328 228 318 226 308 228 C 286 222 228 220 204 226 C 182 228 162 238 144 254 C 132 264 120 276 110 286 Z" fill="url(#hair)" stroke="#1f2a6b" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M116 262 C 126 284 138 300 154 312 C 154 292 156 274 162 254 Z" fill="url(#hair)" stroke="#1f2a6b" stroke-width="11" stroke-linejoin="round"/>
+  <path d="M202 222 C 208 248 220 270 236 288 C 242 268 248 250 256 232 Z" fill="url(#hair)" stroke="#1f2a6b" stroke-width="11" stroke-linejoin="round"/>
+  <path d="M262 228 C 270 250 280 266 294 280 C 300 262 306 244 314 228 Z" fill="url(#hair)" stroke="#1f2a6b" stroke-width="11" stroke-linejoin="round"/>
+  <path d="M356 238 C 362 262 372 284 388 300 C 392 282 394 264 392 246 Z" fill="url(#hair)" stroke="#1f2a6b" stroke-width="11" stroke-linejoin="round"/>
+  <path d="M170 186 C 198 158 244 146 288 148" fill="none" stroke="#c9ecff" stroke-width="14" stroke-linecap="round" opacity="0.75"/>
+  <path d="M310 154 C 334 162 354 174 368 190" fill="none" stroke="#c9ecff" stroke-width="12" stroke-linecap="round" opacity="0.6"/>
+
+  <!-- ahoge -->
+  <path d="M238 136 C 200 100 142 92 104 112 C 84 124 76 148 84 168 C 92 148 108 134 130 130 C 166 124 208 136 232 152 Z" fill="#4f7ff0" stroke="#1f2a6b" stroke-width="12" stroke-linejoin="round"/>
+
+  <!-- maid headdress -->
+  <g fill="#ffffff" stroke="#1f2a6b" stroke-width="11" stroke-linejoin="round">
+    <circle cx="130" cy="212" r="24"/><circle cx="146" cy="174" r="25"/><circle cx="180" cy="142" r="26"/>
+    <circle cx="222" cy="122" r="26"/><circle cx="268" cy="118" r="27"/><circle cx="312" cy="130" r="26"/>
+    <circle cx="350" cy="154" r="25"/><circle cx="380" cy="188" r="24"/><circle cx="396" cy="224" r="22"/>
+  </g>
+  <path d="M128 224 C 140 168 190 128 256 124 C 322 128 372 168 384 224 L 360 230 C 350 184 310 152 256 150 C 202 152 162 184 152 230 Z" fill="#ffffff" stroke="#1f2a6b" stroke-width="11" stroke-linejoin="round"/>
+
+  <!-- side bow -->
+  <g>
+    <path d="M390 224 C 368 198 342 192 334 208 C 328 226 338 248 358 256 C 372 260 384 248 392 236 Z" fill="url(#bow)" stroke="#1f2a6b" stroke-width="11" stroke-linejoin="round"/>
+    <path d="M402 224 C 422 200 450 196 458 212 C 464 228 452 250 434 256 C 420 260 408 248 400 236 Z" fill="url(#bow)" stroke="#1f2a6b" stroke-width="11" stroke-linejoin="round"/>
+    <ellipse cx="396" cy="230" rx="14" ry="15" fill="#7fdcff" stroke="#1f2a6b" stroke-width="11"/>
+    <path d="M396 222 C 400 226 402 232 400 240 C 396 238 392 234 390 228 Z" fill="#bff3ff" opacity="0.8"/>
+  </g>
+
+  <!-- sparkles -->
+  <path d="M92 96 L100 116 L120 124 L100 132 L92 152 L84 132 L64 124 L84 116 Z" fill="#ffffff" opacity="0.9"/>
+  <path d="M430 78 L436 92 L450 98 L436 104 L430 118 L424 104 L410 98 L424 92 Z" fill="#ffffff" opacity="0.75"/>
+  <circle cx="454" cy="150" r="6" fill="#ffffff" opacity="0.6"/>
+  <circle cx="58" cy="186" r="5" fill="#ffffff" opacity="0.55"/>
 </svg>

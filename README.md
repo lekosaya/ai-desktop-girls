@@ -23,6 +23,10 @@ talk through her using your own API key.
 | --- | --- | --- |
 | ![Pixel pet nap](docs/screenshot-pixel-nap.png) | ![Pixel pet chat](docs/screenshot-pixel-chat.png) | ![Close prompt](docs/screenshot-close-prompt.png) |
 
+| Picked up by her tail |
+| --- |
+| ![Pixel pet dangling from her tail](docs/screenshot-pixel-tail.png) |
+
 ---
 
 ## Run it
@@ -50,7 +54,7 @@ whale icon in the system tray.
 | 🐋 **Floating desktop pet** — frameless, transparent, draggable and always-on-top by default. Empty transparent areas are click-through, so she never gets in the way of your desktop. | 💬 **Offline chat** — a hand-written personality with ~20 intents: greetings, jokes, whale facts, compliments, motivation, comfort, time/date, and she remembers your name. |
 | 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
 | 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
-| 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: she says one of her pickup lines when you lift her, her eyes look down and glance around while she's in the air, and when you drop her she floats back down to the bottom. Grab her **by her ahoge** (the loose strand on top of her head) and she instead dangles from it — the ahoge stretches, her body hangs below and sways, her legs dangle — with her own set of ahoge complaints. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. Only the sprite itself catches the mouse — the space around her is click-through. |
+| 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: she says one of her pickup lines when you lift her, her eyes look down and glance around while she's in the air, and when you drop her she floats back down to the bottom. Grab her **by her ahoge** (the loose strand on top of her head) and she instead dangles from it — the ahoge stretches, her body hangs below and sways, her legs dangle — with her own set of ahoge complaints. Grab her **by her whale tail** and the same thing happens with the tail: it stretches up behind her to the top of the canvas, her body dangles and sways below it, and she protests with a handful of tail lines. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. Only the sprite itself catches the mouse — the space around her is click-through. |
 | 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. | 🚪 **Close prompt** — clicking the ✕ in the title bar (or pressing Alt+F4 / the taskbar close button) asks whether to **leave Moe running in the background** (she hides in the system tray and keeps going) or to **close her completely**, with Cancel / `Esc` to back out. In pixel-pet mode Alt+F4 shows the same choice as a native dialog. |
 | ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (Moe's persona prompt, your name and recent chat history go along with them) and shown in her speech bubble. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
 
@@ -68,7 +72,10 @@ whale icon in the system tray.
   and glance around while she's in the air, and when you drop her, she falls gently back down to the
   bottom of whichever display she landed on. Grab her **by her ahoge** (the loose strand on top of her
   head) and she hangs from it instead: the ahoge stretches up to your cursor, her body dangles and
-  sways below it with her legs hanging loose, and she complains about her hair being grabbed. She can
+  sways below it with her legs hanging loose, and she complains about her hair being grabbed. Grab
+  her **by her whale tail** and she hangs from that too: the tail stretches up behind her to the top
+  of the canvas with its fluke anchored there, her body dangles and sways below, and she has her own
+  set of tail complaints. She can
   even walk across monitors if you drag her to another screen. After walking for 40 seconds without any interaction she stops and takes a nap right where
   she is at the bottom of the screen (she sits down, closes her eyes and little `z z` pixels drift up
   beside her head, with the odd sleepy bubble). A click, a drag or chatting wakes her up and restarts
@@ -192,15 +199,19 @@ dist/                    Build output (git-ignored; created by the build script)
   commands so she animates and faces the right way — mirrored while heading right so her tail trails
   behind her) or pauses/turns. A small timer in the renderer makes her say one of ~16 pixel-pet lines
   every 13–29 s in the speech bubble and pauses the stroll while she talks. Dragging uses the same
-  `moe:drag-*` IPC in free-move mode: picking her up says one of 6 pickup lines (or one of 5 ahoge
-  lines if the press landed on her ahoge), her eyes shift one row down and glance left/right/centre
-  while she's held or falling, and on drop gravity in the main loop floats her back to the bottom
-  (`pixel-land`). If the pointer went down on the ahoge (a hit box on the top rows of the canvas,
-  mirrored when her sprite is flipped) she switches to the hanging pose: the ahoge is redrawn
-  stretched up to row 0 (its gripped tip stays under the cursor), her body and head shift down two
-  pixels and sway side to side with a short dangling leg pose, and her tail droops. While she is not
-  hovered or dragged the window is `setIgnoreMouseEvents(true, { forward: true })`, so only the
-  sprite is clickable.
+  `moe:drag-*` IPC in free-move mode: picking her up says one of 6 pickup lines (one of 5 ahoge
+  lines if the press landed on her ahoge, one of 6 tail lines if it landed on her tail), her eyes
+  shift one row down and glance left/right/centre while she's held or falling, and on drop gravity in
+  the main loop floats her back to the bottom (`pixel-land`). If the pointer went down on the ahoge
+  (a hit box on the top rows of the canvas, mirrored when her sprite is flipped) she switches to the
+  hanging pose: the ahoge is redrawn stretched up to row 0 (its gripped tip stays under the cursor),
+  her body and head shift down two pixels and sway side to side with a short dangling leg pose, and
+  her tail droops. A hit box over her whale tail (the right-hand fluke and peduncle, mirrored when
+  flipped) switches to the tail-hanging pose instead: the tail is redrawn stretched from row 0
+  (fluke at the top, the part under the cursor) down behind her head to her hip, her body dangles
+  below and sways with her legs loose, and her ahoge stays on her head. While she is not hovered or
+  dragged the window is `setIgnoreMouseEvents(true, { forward: true })`, so only the sprite is
+  clickable.
 * **Pixel pet nap & mini chat** – the main loop keeps a 40 s `sleepAt` timer that every interaction
   resets (`moe:pixel-touch`, drags, opening or sending from the chat box). When it runs out she stops
   wherever she is, snaps to the ground and sends `pixel-sleep`; the renderer draws a sitting nap pose

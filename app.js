@@ -1874,6 +1874,29 @@
       box(g, lx, ty, 3, 3, C.white, C.out);             // white sock
       box(g, lx - 1, ty + 3, 4, 2, C.out, C.out);       // navy shoe
     }
+    // stretched whale tail used while she is picked up by it: the fluke stays
+    // anchored at the top of the canvas (under the cursor) while the long
+    // peduncle curves down behind her to her hip
+    function drawTailHang(g, sway) {
+      const s = sway || 0;
+      const m = s === 0 ? 0 : (s > 0 ? 1 : -1);
+      const spans = [];
+      const push = (a, b, off) => spans.push([a + (off || 0), b + (off || 0)]);
+      push(33, 35); push(32, 36); push(32, 36); push(32, 36); push(32, 36); push(31, 36);  // fluke
+      for (let i = 0; i < 9; i++) push(31, 36, m);
+      for (let i = 0; i < 8; i++) push(30, 35, m);
+      for (let i = 0; i < 6; i++) push(29, 34, m);
+      for (let i = 0; i < 6; i++) push(28, 33, s);
+      for (let i = 0; i < 5; i++) push(27, 32, s);
+      for (let i = 0; i < 4; i++) push(27, 31, s);
+      shape(g, spans, 0, C.tail, C.out);
+      rect(g, 34, 0, 1, 3, C.out);                    // notch between the fluke lobes
+      rect(g, 33, 1, 2, 3, C.tailLt);                 // light on the fluke
+      rect(g, 32, 6, 2, 2, C.tailLt);                 // light on the peduncle
+      rect(g, 31 + m, 18, 2, 2, C.tailLt);
+      rect(g, 29 + m, 31, 2, 2, C.tailLt);
+      rect(g, 28 + s, 40, 2, 2, C.tailLt);
+    }
     function drawLegHang(g, x, lift) {
       // short dangling leg while she hangs from her ahoge
       const lx = x + (lift || 0);
@@ -1992,7 +2015,8 @@
       const held = !!p.held, fall = !!p.fall;
       const up = held || fall;
       const hang = !!p.hang && !fall;   // dangling from her ahoge
-      const sway = hang ? (p.sway || 0) : 0;
+      const tailHang = !!p.tailHang && !fall;   // dangling from her tail
+      const sway = (hang || tailHang) ? (p.sway || 0) : 0;
       const sleepy = !!p.sleep && !up;   // sitting down on the floor for a nap
       const bob = up ? 0 : (p.bob ? 1 : 0);
       const step = p.step || 0;
@@ -2002,6 +2026,25 @@
       const swing = walking ? [0, 1, 0, -1][step] : 0;
       if (p.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); }
       g.clearRect(0, 0, W, H);
+      if (tailHang) {
+        // picked up by her tail: the stretched tail rises behind her to the top
+        // of the canvas while her body hangs below it and swings side to side
+        drawTailHang(g, sway);
+        g.save();
+        g.translate(sway, 2);
+        drawLegHang(g, 14, 0);
+        drawLegHang(g, 22, 0);
+        drawDress(g);
+        box(g, 12, 34, 2, 4, C.dress, C.out);
+        box(g, 11, 38, 3, 3, C.skin, C.out);
+        box(g, 24, 34, 2, 4, C.dress, C.out);
+        box(g, 25, 38, 3, 3, C.skin, C.out);
+        rect(g, 18, 30, 2, 2, C.skinSh);
+        drawHead(g, p);
+        g.restore();
+        if (p.flip) g.restore();
+        return;
+      }
       if (hang) {
         // she is lifted by her ahoge: the curl stays at the top of the canvas
         // while her body hangs two pixels lower and swings side to side
@@ -2065,7 +2108,7 @@
     active: false, raf: 0, ctx: null, startedAt: 0, scale: 4, flip: false,
     walking: false, dir: 1, held: false, falling: false,
     sleeping: false, chatOpen: false,
-    hang: false, hangPose: false, lookDown: false, gazeH: 0,
+    hang: false, hangPose: false, tailHang: false, tailHangPose: false, lookDown: false, gazeH: 0,
     talkUntil: 0, waveUntil: 0, blinkAt: 0, blinkUntil: 0,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
   };
@@ -2096,6 +2139,14 @@
     'waaah! i\'m dangling! 💫',
     'by the ahoge?! rude~ 😖',
     'careful with my hair antenna! 🐋',
+  ];
+  const PIXEL_TAIL_LINES = [
+    'hey— that\'s my tail! 🐋',
+    'waaah! not the tail! 🌀',
+    'my tail?! 😵',
+    'picked up by the tail?! 💫',
+    'careful, it\'s attached to me! 🐋',
+    'hey! put my tail down! 😖',
   ];
   const PIXEL_LINES = [
     'just patrolling the bottom of your screen~ 🐋',
@@ -2172,6 +2223,8 @@
     const sleeping = PIX.sleeping && !held && !falling;
     const walking = PIX.walking && !held && !falling && !sleeping;
     const hanging = held && PIX.hang && !falling;
+    const tailHanging = held && PIX.tailHang && !falling;
+    const dangling = hanging || tailHanging;
     const pickedUp = held || falling;
     const step = walking ? Math.floor(t / 110) % 4 : 0;
     const talking = now < PIX.talkUntil;
@@ -2180,18 +2233,20 @@
     const gazeH = pickedUp ? [0, -1, 0, 1][Math.floor(t / 420) % 4] : 0;
     PIX.flip = PIX.dir > 0;   // mirrored when heading right, so the tail trails behind her (away from the walking direction)
     PIX.hangPose = hanging;
+    PIX.tailHangPose = tailHanging;
     PIX.lookDown = pickedUp;
     PIX.gazeH = gazeH;
     const pose = {
       walk: walking, step,
       held: held, fall: falling, sleep: sleeping,
       hang: hanging,
-      sway: hanging ? Math.round(Math.sin(t / 210)) : 0,
+      tailHang: tailHanging,
+      sway: dangling ? Math.round(Math.sin(t / 210)) : 0,
       lookDown: pickedUp,
       gazeH,
       zz: sleeping ? Math.floor(t / 620) % 3 : 0,
       flip: PIX.flip,
-      armUp: (held || falling) ? (hanging ? null : 'both') : (waving ? 'wave' : null),
+      armUp: (held || falling) ? (dangling ? null : 'both') : (waving ? 'wave' : null),
       waveOff: waving ? (Math.floor(t / 150) % 2 ? 1 : -1) : 0,
       talk: talking && (Math.floor(t / 130) % 2 === 0),
       blink: sleeping || now < PIX.blinkUntil,
@@ -2228,7 +2283,7 @@
     PIX.startedAt = performance.now();
     PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
     PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
-    PIX.hang = false; PIX.hangPose = false; PIX.lookDown = false; PIX.gazeH = 0;
+    PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.lookDown = false; PIX.gazeH = 0;
     PIX.talkUntil = 0; PIX.waveUntil = 0; PIX.blinkUntil = 0; PIX.blinkAt = PIX.startedAt + 1700;
     if (el.pixelBubble) el.pixelBubble.classList.remove('show');
     el.body.classList.remove('chat-open');
@@ -2246,7 +2301,7 @@
     hidePixelBubble();
     PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
     PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
-    PIX.hang = false; PIX.hangPose = false; PIX.lookDown = false; PIX.gazeH = 0;
+    PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.lookDown = false; PIX.gazeH = 0;
     el.body.classList.remove('chat-open');
     if (el.pixelChat) el.pixelChat.hidden = true;
   }
@@ -2365,18 +2420,24 @@
     let press = null;
     cv.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !PIX.active) return;
-      // did the user grab her by the ahoge (the loose strand on top of her head)?
+      // did the user grab her by the ahoge (the loose strand on top of her
+      // head) or by her whale tail? Both are special pick-up spots where she
+      // ends up dangling from the grabbed part instead of held normally.
       const r = cv.getBoundingClientRect();
-      let byAhoge = false;
+      let grab = '';
       if (r.width > 0 && r.height > 0) {
         const ax = ((e.clientX - r.left) / r.width) * PIXEL_ART.W;
         const ay = ((e.clientY - r.top) / r.height) * PIXEL_ART.H;
-        const axLo = PIX.flip ? 12.5 : 15.5;
-        const axHi = PIX.flip ? 22.5 : 25.5;
-        byAhoge = ax >= axLo && ax <= axHi && ay >= -1 && ay <= 8.5;
+        const ax0 = PIX.flip ? PIXEL_ART.W - ax : ax;   // un-mirror to the unflipped art coords
+        const byAhoge = ax0 >= 15.5 && ax0 <= 25.5 && ay >= -1 && ay <= 8.5;
+        const byTail = ay >= 29.5 && ay <= 48 && (
+          ay <= 37.5 ? (ax0 >= 30.5 && ax0 <= 38) : (ax0 >= 26 && ax0 <= 36.5)
+        );
+        grab = byAhoge ? 'ahoge' : (byTail ? 'tail' : '');
       }
-      press = { x: e.screenX, y: e.screenY, dragging: false, wasSleeping: PIX.sleeping, ahoge: byAhoge };
-      PIX.hang = byAhoge;
+      press = { x: e.screenX, y: e.screenY, dragging: false, wasSleeping: PIX.sleeping, grab };
+      PIX.hang = grab === 'ahoge';
+      PIX.tailHang = grab === 'tail';
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       PIX.held = true; PIX.walking = false; PIX.falling = false;
       hidePixelBubble();
@@ -2397,7 +2458,7 @@
         if (window.desktop && window.desktop.dragStart) window.desktop.dragStart();
         // she always has a little something to say when she is picked up
         PIX.waveUntil = 0;
-        pixelSay(press.ahoge ? pick(PIXEL_AHOGE_LINES) : pick(PIXEL_PICKUP_LINES), { duration: 2400 });
+        pixelSay(press.grab === 'ahoge' ? pick(PIXEL_AHOGE_LINES) : (press.grab === 'tail' ? pick(PIXEL_TAIL_LINES) : pick(PIXEL_PICKUP_LINES)), { duration: 2400 });
       }
       if (press.dragging && window.desktop && window.desktop.dragMove) window.desktop.dragMove();
     });
@@ -2407,6 +2468,7 @@
       const wasAsleep = press.wasSleeping;
       press = null;
       PIX.hang = false;
+      PIX.tailHang = false;
       if (wasDrag) {
         PIX.held = false; PIX.falling = true;
         if (window.desktop && window.desktop.dragEnd) window.desktop.dragEnd();
@@ -2436,7 +2498,7 @@
     cv.addEventListener('pointerup', finish);
     cv.addEventListener('pointercancel', () => {
       if (press && press.dragging && window.desktop && window.desktop.dragEnd) window.desktop.dragEnd();
-      press = null; PIX.held = false; PIX.falling = false; PIX.hang = false;
+      press = null; PIX.held = false; PIX.falling = false; PIX.hang = false; PIX.tailHang = false;
     });
     // Only the sprite itself catches the mouse in pixel mode; the transparent
     // space around her stays click-through to the desktop. While the mini chat
@@ -2777,11 +2839,11 @@
       openClosePrompt, closeClosePrompt, closePromptAction,
       pixelSay, pixelWalk: pixelWalkTo, pixelLines: PIXEL_LINES,
       openPixelChat, closePixelChat, pixelSleepLines: PIXEL_SLEEP_LINES, pixelWakeLines: PIXEL_WAKE_LINES,
-      pixelPickupLines: PIXEL_PICKUP_LINES, pixelAhogeLines: PIXEL_AHOGE_LINES,
+      pixelPickupLines: PIXEL_PICKUP_LINES, pixelAhogeLines: PIXEL_AHOGE_LINES, pixelTailLines: PIXEL_TAIL_LINES,
       pixelState: () => ({
         active: PIX.active, walking: PIX.walking, dir: PIX.dir, held: PIX.held, falling: PIX.falling,
         sleeping: PIX.sleeping, chatOpen: PIX.chatOpen,
-        hang: !!PIX.hangPose, ahogeGrab: !!PIX.hang, lookDown: !!PIX.lookDown, gazeH: PIX.gazeH || 0,
+        hang: !!PIX.hangPose, ahogeGrab: !!PIX.hang, tailHang: !!PIX.tailHangPose, tailGrab: !!PIX.tailHang, lookDown: !!PIX.lookDown, gazeH: PIX.gazeH || 0,
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
         bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
         bubbleText: el.pixelBubble ? el.pixelBubble.textContent : '',

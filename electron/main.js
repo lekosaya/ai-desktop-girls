@@ -1266,6 +1266,51 @@ async function runSmoke() {
     pxAhoge.landedOnGround = Math.abs(win.getBounds().y - pxGroundY) <= 1;
     pxAhoge.afterReset = pxAhoge.after.hang === false && pxAhoge.after.lookDown === false && pxAhoge.after.held === false && pxAhoge.after.falling === false;
 
+    // --- grabbed by her tail: she dangles from it (stretched tail rising to the
+    // top of the canvas behind her, body swaying below) and says a tail line
+    const pxTail = await js(`(() => {
+      const cv = document.querySelector('#pixelCanvas');
+      const r = cv.getBoundingClientRect();
+      const st = window.Moe.pixelState();
+      const axArt = st.flip ? (38 - 31) : 31;   // the tail sits on her right side (mirrored when flipped)
+      const ayArt = 38.5;
+      const cx = r.left + (axArt / 38) * r.width;
+      const cy = r.top + (ayArt / 48) * r.height;
+      const mk = (type, sx, sy) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 12, pointerType: 'mouse', screenX: sx, screenY: sy, clientX: cx, clientY: cy });
+      window.__pxTail = { cv, mk };
+      cv.dispatchEvent(mk('pointerdown', 600, 300));
+      const g1 = window.Moe.pixelState();
+      cv.dispatchEvent(mk('pointermove', 660, 300));
+      const g2 = window.Moe.pixelState();
+      return {
+        flip: st.flip, at: { ax: +((cx - r.left) / r.width * 38).toFixed(1), ay: +((cy - r.top) / r.height * 48).toFixed(1) },
+        tailGrab: g1.tailGrab, ahogeGrab: g1.ahogeGrab, held: g1.held,
+        bubble: g2.bubble, bubbleText: g2.bubbleText,
+        tailLine: window.Moe.pixelTailLines.includes(g2.bubbleText),
+      };
+    })()`);
+    await sleep(320);
+    pxTail.pose = await js(`(() => window.Moe.pixelState())()`);
+    await capture('10-pixel-tail.png');
+    const pxTailSeen = [];
+    for (let i = 0; i < 4; i++) {
+      const s = await js(`(() => window.Moe.pixelState())()`);
+      pxTailSeen.push(s.gazeH + ':' + s.tailHang + ':' + s.hang + ':' + s.lookDown);
+      await sleep(170);
+    }
+    pxTail.seenStates = pxTailSeen;
+    pxTail.gazeVaried = new Set(pxTailSeen.map((v) => v.split(':')[0])).size > 1;
+    pxTail.stayingTailHung = pxTailSeen.every((v) => v.split(':')[1] === 'true' && v.split(':')[2] === 'false' && v.split(':')[3] === 'true');
+    pxTail.droppedFalling = await js(`(() => {
+      const t = window.__pxTail;
+      t.cv.dispatchEvent(t.mk('pointerup', 660, 300));
+      return window.Moe.pixelState().falling;
+    })()`);
+    await sleep(1000);
+    pxTail.after = await js(`(() => window.Moe.pixelState())()`);
+    pxTail.landedOnGround = Math.abs(win.getBounds().y - pxGroundY) <= 1;
+    pxTail.afterReset = pxTail.after.tailHang === false && pxTail.after.hang === false && pxTail.after.lookDown === false && pxTail.after.held === false && pxTail.after.falling === false;
+
     // --- nap: after 40 s without interaction she curls up on the ground (the
     // test hook jumps the 40 s timer to "now" so the self-test stays quick)
     await js(`window.desktop.pixelNap(0); true`);
@@ -1369,6 +1414,7 @@ async function runSmoke() {
       walked: pxWalked,
       drag: pxDrag,
       ahoge: pxAhoge,
+      tail: pxTail,
       nap: pxNap,
       chat: pxChat,
       chatClosed: pxChatClosed,

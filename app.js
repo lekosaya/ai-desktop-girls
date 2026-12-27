@@ -2238,6 +2238,12 @@
       eye: '#1f2a6b', eyeSh: '#8fd8ff', mouth: '#e2526e', dress: '#4269e2', apron: '#ffffff',
       tail: '#5b96f4', tailLt: '#8fd8ff', fin: '#7fd0ff', finDk: '#3f8fe0', bow: '#5bc8ff', bowDk: '#2f8fe0',
       shadow: 'rgba(18, 24, 64, 0.28)',
+      // outfit palette (cozy winter / summer / magical girl)
+      coat: '#f4e3c4', coatSh: '#d6bc92', fur: '#fff7ea', furSh: '#e3d2b8',
+      scarf: '#ff8fa8', scarfLt: '#ffe1e9', toggle: '#b98455',
+      beanie: '#3f63d8', beanieSh: '#2c47b0', beanieLt: '#7fb0ff', pom: '#fff7ea',
+      sky: '#5fc0f7', skyLt: '#c9efff', sun: '#ffd86b', straw: '#f7d27f', strawSh: '#d9a84a',
+      pink: '#ff8fc4', pinkLt: '#ffc0e0', pinkDk: '#e85aa0', gold: '#ffd86b', goldDk: '#c98a2a',
     };
     function rect(g, x, y, w, h, c) { if (w <= 0 || h <= 0) return; g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
     function ellipse(g, cx, cy, rx, ry, c) {
@@ -2327,7 +2333,70 @@
       box(g, lx, 42, 3, 2, C.white, C.out);           // white sock
       box(g, lx - 1, 44, 4, 1, C.out, C.out);         // navy shoe
     }
-    function drawDress(g) {
+    function sleeveColor(outfit) {
+      if (outfit === 'winter') return C.coat;
+      if (outfit === 'summer') return C.skin;
+      if (outfit === 'magic') return C.white;
+      return C.dress;
+    }
+    // sleeve cuff accent drawn right above the hand, per outfit
+    function drawCuff(g, x, y, outfit) {
+      if (outfit === 'winter') rect(g, x, y, 2, 1, C.fur);
+      else if (outfit === 'summer') rect(g, x, y, 2, 1, C.sun);
+      else if (outfit === 'magic') rect(g, x, y, 2, 1, C.pink);
+    }
+    // star wand held in her right hand (magical girl outfit only)
+    function drawWand(g, hx, hy) {
+      const sx = hx + 3, sy = hy - 10;
+      for (let i = 0; i < 8; i++) rect(g, Math.round(hx + 1 + i * 0.32), hy - 1 - i, 1, 1, C.goldDk);
+      blob(g, [[sx, sx], [sx - 1, sx + 1], [sx - 2, sx + 2], [sx - 1, sx + 1], [sx, sx]], sy - 2, C.gold, C.out);
+      rect(g, sx, sy, 1, 1, C.pink);
+    }
+    function drawDress(g, outfit) {
+      const o = outfit || 'maid';
+      if (o === 'winter') {
+        // cozy winter: puffy cream duffle coat with wooden toggles, fur hem, coral scarf
+        shape(g, [[14, 24], [14, 24], [14, 24], [14, 24], [14, 24]], 32, C.coat, C.out);
+        shape(g, [[12, 26], [11, 27], [11, 27], [10, 28], [10, 28]], 37, C.coat, C.out);
+        rect(g, 19, 33, 1, 8, C.coatSh);                                              // front seam
+        rect(g, 20, 34, 2, 1, C.toggle); rect(g, 20, 36, 2, 1, C.toggle); rect(g, 20, 38, 2, 1, C.toggle); rect(g, 20, 40, 2, 1, C.toggle);
+        rect(g, 10, 41, 19, 1, C.fur);                                                // fluffy fur hem
+        rect(g, 12, 42, 2, 1, C.fur); rect(g, 16, 42, 2, 1, C.fur); rect(g, 20, 42, 2, 1, C.fur); rect(g, 24, 42, 2, 1, C.fur);
+        box(g, 16, 33, 2, 4, C.scarf, C.out);                                         // hanging scarf end
+        rect(g, 16, 36, 2, 1, C.scarfLt);
+        box(g, 16, 31, 7, 2, C.scarf, C.out);                                         // scarf wrapped around her neck
+        return;
+      }
+      if (o === 'summer') {
+        // summer breeze: white & sky-blue sundress with a yellow waistband and wave hem
+        shape(g, [[15, 23], [15, 23], [15, 23], [15, 23], [15, 23]], 32, C.white, C.out);
+        rect(g, 17, 33, 5, 1, C.sky);                                                 // sky-blue neckline
+        rect(g, 19, 34, 1, 1, C.sun);                                                 // little sun button
+        rect(g, 15, 36, 9, 1, C.sun);                                                 // yellow waistband
+        shape(g, [[13, 25], [12, 26], [11, 27], [10, 28], [10, 28]], 37, C.skyLt, C.out);
+        rect(g, 11, 39, 17, 1, C.sky);
+        rect(g, 10, 40, 19, 1, C.sky);
+        rect(g, 10, 41, 19, 1, C.white);                                              // white wave hem
+        rect(g, 22, 38, 2, 1, C.sun);                                                 // little sun motif
+        rect(g, 11, 38, 1, 2, C.hairDk); rect(g, 26, 38, 1, 2, C.hairDk);
+        return;
+      }
+      if (o === 'magic') {
+        // magical girl: pink starry dress with white bodice, gold belt, big brooch bow, ruffle hem
+        shape(g, [[15, 23], [15, 23], [15, 23], [15, 23], [15, 23]], 32, C.white, C.out);
+        rect(g, 16, 32, 7, 1, C.pink);                                                // pink sailor collar
+        box(g, 16, 33, 3, 2, C.pink, C.out);                                          // brooch bow
+        box(g, 20, 33, 3, 2, C.pink, C.out);
+        rect(g, 19, 33, 1, 2, C.gold);                                                // gold star brooch
+        rect(g, 15, 36, 9, 1, C.gold);                                                // gold waist band
+        shape(g, [[13, 25], [12, 26], [11, 27], [10, 28], [10, 28]], 37, C.pinkLt, C.out);
+        rect(g, 11, 39, 17, 1, C.pink);
+        rect(g, 10, 40, 19, 1, C.gold);                                               // gold skirt trim
+        rect(g, 10, 41, 19, 1, C.white);                                              // white ruffle hem
+        rect(g, 18, 38, 3, 1, C.gold);                                                // star accent on the skirt
+        rect(g, 11, 38, 1, 2, C.pinkDk); rect(g, 26, 38, 1, 2, C.pinkDk);
+        return;
+      }
       shape(g, [[15, 23], [15, 23], [15, 23], [15, 23], [15, 23]], 32, C.dress, C.out);   // bodice
       shape(g, [[13, 25], [12, 26], [11, 27], [10, 28], [10, 28]], 37, C.dress, C.out);   // skirt
       rect(g, 17, 33, 4, 4, C.apron);                    // apron bib
@@ -2337,6 +2406,7 @@
       rect(g, 18, 33, 3, 1, C.mouth); rect(g, 19, 34, 1, 2, C.mouth);    // little pink ribbon
     }
     function drawHead(g, p) {
+      const o = p.outfit || 'maid';
       // whale-fin ears (behind the hair, poking out at the upper sides)
       shape(g, [[4, 7], [3, 7], [3, 6], [3, 5]], 12, C.fin, C.out);
       shape(g, [[4, 7], [3, 7], [3, 6], [3, 5]], 12, C.fin, C.out, { mirror: true });
@@ -2376,31 +2446,86 @@
       rect(g, 12, blushY, 2, 1, C.blush); rect(g, 24, blushY, 2, 1, C.blush);
       if (p.talk) { rect(g, 18, 27, 3, 2, C.mouth); }
       else { rect(g, 18, 27, 3, 1, C.mouth); }
-      // headdress: white lace band resting on top of the crown, scallops forming
-      // the very top of the silhouette (only the ahoge reaches above it)
-      for (let x = 9; x <= 29; x++) {
-        const t = (x + 0.5 - 19) / 11.6;
-        if (Math.abs(t) > 0.9) continue;
-        const yH = Math.ceil(20 - 10 * Math.sqrt(1 - t * t) - 0.05);  // first hair row of the dome at this column
-        rect(g, x, yH - 5, 1, 1, C.out);                              // band top outline
-        rect(g, x, yH - 4, 1, 3, C.white);                            // white band (3px)
-        rect(g, x, yH - 2, 1, 1, C.whiteSh);                          // soft shade at the band's base
-        rect(g, x, yH - 1, 1, 1, C.out);                              // band bottom outline (against the hair)
-      }
-      for (const sx of [11, 15, 23, 27]) {   // the centre scallop makes way for the ahoge
-        const t = (sx + 0.5 - 19) / 11.6;
-        const yH = Math.ceil(20 - 10 * Math.sqrt(1 - t * t) - 0.05);
-        const by = yH - 7;                                            // scallop top outline row
-        rect(g, sx - 1, by, 3, 1, C.out);
-        rect(g, sx - 2, by + 1, 1, 2, C.out); rect(g, sx + 2, by + 1, 1, 2, C.out);
-        rect(g, sx - 1, by + 1, 3, 2, C.white);
-        rect(g, sx - 1, by + 1, 1, 1, C.whiteSh);
-      }
       // ahoge: the loose strand — starts at the centre of the top of her head
-      // and curls up and outwards, tip pointing away from her head
-      if (!p.hideAhoge) {
+      // and curls up and outwards, tip pointing away from her head. The winter
+      // beanie and the summer sun hat cover it completely, so it only shows
+      // with the classic maid and magical girl outfits.
+      if (!p.hideAhoge && (o === 'maid' || o === 'magic')) {
         blob(g, [[22, 23], [20, 23], [19, 21], [18, 20]], 1, C.hair, C.out);
         rect(g, 21, 2, 2, 1, C.hairLt);   // gloss on the curl
+      }
+      // headwear per outfit
+      if (o === 'winter') {
+        // cozy winter: big blue knit beanie with a thick cream folded brim and a pompom
+        blob(g, [
+          [17, 21], [15, 23], [13, 25], [12, 26], [11, 27], [10, 28], [9, 29],
+          [8, 30], [7, 31], [6, 32], [5, 33], [4, 34], [4, 34], [4, 34], [4, 34],
+        ], 1, C.beanie, C.out);
+        // knit ribs on the dome
+        rect(g, 13, 5, 1, 6, C.beanieSh); rect(g, 19, 3, 1, 9, C.beanieSh); rect(g, 25, 5, 1, 6, C.beanieSh);
+        rect(g, 9, 8, 1, 4, C.beanieSh); rect(g, 29, 8, 1, 4, C.beanieSh);
+        rect(g, 15, 4, 1, 6, C.beanieLt); rect(g, 23, 4, 1, 6, C.beanieLt);
+        // thick cream folded brim
+        rect(g, 4, 13, 31, 3, C.fur);
+        rect(g, 4, 15, 31, 1, C.furSh);
+        for (let x = 7; x <= 31; x += 4) rect(g, x, 13, 1, 2, C.furSh);
+        // sparkly little pompom on top
+        blob(g, [[19, 19], [17, 21], [16, 22], [16, 22], [17, 21], [19, 19]], 0, C.pom, C.out);
+        rect(g, 17, 1, 2, 1, C.white);
+        rect(g, 19, 1, 1, 1, C.furSh);
+      } else if (o === 'summer') {
+        // summer breeze: tall straw sun hat with a wide brim and a sky-blue ribbon
+        blob(g, [
+          [16, 22], [14, 24], [13, 25], [12, 26], [11, 27], [11, 27],
+          [10, 28], [10, 28], [10, 28], [10, 28],
+        ], 3, C.straw, C.out);
+        // ribbon band + bow on the left
+        rect(g, 10, 10, 19, 2, C.sky);
+        rect(g, 10, 10, 19, 1, '#8fdcff');
+        box(g, 5, 8, 4, 3, C.sky, C.out);
+        box(g, 9, 9, 2, 2, C.sun, C.out);
+        box(g, 5, 11, 2, 2, C.sky, C.out);
+        // wide brim
+        blob(g, [[6, 32], [3, 35], [2, 36], [2, 36], [5, 33]], 12, C.straw, C.out);
+        rect(g, 4, 15, 31, 1, C.strawSh);
+        rect(g, 7, 13, 3, 1, '#ffeeb5'); rect(g, 29, 13, 3, 1, '#ffeeb5');
+        rect(g, 15, 4, 2, 4, '#ffeeb5'); rect(g, 22, 5, 2, 3, '#ffeeb5');
+      } else if (o === 'magic') {
+        // magical girl: golden tiara with a pink star gem and little cyan gems
+        for (let x = 8; x <= 30; x++) {
+          const t = (x + 0.5 - 19) / 11.6;
+          if (Math.abs(t) > 0.92) continue;
+          const yH = Math.ceil(20 - 10 * Math.sqrt(1 - t * t) - 0.05);
+          rect(g, x, yH - 3, 1, 1, C.out);
+          rect(g, x, yH - 2, 1, 1, C.gold);
+          rect(g, x, yH - 1, 1, 1, C.out);
+        }
+        // five-pointed little star sitting on the band (covers the ahoge base)
+        blob(g, [[18, 20], [16, 22], [15, 23], [16, 22], [17, 21], [17, 21]], 2, C.gold, C.out);
+        rect(g, 18, 4, 3, 2, C.pink);
+        rect(g, 18, 4, 1, 1, '#ffe6f2');
+        rect(g, 11, 10, 2, 1, C.sky); rect(g, 26, 10, 2, 1, C.sky);
+      } else {
+        // classic maid: white lace band resting on top of the crown, scallops
+        // forming the very top of the silhouette (only the ahoge reaches above it)
+        for (let x = 9; x <= 29; x++) {
+          const t = (x + 0.5 - 19) / 11.6;
+          if (Math.abs(t) > 0.9) continue;
+          const yH = Math.ceil(20 - 10 * Math.sqrt(1 - t * t) - 0.05);  // first hair row of the dome at this column
+          rect(g, x, yH - 5, 1, 1, C.out);                              // band top outline
+          rect(g, x, yH - 4, 1, 3, C.white);                            // white band (3px)
+          rect(g, x, yH - 2, 1, 1, C.whiteSh);                          // soft shade at the band's base
+          rect(g, x, yH - 1, 1, 1, C.out);                              // band bottom outline (against the hair)
+        }
+        for (const sx of [11, 15, 23, 27]) {   // the centre scallop makes way for the ahoge
+          const t = (sx + 0.5 - 19) / 11.6;
+          const yH = Math.ceil(20 - 10 * Math.sqrt(1 - t * t) - 0.05);
+          const by = yH - 7;                                            // scallop top outline row
+          rect(g, sx - 1, by, 3, 1, C.out);
+          rect(g, sx - 2, by + 1, 1, 2, C.out); rect(g, sx + 2, by + 1, 1, 2, C.out);
+          rect(g, sx - 1, by + 1, 3, 2, C.white);
+          rect(g, sx - 1, by + 1, 1, 1, C.whiteSh);
+        }
       }
       // side bow on her hair (viewer's right): two little wings + a knot
       const wingL = [[29, 30], [28, 30], [27, 30], [28, 30], [29, 30]];
@@ -2436,6 +2561,8 @@
 
     function draw(g, pose) {
       const p = pose || {};
+      const outfit = p.outfit || 'maid';
+      const slv = sleeveColor(outfit);
       const held = !!p.held, fall = !!p.fall;
       const up = held || fall;
       const hang = !!p.hang && !fall;   // dangling from her ahoge
@@ -2462,11 +2589,12 @@
         g.scale(1, -1);
         drawLeg(g, 14, 0, 0);
         drawLeg(g, 22, 0, 0);
-        drawDress(g);
-        box(g, 12, 34, 2, 4, C.dress, C.out);
+        drawDress(g, outfit);
+        box(g, 12, 34, 2, 4, slv, C.out);
         box(g, 11, 38, 3, 3, C.skin, C.out);
-        box(g, 24, 34, 2, 4, C.dress, C.out);
+        box(g, 24, 34, 2, 4, slv, C.out);
         box(g, 25, 38, 3, 3, C.skin, C.out);
+        if (outfit === 'magic') drawWand(g, 26, 39);
         rect(g, 18, 30, 2, 2, C.skinSh);
         drawHead(g, p);
         g.restore();
@@ -2482,11 +2610,12 @@
         drawTail(g, p.tail || 0, false);
         drawLegHang(g, 14, 0);
         drawLegHang(g, 22, 0);
-        drawDress(g);
-        box(g, 12, 34, 2, 4, C.dress, C.out);
+        drawDress(g, outfit);
+        box(g, 12, 34, 2, 4, slv, C.out);
         box(g, 11, 38, 3, 3, C.skin, C.out);
-        box(g, 24, 34, 2, 4, C.dress, C.out);
+        box(g, 24, 34, 2, 4, slv, C.out);
         box(g, 25, 38, 3, 3, C.skin, C.out);
+        if (outfit === 'magic') drawWand(g, 26, 39);
         rect(g, 18, 30, 2, 2, C.skinSh);
         drawHead(g, Object.assign({}, p, { hideAhoge: true }));
         g.restore();
@@ -2503,27 +2632,35 @@
         drawLeg(g, 14, liftL, swing);
         drawLeg(g, 22, liftR, -swing);
       }
-      drawDress(g);
-      // arms
+      drawDress(g, outfit);
+      // arms (sleeves take the outfit's colour; hands stay skin)
+      let wandPos = null;
       if (p.armUp === 'both') {
-        box(g, 11, 29, 2, 6, C.dress, C.out);
-        box(g, 25, 29, 2, 6, C.dress, C.out);
+        box(g, 11, 29, 2, 6, slv, C.out);
+        box(g, 25, 29, 2, 6, slv, C.out);
         box(g, 10, 24, 3, 4, C.skin, C.out);
         box(g, 25, 24, 3, 4, C.skin, C.out);
+        drawCuff(g, 11, 29, outfit); drawCuff(g, 25, 29, outfit);
+        if (outfit === 'magic') wandPos = [27, 26];
       } else if (p.armUp === 'wave') {
-        box(g, 12, 34, 2, 4, C.dress, C.out);
+        box(g, 12, 34, 2, 4, slv, C.out);
         box(g, 11, 38, 3, 3, C.skin, C.out);
-        box(g, 25, 30, 2, 5, C.dress, C.out);
+        box(g, 25, 30, 2, 5, slv, C.out);
         box(g, 26 + (p.waveOff || 0), 25, 3, 4, C.skin, C.out);
+        drawCuff(g, 12, 36, outfit); drawCuff(g, 25, 30, outfit);
+        if (outfit === 'magic') wandPos = [27 + (p.waveOff || 0), 27];
       } else {
-        box(g, 12, 34, 2, 4, C.dress, C.out);
+        box(g, 12, 34, 2, 4, slv, C.out);
         box(g, 11, 38, 3, 3, C.skin, C.out);
-        box(g, 24, 34, 2, 4, C.dress, C.out);
+        box(g, 24, 34, 2, 4, slv, C.out);
         box(g, 25, 38, 3, 3, C.skin, C.out);
+        drawCuff(g, 12, 36, outfit); drawCuff(g, 24, 36, outfit);
+        if (outfit === 'magic') wandPos = [26, 39];
       }
       // neck + head (drawn last so the head sits on the shoulders)
       rect(g, 18, 30, 2, 2, C.skinSh);
       drawHead(g, p);
+      if (wandPos) drawWand(g, wandPos[0], wandPos[1]);
       g.restore();
       if (sleepy) drawZzz(g, p.zz || 0);
       if (p.flip) g.restore();
@@ -2538,6 +2675,7 @@
     walking: false, dir: 1, held: false, falling: false,
     sleeping: false, chatOpen: false,
     hang: false, hangPose: false, tailHang: false, tailHangPose: false, grab: '', lookDown: false, gazeH: 0,
+    outfit: 'maid',
     tailOffset: 0, bodyLift: 0,
     talkUntil: 0, waveUntil: 0, blinkAt: 0, blinkUntil: 0,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
@@ -2673,7 +2811,9 @@
     PIX.tailHangPose = tailHanging;
     PIX.lookDown = pickedUp;
     PIX.gazeH = gazeH;
+    PIX.outfit = S.outfit || 'maid';
     const pose = {
+      outfit: S.outfit || 'maid',
       walk: walking, step,
       held: held, fall: falling, sleep: sleeping,
       hang: hanging,
@@ -2871,7 +3011,10 @@
         const ax = ((e.clientX - r.left) / r.width) * PIXEL_ART.W;
         const ay = ((e.clientY - r.top) / r.height) * PIXEL_ART.H;
         const ax0 = PIX.flip ? PIXEL_ART.W - ax : ax;   // un-mirror to the unflipped art coords
-        const byAhoge = ax0 >= 15.5 && ax0 <= 25.5 && ay >= -1 && ay <= 8.5;
+        // the winter beanie and summer sun hat cover her ahoge, so there is
+        // nothing to grab up there for those outfits
+        const hasAhoge = S.outfit !== 'winter' && S.outfit !== 'summer';
+        const byAhoge = hasAhoge && ax0 >= 15.5 && ax0 <= 25.5 && ay >= -1 && ay <= 8.5;
         const byTail = ay >= 29.5 && ay <= 48 && (
           ay <= 37.5 ? (ax0 >= 30.5 && ax0 <= 38) : (ax0 >= 26 && ax0 <= 36.5)
         );
@@ -2947,6 +3090,22 @@
         }
       }
     };
+    // right-click cycles through her outfits right in pixel mode
+    cv.addEventListener('contextmenu', (e) => {
+      if (!PIX.active) return;
+      e.preventDefault();
+      if (PIX.held || PIX.falling) return;
+      const cur = OUTFITS.findIndex((o) => o.id === S.outfit);
+      const next = OUTFITS[(cur + 1) % OUTFITS.length];
+      applyOutfit(next.id, { silent: true });
+      const line = next.lines[Math.floor(Math.random() * next.lines.length)];
+      PIX.sleeping = false;
+      PIX.waveUntil = performance.now() + 1100;
+      pixelSay(line, { duration: 2600 });
+      if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+        try { window.desktop.pixelTouch(); } catch (err) { /* ignore */ }
+      }
+    });
     cv.addEventListener('pointerup', finish);
     cv.addEventListener('pointercancel', () => {
       if (press && press.dragging && window.desktop && window.desktop.dragEnd) window.desktop.dragEnd();
@@ -3324,7 +3483,7 @@
       pixelPickupLines: PIXEL_PICKUP_LINES, pixelAhogeLines: PIXEL_AHOGE_LINES, pixelTailLines: PIXEL_TAIL_LINES,
       pixelState: () => ({
         active: PIX.active, walking: PIX.walking, dir: PIX.dir, held: PIX.held, falling: PIX.falling,
-        sleeping: PIX.sleeping, chatOpen: PIX.chatOpen,
+        sleeping: PIX.sleeping, chatOpen: PIX.chatOpen, outfit: PIX.outfit || 'maid',
         hang: !!PIX.hangPose, ahogeGrab: PIX.grab === 'ahoge', tailHang: !!PIX.tailHangPose, tailGrab: PIX.grab === 'tail', lookDown: !!PIX.lookDown, gazeH: PIX.gazeH || 0,
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
         bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),

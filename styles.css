@@ -310,6 +310,9 @@ body > .moe-svg { display: none; }
 #char[data-outfit="winter"] .o-maid,
 #char[data-outfit="summer"] .o-maid,
 #char[data-outfit="magic"] .o-maid { display: none; }
+/* the winter beanie and the summer sun hat cover her ahoge completely */
+#char[data-outfit="winter"] .ahoge,
+#char[data-outfit="summer"] .ahoge { display: none; }
 
 @keyframes shadow-pulse {
   0%, 100% { transform: scaleX(1); opacity: 0.16; }

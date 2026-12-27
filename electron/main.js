@@ -1140,6 +1140,7 @@ async function runSmoke() {
         dataOutfit: document.querySelector('#char').dataset.outfit,
         active: act ? act.dataset.v : '',
         maidHidden: cs('#headband') === 'none' && cs('#maidBody') === 'none' && cs('#chestBow') === 'none',
+        ahogeShown: cs('#ahoge') !== 'none',
         hatShown: { maid: cs('#headband') !== 'none', winter: cs('#hatWinter') !== 'none', summer: cs('#hatSummer') !== 'none', magic: cs('#tiaraMagic') !== 'none' },
         bodyShown: { winter: cs('#outfitWinterBody') !== 'none', summer: cs('#outfitSummerBody') !== 'none', magic: cs('#outfitMagicBody') !== 'none' && cs('#outfitMagicBack') !== 'none' },
         lineOk: !!last && last.who === 'moe' && lines.includes(last.text),
@@ -1564,6 +1565,47 @@ async function runSmoke() {
     pxChatClosed.bounds = win.getBounds();
     pxChatClosed.tinyAgain = Math.abs(pxChatClosed.bounds.width - 144) <= 1 && Math.abs(pxChatClosed.bounds.height - 236) <= 1 && Math.abs(pxChatClosed.bounds.y - pxGroundY) <= 1;
 
+    // pixel outfits: the pixel sprite wears the outfit picked in Settings
+    // (winter beanie/coat, summer sun hat/sundress, magical girl dress/wand)
+    const pxOutfitsA = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      const snap = () => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c.toDataURL(); };
+      const u = {}; u.maid = snap();
+      const maid = window.Moe.pixelState().outfit;
+      window.Moe.setOutfit('winter');
+      await wait(180);
+      u.winter = snap();
+      window.__pxOutfitUrls = u;
+      return { maid, winter: window.Moe.pixelState().outfit, charOutfit: document.querySelector('#char').dataset.outfit };
+    })()`);
+    await capture('15-pixel-winter.png');
+    const pxOutfitsB = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      const snap = () => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c.toDataURL(); };
+      const u = window.__pxOutfitUrls || {};
+      const seen = {};
+      for (const id of ['summer', 'magic']) {
+        window.Moe.setOutfit(id);
+        await wait(180);
+        seen[id] = window.Moe.pixelState().outfit;
+        u[id] = snap();
+      }
+      // right-click the pixel pet: cycles magic -> maid and says her outfit line
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(220);
+      const cycled = window.Moe.getOutfit();
+      const bubble = (window.Moe.pixelState().bubbleText || '');
+      const bubbleLine = (window.Moe.outfitLines('maid') || []).includes(bubble);
+      window.Moe.setOutfit('maid');
+      await wait(130);
+      const restored = window.Moe.getOutfit();
+      const distinct = new Set(Object.values(u)).size;
+      return { summer: seen.summer, magic: seen.magic, cycled, bubble, bubbleLine, restored, distinct };
+    })()`);
+    const pxOutfits = Object.assign({}, pxOutfitsA, pxOutfitsB);
+
     // back to the full panel
     await js(`window.Moe.applyPixel(false, {silent:true}); true`);
     await sleep(700);
@@ -1587,6 +1629,7 @@ async function runSmoke() {
       nap: pxNap,
       chat: pxChat,
       chatClosed: pxChatClosed,
+      outfits: pxOutfits,
       exit: { bounds: win.getBounds(), info: pxExitInfo },
     });
 

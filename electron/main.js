@@ -415,6 +415,17 @@ function setCompact(compact) {
    of whichever display she is on. The renderer draws the sprite and her little
    speech bubble; the main process moves the window: random strolls and pauses,
    and after a drag she falls back down to the ground. */
+
+// Move the pixel window WITHOUT letting it grow. On Windows with display
+// scaling other than 100%, calling win.setPosition() in a loop makes Electron
+// leak a pixel into the window's size on every call (so a walking pet slowly
+// stretches — and while falling her feet end up below the screen). Passing the
+// full rect to setBounds() and pinning thickFrame:false keeps the size stable.
+function movePixelWin(x, y) {
+  if (!win || win.isDestroyed()) return;
+  win.setBounds({ x: Math.round(x), y: Math.round(y), width: SIZES.pixel.width, height: SIZES.pixel.height });
+}
+
 function pixelNotifyWalk() {
   sendCommand('pixel-walk', { walking: !!(PIXEL.walking && PIXEL.mode === 'idle'), dir: PIXEL.dir });
 }
@@ -459,20 +470,20 @@ function pixelTick() {
       PIXEL.y = groundY; PIXEL.vy = 0; PIXEL.mode = 'idle';
       PIXEL.walking = false;
       PIXEL.nextAt = now + 900 + Math.random() * 1400;
-      win.setPosition(Math.round(PIXEL.x), Math.round(PIXEL.y));
+      movePixelWin(PIXEL.x, PIXEL.y);
       pixelNotifyWalk();
       sendCommand('pixel-land');
       saveWinState();
       return;
     }
-    win.setPosition(Math.round(PIXEL.x), Math.round(PIXEL.y));
+    movePixelWin(PIXEL.x, PIXEL.y);
     return;
   }
 
   // idle: keep her feet glued to the ground of whichever display she is on
   if (PIXEL.y !== groundY) {
     PIXEL.y = Math.min(groundY, PIXEL.y + Math.max(2, 240 * dt));
-    win.setPosition(Math.round(PIXEL.x), Math.round(PIXEL.y));
+    movePixelWin(PIXEL.x, PIXEL.y);
     return;
   }
   if (PIXEL.walking) {
@@ -487,7 +498,7 @@ function pixelTick() {
       PIXEL.nextAt = Math.max(now + 900 + Math.random() * 3000, PIXEL.holdUntil);
       pixelNotifyWalk();
     }
-    win.setPosition(Math.round(PIXEL.x), Math.round(PIXEL.y));
+    movePixelWin(PIXEL.x, PIXEL.y);
     return;
   }
   if (now < PIXEL.nextAt || now < PIXEL.holdUntil) return;
@@ -575,6 +586,9 @@ function createWindow() {
     icon: fs.existsSync(ICON_ICO) ? ICON_ICO : ICON_PNG,
     alwaysOnTop: winState.alwaysOnTop,
     roundedCorners: false,
+    // no WS_THICKFRAME: the window never needs native resizing/snapping, and the
+    // thick frame's invisible borders + size jitter break the pixel pet's bounds
+    thickFrame: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -694,6 +708,23 @@ ipcMain.on('moe:pixel-walk', (_e, dir, dist, speed) => {
   pixelNotifyWalk();
 });
 
+// test hook: lift her `dy` px and let gravity drop her back down (used by the self-test)
+ipcMain.on('moe:pixel-drop', (_e, dy) => {
+  if (!win || win.isDestroyed() || !winState.pixel) return;
+  const W = SIZES.pixel.width, H = SIZES.pixel.height;
+  const probe = { x: Math.round(PIXEL.x), y: Math.round(PIXEL.y), width: W, height: H };
+  const wa = screen.getDisplayMatching(probe).workArea;
+  const groundY = wa.y + wa.height - H;
+  PIXEL.walking = false;
+  PIXEL.vy = 0;
+  PIXEL.holdUntil = 0;
+  PIXEL.y = Math.max(wa.y - H, groundY - clampNum(Number(dy) || 280, 20, 1200));
+  PIXEL.x = clampNum(PIXEL.x, wa.x, wa.x + wa.width - W);
+  movePixelWin(PIXEL.x, PIXEL.y);
+  PIXEL.mode = 'fall';
+  pixelNotifyWalk();
+});
+
 ipcMain.on('moe:set-top', (_e, on) => {
   winState.alwaysOnTop = !!on;
   if (win && !win.isDestroyed()) win.setAlwaysOnTop(winState.alwaysOnTop, 'floating');
@@ -723,9 +754,15 @@ ipcMain.on('moe:drag-start', () => {
 ipcMain.on('moe:drag-move', () => {
   if (!win || win.isDestroyed() || !drag) return;
   const p = screen.getCursorScreenPoint();
-  const nx = p.x - drag.dx, ny = p.y - drag.dy;
-  win.setPosition(nx, ny);
-  if (winState.pixel) { PIXEL.x = nx; PIXEL.y = ny; }
+  const nx = Math.round(p.x - drag.dx), ny = Math.round(p.y - drag.dy);
+  if (winState.pixel) {
+    movePixelWin(nx, ny);
+    PIXEL.x = nx; PIXEL.y = ny;
+  } else {
+    // full rect (not setPosition) so the window can't creep larger while dragged
+    const sz = winState.compact ? SIZES.compact : SIZES.normal;
+    win.setBounds({ x: nx, y: ny, width: sz.width, height: sz.height });
+  }
   winState.positions[modeKey()] = { x: nx, y: ny };
 });
 
@@ -735,6 +772,7 @@ ipcMain.on('moe:drag-end', () => {
     // dropped: gravity takes over in pixelTick until she lands on the ground
     const b = win.getBounds();
     PIXEL.x = b.x; PIXEL.y = b.y; PIXEL.vy = 0;
+    movePixelWin(PIXEL.x, PIXEL.y);
     PIXEL.mode = 'fall';
     PIXEL.walking = false;
   }
@@ -1003,6 +1041,23 @@ async function runSmoke() {
     await sleep(700);
     pxDrag.after = await js(`(() => window.Moe.pixelState())()`);
     pxDrag.landedOnGround = Math.abs(win.getBounds().y - pxGroundY) <= 1;
+    // dropped from high up: she falls, lands on the ground line again, and the
+    // window keeps its small size all the way down (no creeping larger / sinking)
+    await js(`window.desktop.pixelDrop(280); true`);
+    await sleep(160);
+    const pxFallMid = win.getBounds();
+    await sleep(1200);
+    const pxFallen = win.getBounds();
+    pxDrag.fall = {
+      midY: pxFallMid.y,
+      fallingMidway: pxFallMid.y > pxGroundY - 270 && pxFallMid.y < pxGroundY - 40,
+      landed: pxFallen,
+      landedOnGround: Math.abs(pxFallen.y - pxGroundY) <= 1,
+      sizeStable: Math.abs(pxFallen.width - 168) <= 1 && Math.abs(pxFallen.height - 236) <= 1,
+      visibleOnScreen: pxFallen.x >= pxWa.x && pxFallen.x + pxFallen.width <= pxWa.x + pxWa.width &&
+        pxFallen.y >= pxWa.y && pxFallen.y + pxFallen.height <= pxWa.y + pxWa.height + 1,
+      startedOnGround: Math.abs(pxStart.y - pxGroundY) <= 1 && Math.abs(pxStart.width - 168) <= 1 && Math.abs(pxStart.height - 236) <= 1,
+    };
     // back to the full panel
     await js(`window.Moe.applyPixel(false, {silent:true}); true`);
     await sleep(700);

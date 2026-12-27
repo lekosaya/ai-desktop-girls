@@ -209,7 +209,8 @@ The script:
    DeepSeek AI chat path against a throw-away local mock endpoint (no internet needed), runs a
    (shortened) focus session, switches to compact mode, enters pixel pet mode (checks the 38 × 48
    canvas at 152 × 192 CSS px, that she starts on the ground, walks on command, speaks, can be
-   dragged and lands back on the ground, and that the panel is restored afterwards), toggles the
+   dragged, dropped from a height and lands back on the ground at the exact 168 × 236 size with the
+  panel restored afterwards), toggles the
    night theme, hides/shows to the tray and verifies all 15 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.

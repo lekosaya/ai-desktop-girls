@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('desktop', {
   setPixel: (on) => ipcRenderer.send('moe:set-pixel', !!on),
   pixelHold: (ms) => ipcRenderer.send('moe:pixel-hold', ms),
   pixelWalk: (dir, dist, speed) => ipcRenderer.send('moe:pixel-walk', dir, dist, speed),
+  pixelDrop: (dy) => ipcRenderer.send('moe:pixel-drop', dy),
   setPixelInteractive: (on) => ipcRenderer.send('moe:pixel-interactive', !!on),
 
   /** Pin the companion above normal windows. */

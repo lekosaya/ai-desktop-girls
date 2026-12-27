@@ -155,6 +155,8 @@
       btnSettings: $('#btnSettings'), settingsModal: $('#settingsModal'),
       btnSettingsClose: $('#btnSettingsClose'), btnSettingsDone: $('#btnSettingsDone'),
       btnReset: $('#btnReset'), setName: $('#setName'),
+      closeModal: $('#closeModal'), btnCloseX: $('#btnCloseX'), btnCloseTray: $('#btnCloseTray'),
+      btnCloseQuit: $('#btnCloseQuit'), btnCloseCancel: $('#btnCloseCancel'),
       segTheme: $('#setTheme'), segSize: $('#setSize'), segSound: $('#setSound'),
       segTop: $('#setTop'), segCompact: $('#setCompact'),
       toast: $('#toast'),
@@ -1484,6 +1486,29 @@
     el.settingsModal.hidden = true;
   }
 
+  /* ---- close prompt: the title-bar ✕ (and Alt+F4) asks whether to keep Moe
+     running in the background (system tray) or to close her completely ---- */
+  function openClosePrompt() {
+    if (!el.closeModal) return;
+    if (el.body.classList.contains('pixel')) return;   // no room in the tiny pet window
+    if (el.settingsModal && !el.settingsModal.hidden) el.settingsModal.hidden = true;
+    el.closeModal.hidden = false;
+    setTimeout(() => { if (el.btnCloseTray) el.btnCloseTray.focus(); }, 40);
+  }
+  function closeClosePrompt() {
+    if (el.closeModal) el.closeModal.hidden = true;
+  }
+  function closePromptAction(action) {
+    closeClosePrompt();
+    if (action === 'tray') {
+      if (window.desktop && typeof window.desktop.hideToTray === 'function') window.desktop.hideToTray();
+      else toast('Moe keeps running in the system tray');
+    } else if (action === 'quit') {
+      if (window.desktop && typeof window.desktop.quit === 'function') window.desktop.quit();
+      else window.close();
+    }
+  }
+
   function setUserName(name, quiet = false) {
     S.name = name || 'friend';
     saveState();
@@ -1644,6 +1669,10 @@
      DESKTOP BRIDGE (Electron shell): window drag, tray commands, tray button
      ========================================================================= */
   function handleDesktopCommand(cmd, arg) {
+    if (cmd === 'close-request') {
+      openClosePrompt();
+      return;
+    }
     if (cmd === 'compact') {
       if (el.body.classList.contains('pixel')) { applyPixel(false, { silent: true, toCompact: true }); applyCompact(true); return; }
       applyCompact(!el.body.classList.contains('compact'));
@@ -1719,10 +1748,10 @@
       const hideBtn = document.createElement('button');
       hideBtn.className = 'tb-btn';
       hideBtn.id = 'btnTray';
-      hideBtn.title = 'Hide to tray (Moe keeps running)';
-      hideBtn.setAttribute('aria-label', 'Hide to tray');
+      hideBtn.title = 'Close DeepSeek Moe…';
+      hideBtn.setAttribute('aria-label', 'Close DeepSeek Moe');
       hideBtn.textContent = '✕';
-      hideBtn.addEventListener('click', () => { if (window.desktop.hideToTray) window.desktop.hideToTray(); });
+      hideBtn.addEventListener('click', () => openClosePrompt());
       actions.appendChild(hideBtn);
     }
     if (typeof window.desktop.onCommand === 'function') window.desktop.onCommand(handleDesktopCommand);
@@ -2388,6 +2417,11 @@
     el.btnSettingsClose.addEventListener('click', closeSettings);
     el.btnSettingsDone.addEventListener('click', closeSettings);
     el.settingsModal.addEventListener('click', (e) => { if (e.target === el.settingsModal) closeSettings(); });
+    if (el.btnCloseX) el.btnCloseX.addEventListener('click', closeClosePrompt);
+    if (el.btnCloseCancel) el.btnCloseCancel.addEventListener('click', closeClosePrompt);
+    if (el.btnCloseTray) el.btnCloseTray.addEventListener('click', () => closePromptAction('tray'));
+    if (el.btnCloseQuit) el.btnCloseQuit.addEventListener('click', () => closePromptAction('quit'));
+    if (el.closeModal) el.closeModal.addEventListener('click', (e) => { if (e.target === el.closeModal) closeClosePrompt(); });
     el.btnReset.addEventListener('click', () => { if (window.confirm('Reset Moe? This clears your bond level, snacks and chat history.')) resetAll(); });
 
     el.segTheme.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { applyTheme(b.dataset.v); sfx.play('click'); } });
@@ -2520,6 +2554,7 @@
       const tag = (e.target && e.target.tagName) || '';
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
       if (e.key === 'Escape') {
+        if (el.closeModal && !el.closeModal.hidden) { closeClosePrompt(); return; }
         if (!el.settingsModal.hidden) { closeSettings(); return; }
         if (el.body.classList.contains('pixel')) {
           if (PIX.chatOpen) { closePixelChat(); return; }
@@ -2646,6 +2681,7 @@
       doAction, say, wake, fallAsleep, startFocus, stopFocus, applyCompact, applyPixel, applyTheme, applySize,
       aiActive, refreshAi: loadAiConfig, sendUserText,
       aiPickModel: pickAiModel, aiModelGone, aiProviders: () => AI_PROVIDERS,
+      openClosePrompt, closeClosePrompt, closePromptAction,
       pixelSay, pixelWalk: pixelWalkTo, pixelLines: PIXEL_LINES,
       openPixelChat, closePixelChat, pixelSleepLines: PIXEL_SLEEP_LINES, pixelWakeLines: PIXEL_WAKE_LINES,
       pixelState: () => ({

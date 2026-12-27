@@ -652,8 +652,41 @@
       </div>
     </div>
     <div class="modal-foot">
-      <span class="modal-note" id="modalNote">v1.1 · made with 💙 · offline by default — nothing leaves this device</span>
+      <span class="modal-note" id="modalNote">v1.4 · made with 💙 · offline by default — nothing leaves this device</span>
       <button class="primary-btn" id="btnSettingsDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- =====================================================================
+     CLOSE PROMPT (title-bar ✕ / Alt+F4): keep running in the tray or quit?
+     ===================================================================== -->
+<div id="closeModal" class="modal" hidden>
+  <div class="modal-card close-card" role="dialog" aria-modal="true" aria-labelledby="closeTitle">
+    <div class="modal-head">
+      <h2 id="closeTitle">Close DeepSeek Moe?</h2>
+      <button class="ghost-btn" id="btnCloseX" aria-label="Cancel and go back">✕</button>
+    </div>
+    <p class="close-text">Do you want to leave Moe running in the background, or close her completely?</p>
+    <div class="close-actions">
+      <button type="button" class="close-choice" id="btnCloseTray">
+        <span class="close-ico" aria-hidden="true">🌙</span>
+        <span class="close-copy">
+          <strong>Leave running in the background</strong>
+          <span class="close-sub">Moe hides in the system tray and keeps running — click the tray icon to bring her back.</span>
+        </span>
+      </button>
+      <button type="button" class="close-choice danger" id="btnCloseQuit">
+        <span class="close-ico" aria-hidden="true">⏻</span>
+        <span class="close-copy">
+          <strong>Close completely</strong>
+          <span class="close-sub">Quits DeepSeek Moe. Her strolls, reminders and focus timers stop too.</span>
+        </span>
+      </button>
+    </div>
+    <div class="modal-foot close-foot">
+      <span class="modal-note">You can always quit later from the tray menu.</span>
+      <button type="button" class="close-cancel-btn" id="btnCloseCancel">Cancel</button>
     </div>
   </div>
 </div>

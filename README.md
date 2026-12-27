@@ -19,9 +19,9 @@ talk through her using your own API key.
 | --- | --- | --- |
 | ![Compact mode](docs/screenshot-compact.png) | ![Night theme](docs/screenshot-night.png) | ![Pixel pet mode](docs/screenshot-pixel.png) |
 
-| Pixel pet napping after 40 s | Pixel pet mini chat (double-click her) |
-| --- | --- |
-| ![Pixel pet nap](docs/screenshot-pixel-nap.png) | ![Pixel pet chat](docs/screenshot-pixel-chat.png) |
+| Pixel pet napping after 40 s | Pixel pet mini chat (double-click her) | Close prompt (tray or quit?) |
+| --- | --- | --- |
+| ![Pixel pet nap](docs/screenshot-pixel-nap.png) | ![Pixel pet chat](docs/screenshot-pixel-chat.png) | ![Close prompt](docs/screenshot-close-prompt.png) |
 
 ---
 
@@ -51,7 +51,7 @@ whale icon in the system tray.
 | 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
 | 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
 | 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: drop her and she floats back down to the bottom. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. Only the sprite itself catches the mouse — the space around her is click-through. |
-| 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
+| 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. | 🚪 **Close prompt** — clicking the ✕ in the title bar (or pressing Alt+F4 / the taskbar close button) asks whether to **leave Moe running in the background** (she hides in the system tray and keeps going) or to **close her completely**, with Cancel / `Esc` to back out. In pixel-pet mode Alt+F4 shows the same choice as a native dialog. |
 | ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (Moe's persona prompt, your name and recent chat history go along with them) and shown in her speech bubble. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
 
 ### Three modes
@@ -94,7 +94,8 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | Day / Night theme | ☀️/🌙 title-bar button | `T` |
 | Sound on/off | 🔊 title-bar button | `M` |
 | Wake her up | Click anywhere | `W` |
-| Hide to tray | `✕` in the title bar, or tray icon click | – |
+| Hide to tray | `✕` in the title bar → *Leave running in the background* | – |
+| Close completely | `✕` in the title bar → *Close completely*, or tray menu | `Alt+F4` opens the same prompt |
 | Quit | Tray menu → *Quit DeepSeek Moe* | – |
 
 The tray menu also offers *Say something*, *Start a focus session*, *Nap time*, *Always on top*,
@@ -205,7 +206,11 @@ dist/                    Build output (git-ignored; created by the build script)
 * **Main process** – creates a frameless `transparent` `BrowserWindow`, keeps it above other windows
   (toggleable), remembers its position per mode (`window-state.json`), toggles between the pixel /
   compact / full sizes over IPC, and owns the tray icon/menu and the pixel walker/gravity loop. A
-  second launch focuses the existing window.
+  second launch focuses the existing window. Closing the window (Alt+F4 / taskbar) is intercepted:
+  the renderer is asked to open the same "background or close completely?" prompt as the title-bar ✕
+  (in pixel-pet mode a native dialog asks instead, since the 144 × 236 window is too small for the
+  prompt). Choosing *Leave running in the background* hides the window to the tray; *Close
+  completely* quits the app.
   It also owns the optional AI chat: `moe:ai-get / moe:ai-set / moe:ai-chat` IPC handlers read
   `ai-config.json` and POST to `<baseUrl>/chat/completions` with the stored key, so the key never
   enters the renderer. Any OpenAI-compatible provider works (DeepSeek, OpenRouter, Gemini, Groq,
@@ -243,7 +248,9 @@ The script:
    line, and that double-clicking her opens the mini chat box above her — window grown upward around
    her, input focused, a message sent and answered in the box without leaving pixel mode — and
    closes back to the exact pet window; the panel is restored afterwards), toggles the night theme,
-   hides/shows to the tray and verifies all 15 checks, saving captures to `docs/`.
+   checks the Settings AI buttons aren't clipped, exercises the ✕ close prompt (tray vs quit options,
+   Cancel / ✕ / Esc, Alt+F4 routing, the background option hiding to the tray and showing again),
+   hides/shows to the tray and verifies all 16 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 

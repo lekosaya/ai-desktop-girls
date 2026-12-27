@@ -5,7 +5,7 @@
    A frameless, transparent, always-on-top desktop companion window.
    ========================================================================== */
 
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -391,6 +391,29 @@ function quitApp() {
   app.quit();
 }
 
+// Alt+F4 in pixel-pet mode: the tiny window can't show the in-app prompt, so
+// ask with a native dialog: keep running in the tray, or quit completely.
+let closeAsking = false;
+function askClosePixelDialog() {
+  if (!win || win.isDestroyed() || closeAsking) return;
+  closeAsking = true;
+  dialog.showMessageBox(win, {
+    type: 'question',
+    title: APP_NAME,
+    message: 'Close DeepSeek Moe?',
+    detail: 'Leave Moe running in the background, or close her completely?',
+    buttons: ['Leave running in the background', 'Close completely', 'Cancel'],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  }).then((res) => {
+    closeAsking = false;
+    if (!win || win.isDestroyed()) return;
+    if (res.response === 0) { win.hide(); saveWinState(); refreshTray(); }
+    else if (res.response === 1) quitApp();
+  }).catch(() => { closeAsking = false; });
+}
+
 /* ----------------------------------------------------------------- window */
 function clampNum(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
 
@@ -724,11 +747,16 @@ function createWindow() {
     moveTimer = setTimeout(saveWinState, 350);
   });
   win.on('close', (e) => {
-    if (!quitting) {
-      e.preventDefault();
-      win.hide();
-      saveWinState();
-      refreshTray();
+    if (quitting) return;
+    e.preventDefault();
+    if (winState.pixel) {
+      // the tiny 144x236 pet window has no room for the in-app prompt
+      askClosePixelDialog();
+    } else {
+      // Alt+F4 / taskbar close: ask the same "background or close completely?"
+      if (!win.isVisible()) win.show();
+      win.focus();
+      sendCommand('close-request');
     }
   });
   win.on('closed', () => { win = null; });
@@ -1036,6 +1064,17 @@ async function runSmoke() {
       await js(`(() => { document.querySelector('#btnAiTest').click(); return true; })()`);
       await sleep(900);
       const testStatus = await js(`(() => { const s = document.querySelector('#aiStatus'); const k = document.querySelector('#aiKey'); return { text: s.textContent, kind: s.className, keyPlaceholder: k.placeholder, keyValue: k.value }; })()`);
+      const btnLayout = await js(`(() => {
+        const a = document.querySelector('#btnAiTest'), b = document.querySelector('#btnAiModels');
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        const clip = (el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
+        return {
+          test: { w: Math.round(ra.width), h: Math.round(ra.height), clipped: clip(a) },
+          models: { w: Math.round(rb.width), h: Math.round(rb.height), clipped: clip(b) },
+          overlap: !(ra.right <= rb.left || rb.right <= ra.left || ra.bottom <= rb.top || rb.bottom <= ra.top),
+          gap: Math.round(rb.left - ra.right),
+        };
+      })()`);
       await capture('06-ai-settings.png');
       await js(`(() => { document.querySelector('#btnSettingsClose').click(); return true; })()`);
       await sleep(300);
@@ -1076,7 +1115,7 @@ async function runSmoke() {
         const c = await window.desktop.ai.set({ baseUrl: 'http://127.0.0.1:11434/v1/chat/completions', clearKey: true });
         return { kept: a.model, rejected: b.model, baseUrl: c.baseUrl, needsKey: c.needsKey };
       })()`);
-      steps.push({ step: 'ai-chat', info: aiInfo, testStatus, cmdInfo, mockHits, customModel, modelsProbe, presets });
+      steps.push({ step: 'ai-chat', info: aiInfo, testStatus, btnLayout, cmdInfo, mockHits, customModel, modelsProbe, presets });
       // 4) turn AI back off and forget the test key / test provider
       await js(`(async () => { await window.desktop.ai.set({ enabled: false, clearKey: true, baseUrl: '', model: 'deepseek-chat' }); await window.Moe.refreshAi(); return true; })()`);
       await sleep(250);
@@ -1302,6 +1341,43 @@ async function runSmoke() {
       bounds: win.getBounds(),
     });
     await capture('05-night.png');
+
+    // --- close prompt: the ✕ button asks "keep running in the background, or
+    // close completely?" and Alt+F4 / taskbar close lands on the same prompt
+    await js(`window.Moe.applyCompact(false, {silent:true}); window.Moe.applyTheme('day'); true`);
+    await sleep(400);
+    await js(`document.querySelector('#btnTray').click(); true`);
+    await sleep(400);
+    const closeInfo = await js(`(() => {
+      const modal = document.querySelector('#closeModal');
+      return {
+        hasBtn: !!document.querySelector('#btnTray'),
+        opened: !!modal && !modal.hidden,
+        choices: Array.from(document.querySelectorAll('#closeModal .close-choice strong')).map((n) => n.textContent.trim()),
+        trayLabel: ((document.querySelector('#btnCloseTray') || {}).textContent || '').trim(),
+        quitLabel: ((document.querySelector('#btnCloseQuit') || {}).textContent || '').trim(),
+      };
+    })()`);
+    await capture('09-close-prompt.png');
+    closeInfo.canceled = await js(`(() => { document.querySelector('#btnCloseCancel').click(); return document.querySelector('#closeModal').hidden; })()`);
+    closeInfo.xCanceled = await js(`(() => { document.querySelector('#btnTray').click(); document.querySelector('#btnCloseX').click(); return document.querySelector('#closeModal').hidden; })()`);
+    closeInfo.escCanceled = await js(`(() => { document.querySelector('#btnTray').click(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return document.querySelector('#closeModal').hidden; })()`);
+    // Alt+F4 / taskbar close is routed by the main process to the same prompt
+    win.close();
+    await sleep(350);
+    closeInfo.osCloseOpens = await js(`!document.querySelector('#closeModal').hidden`);
+    const closeCanceled = await js(`(() => { document.querySelector('#btnCloseCancel').click(); return document.querySelector('#closeModal').hidden; })()`);
+    closeInfo.osCloseCanceled = !!closeCanceled && win.isVisible();
+    // "Leave running in the background" hides her to the tray (still running)
+    await js(`(() => { document.querySelector('#btnTray').click(); document.querySelector('#btnCloseTray').click(); return true; })()`);
+    await sleep(450);
+    closeInfo.trayHidWindow = !win.isVisible();
+    win.show();
+    await sleep(350);
+    closeInfo.trayShownAgain = win.isVisible();
+    closeInfo.quitWired = await js(`(() => typeof window.Moe.closePromptAction === 'function' && !!document.querySelector('#btnCloseQuit'))()`);
+    closeInfo.bounds = win.getBounds();
+    steps.push({ step: 'close-prompt', info: closeInfo });
 
     // --- hide / show via tray-equivalent window API
     win.hide();

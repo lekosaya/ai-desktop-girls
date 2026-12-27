@@ -1193,19 +1193,29 @@ async function runSmoke() {
     const pxWalked = pxMid.x - pxStart.x;
     await sleep(3300);
     // drag her (synthetic pointer events): picked up, moved, dropped -> she lands again
-    const pxDrag = await js(`(() => {
+    const pxDrag = await js(`(async () => {
       const cv = document.querySelector('#pixelCanvas');
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
       const mk = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 7, pointerType: 'mouse', screenX: x, screenY: y, clientX: 60, clientY: 120 });
       try { cv.dispatchEvent(mk('pointerdown', 400, 300)); } catch (e) { return { error: String(e) }; }
       const held = window.Moe.pixelState().held;
+      const ahogeGrab = window.Moe.pixelState().ahogeGrab;
       cv.dispatchEvent(mk('pointermove', 440, 300));
-      const dragging = window.Moe.pixelState().held;
+      await wait(130);
+      const mid = window.Moe.pixelState();
+      const dragging = mid.held;
       cv.dispatchEvent(mk('pointerup', 440, 300));
-      return { held, dragging, dropped: window.Moe.pixelState().falling };
+      return {
+        held, ahogeGrab, dragging, dropped: window.Moe.pixelState().falling,
+        pickupBubble: mid.bubble, pickupText: mid.bubbleText,
+        pickupLine: window.Moe.pixelPickupLines.includes(mid.bubbleText),
+        lookDown: mid.lookDown, hangWhileCarried: mid.hang,
+      };
     })()`);
     await sleep(700);
     pxDrag.after = await js(`(() => window.Moe.pixelState())()`);
     pxDrag.landedOnGround = Math.abs(win.getBounds().y - pxGroundY) <= 1;
+    pxDrag.lookReset = pxDrag.after.lookDown === false && pxDrag.after.hang === false;
     // dropped from high up: she falls, lands on the ground line again, and the
     // window keeps its small size all the way down (no creeping larger / sinking)
     await js(`window.desktop.pixelDrop(280); true`);
@@ -1223,6 +1233,38 @@ async function runSmoke() {
         pxFallen.y >= pxWa.y && pxFallen.y + pxFallen.height <= pxWa.y + pxWa.height + 1,
       startedOnGround: Math.abs(pxStart.y - pxGroundY) <= 1 && Math.abs(pxStart.width - 144) <= 1 && Math.abs(pxStart.height - 236) <= 1,
     };
+
+    // --- grabbed by her ahoge: she dangles from it (stretched ahoge, body
+    // swaying below, eyes looking down and around) and says an ahoge line
+    const pxAhoge = await js(`(async () => {
+      const cv = document.querySelector('#pixelCanvas');
+      const r = cv.getBoundingClientRect();
+      const cx = r.left + r.width * 0.5;
+      const topY = r.top + r.height * 0.03;
+      const mk = (type, sx, sy) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 8, pointerType: 'mouse', screenX: sx, screenY: sy, clientX: cx, clientY: topY });
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      cv.dispatchEvent(mk('pointerdown', 500, 300));
+      const grabbedHeld = window.Moe.pixelState();
+      cv.dispatchEvent(mk('pointermove', 560, 300));
+      const grabbedDrag = window.Moe.pixelState();
+      const seen = [];
+      for (let i = 0; i < 5; i++) { await wait(170); const s = window.Moe.pixelState(); seen.push(s.gazeH + ':' + s.hang + ':' + s.lookDown); }
+      cv.dispatchEvent(mk('pointerup', 560, 300));
+      const dropped = window.Moe.pixelState();
+      return {
+        ahogeGrab: grabbedHeld.ahogeGrab, held: grabbedHeld.held,
+        whileDragging: { hang: grabbedDrag.hang, ahogeGrab: grabbedDrag.ahogeGrab, bubble: grabbedDrag.bubble, bubbleText: grabbedDrag.bubbleText },
+        ahogeLine: window.Moe.pixelAhogeLines.includes(grabbedDrag.bubbleText),
+        gazeSeen: seen,
+        gazeVaried: new Set(seen.map((v) => v.split(':')[0])).size > 1,
+        stayingHung: seen.every((v) => v.split(':')[1] === 'true' && v.split(':')[2] === 'true'),
+        droppedFalling: dropped.falling, droppedHang: dropped.hang,
+      };
+    })()`);
+    await sleep(1000);
+    pxAhoge.after = await js(`(() => window.Moe.pixelState())()`);
+    pxAhoge.landedOnGround = Math.abs(win.getBounds().y - pxGroundY) <= 1;
+    pxAhoge.afterReset = pxAhoge.after.hang === false && pxAhoge.after.lookDown === false && pxAhoge.after.held === false && pxAhoge.after.falling === false;
 
     // --- nap: after 40 s without interaction she curls up on the ground (the
     // test hook jumps the 40 s timer to "now" so the self-test stays quick)
@@ -1326,6 +1368,7 @@ async function runSmoke() {
       say: pxSay,
       walked: pxWalked,
       drag: pxDrag,
+      ahoge: pxAhoge,
       nap: pxNap,
       chat: pxChat,
       chatClosed: pxChatClosed,

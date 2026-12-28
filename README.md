@@ -628,10 +628,11 @@ dist/                    Build output (git-ignored; created by the build script)
   local Ollama); local base URLs (`localhost` / `127.0.0.1`) don't need a key at all.
 * **Privacy** – the renderer is sandboxed from Node (`contextIsolation: true`, `nodeIntegration:
   false`) and navigation and pop-ups are blocked. The app makes **no outbound requests unless you
-  turn on AI chat**; in that mode only the chat messages (plus your name, her mood and
-  recent history as context) are sent to the API endpoint you configured. Settings, bond level and
-  chat history live in `%APPDATA%\DeepSeek Moe` (`window-state.json`, `ai-config.json`, and
-  Chromium's local storage); delete that folder (or use *Settings → Reset Moe*) to start fresh.
+  turn on AI chat** (in that mode only the chat messages, plus your name, her mood and recent
+  history as context, are sent to the API endpoint you configured) or the opt-in taskbar mischief
+  feature (which opens apps / web pages in your browser). Settings, bond level and chat history
+  live in `%APPDATA%\DeepSeek Moe` (`window-state.json`, `ai-config.json`, and Chromium's local
+  storage); delete that folder (or use *Settings → Reset Moe*) to start fresh.
 
 ---
 
@@ -731,6 +732,24 @@ The script:
    hides/shows to the tray and verifies all 28 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
+
+### Sharing the portable build with a friend
+
+Copy the whole `dist\DeepSeek Moe-win32-x64` folder (or the ready-to-send
+`dist\DeepSeek-Moe-v1.16.0-win32-x64.zip`) — Windows 10/11 64-bit, no installer, no admin
+rights and no dependencies to install. The friend extracts it anywhere and runs
+`DeepSeek Moe.exe`; `README.txt` next to the exe has the same quick-start notes:
+
+* The exe is unsigned, so Windows SmartScreen shows *"Windows protected your PC"* the first
+  time — click **More info → Run anyway** (ticking *Unblock* in the ZIP's file properties before
+  extracting avoids the download-blocked extra click).
+* On first launch she opens as the small floating compact pet; the expand button in the corner
+  (or Esc) opens the full panel, and the tray icon shows/hides her.
+* AI chat is off by default — offline chat, outfits, pixel mode, props and duo mode all work
+  with no internet or API key. If they want online AI, they add their own key in Settings →
+  AI chat.
+* Nothing is installed into Windows: to remove it, quit from the tray, delete the folder and
+  `%APPDATA%\DeepSeek Moe`.
 
 ### Option B — Node.js developers
 

@@ -34,6 +34,7 @@ $ProgressPreference = 'SilentlyContinue'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $cache = Join-Path $env:LOCALAPPDATA 'DeepSeekMoeBuild'
 $appName = 'DeepSeek Moe'
+$appVersion = '1.16.0'
 $targetName = "$appName-win32-x64"
 $outDirFull = [System.IO.Path]::GetFullPath($OutDir)
 $target = Join-Path $outDirFull $targetName
@@ -182,45 +183,63 @@ Copy-Item -Path (Join-Path $root 'assets\sounds') -Destination (Join-Path $appAs
 
 # a small readme next to the exe
 $distReadme = @"
-$appName - portable desktop companion
-=====================================
+$appName - portable desktop companion (v$appVersion)
+====================================================
 
-Run "$appName.exe" to start Moe. She lives in your system tray:
-click the tray icon to show/hide her, right-click it for the menu
-(compact mode, always on top, focus session, nap, quit).
+QUICK START
+  1. Keep this whole folder together and put it anywhere you like
+     (Desktop, Documents, USB stick...). There is no installer, no
+     admin password and no registry change. You can make a shortcut:
+     right-click "$appName.exe" -> Send to -> Desktop (create shortcut).
+  2. Double-click "$appName.exe".
+  3. On first launch she starts as a small floating pet. Click the
+     expand button in her top-right corner (or press Esc) to open the
+     full panel with chat, outfits, personalities and settings.
+     The tray icon near the clock (maybe under the ^ arrow) shows or
+     hides her; right-click it for the menu.
 
-Clicking the X in the title bar (or pressing Alt+F4) asks whether to
-leave Moe running in the background (she hides in the tray) or to
-close her completely.
+  Windows may show "Windows protected your PC" the first time because
+  the app is not code-signed. Click "More info" -> "Run anyway".
+  If you got this as a ZIP from the internet: right-click the ZIP ->
+  Properties -> tick "Unblock" -> OK, then extract the whole folder.
 
-Tips
-  * Drag her by the character (or the title bar) to move the window.
-  * Click Moe to pat her head.
-  * "Compact mode" turns the window into a small floating pet with a
-    transparent background. Press Esc or the expand button to go back.
-  * "Pixel pet" (the paw button in the title bar, or the tray menu) turns her
-    into a tiny pixel-art chibi who walks along the bottom of your desktop,
-    says little things now and then, and can be dragged anywhere - drop her
-    and she floats back down to the bottom. After 40 seconds without
-    interaction she curls up for a nap right there. Double-click her to open
-    a little chat box above her head without leaving pixel mode. Claude
-    sits down for cozy reading breaks with her open book. With the "Annoy me
-    for attention" setting on (Settings, or right-click her), she occasionally
-    taps the taskbar with a little cursor-click animation to open an app or
-    browser tab, or close the current app/tab, to get your attention.
-    Spawnable props: right-click Claude -> "Spawn bookshelf" gives her a little
-    bookshelf that stays in place until despawned; she walks over to it to pull
-    new books from (Hegel, Goethe, Woolf, Austen, Kant, Plato...) and reads
-    them. Right-click Moe -> "Spawn pool" gives her an inflatable pool she
-    paddles around in with a rubber duck. Duo pixel mode: right-click either
-    companion -> "Invite Claude/Moe to pixel mode" spawns the other one too;
-    they walk together and chat with each other automatically (or click "Chat
-    with Claude/Moe"), and "Send ... home" dismisses the guest. Press Esc to
-    return to the panel.
-  * Chat with her, share snacks, play, and start 25-minute focus sessions.
+WHAT SHE DOES
+  * Chat offline: she answers local messages, remembers your name,
+    reacts to pats, snacks and play, and runs 25-minute focus sessions.
+  * Companion picker in Settings: switch between Moe and Claude.
+  * Outfits, six personalities, day/night themes, compact mode.
+  * Pixel pet mode (paw button in the title bar or tray menu): a tiny
+    pixel chibi walks along the bottom of your desktop, can be dragged
+    or picked up by her ahoge / whale tail, naps after 40 s, has a
+    double-click mini chat, can read, and can spawn props: Claude's
+    world-anchored bookshelf and Moe's paddling pool. Invite the other
+    companion ("Invite Claude/Moe to pixel mode") and they walk together,
+    chat with each other, and can be sent home again.
+  * Optional "Annoy me for attention" (off by default, in Settings or
+    her pixel right-click menu): she taps the taskbar to open an app or
+    web page - or close the foreground app - to get your attention.
+  * Dragging her by the character or title bar moves the window.
+  * Clicking X in the title bar or pressing Alt+F4 asks whether to leave
+    her running in the tray or close her completely.
 
-Your settings, bond level and chat history are stored locally in
-%APPDATA%\$appName - nothing ever leaves your PC.
+OPTIONAL ONLINE AI CHAT
+  AI chat is OFF by default and everything works without it or without
+  an internet connection. To let a real model talk through her, open
+  Settings -> AI chat, pick a Quick setup provider (DeepSeek, OpenRouter,
+  Google Gemini, Groq, or local Ollama), paste your own API key and press
+  "Test connection". Messages you send while AI chat is on go to the
+  provider you chose; the key is stored locally in
+  %APPDATA%\$appName\ai-config.json.
+
+PRIVACY / UNINSTALL
+  Your settings, bond level, chat history and (if used) API key live
+  locally in %APPDATA%\$appName. The app makes no outbound requests
+  unless you turn on AI chat or the opt-in taskbar mischief feature
+  (which opens apps / web pages in your browser). To remove everything,
+  quit the app (tray -> Quit), delete this folder and delete
+  %APPDATA%\$appName.
+
+Source: https://github.com/lekosaya/ai-desktop-girls
 "@
 Set-Content -Path (Join-Path $target 'README.txt') -Value $distReadme -Encoding UTF8
 
@@ -236,8 +255,8 @@ if ($rcedit -and (Test-Path $targetExe)) {
         '--set-version-string', '"FileDescription"', "`"$appName - chibi desktop companion`"",
         '--set-version-string', '"CompanyName"', "`"$appName`"",
         '--set-version-string', '"LegalCopyright"', '"MIT License"',
-        '--set-file-version', '"1.16.0"',
-        '--set-product-version', '"1.16.0"'
+        '--set-file-version', "`"$appVersion`"",
+        '--set-product-version', "`"$appVersion`""
     )
     $p = Start-Process -FilePath $rcedit -ArgumentList ($rcArgs -join ' ') -PassThru -WindowStyle Hidden
     $null = $p.Handle

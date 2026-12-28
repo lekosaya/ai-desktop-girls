@@ -24,7 +24,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.9.0';
+  const APP_VERSION = '1.9.1';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',

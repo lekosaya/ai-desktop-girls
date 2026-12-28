@@ -24,7 +24,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.12.0';
+  const APP_VERSION = '1.12.1';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -544,9 +544,6 @@
     stopVectorHeadpat();
     HEADPAT.until = performance.now() + 1900;
     el.char.dataset.headpat = 'on';
-    // Claude's long back hair stays anchored to her body during a headpat;
-    // only #head leans, so the hair never slides through the arm/body gaps.
-    if (el.claudeHairBack) el.claudeHairBack.style.transform = '';
     setHeadpatLean(x, y);
     HEADPAT.timer = setTimeout(() => {
       stopVectorHeadpat();
@@ -575,13 +572,10 @@
     const headTf = `translate(${(dx * 5).toFixed(1)}px, ${(dy * 3.5).toFixed(1)}px) rotate(${(dx * 3.2).toFixed(1)}deg)`;
     el.head.style.transform = headTf;
     // Claude's back hair is a sibling of #head (drawn behind her body), so it
-    // needs the same transform while tracking the cursor — otherwise her
-    // face/front hair turn while the back of her head stays put. During a
-    // headpat the back hair stays with the body and only #head leans.
-    if (el.claudeHairBack) {
-      const patting = HEADPAT.until && performance.now() < HEADPAT.until;
-      el.claudeHairBack.style.transform = patting ? '' : headTf;
-    }
+    // needs the same transform — otherwise her face/front hair turn while the
+    // back of her head stays put. During a headpat the CSS headpat rule applies
+    // the same lean transform to both #head and #claudeHairBack.
+    if (el.claudeHairBack) el.claudeHairBack.style.transform = headTf;
     el.irises.forEach((ir) => { ir.style.transform = `translate(${(dx * 4).toFixed(1)}px, ${(dy * 3).toFixed(1)}px)`; });
   }
   function resetHead() {

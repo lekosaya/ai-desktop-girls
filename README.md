@@ -29,9 +29,10 @@ Tsundere gets a fake-annoyed "Hmph!" glare and pout (and an "Annoyed" mood) when
 into a blushing flustered pout for pats and hugs, while Kuudere stays deadpan to a boop, Dandere
 goes wavy-mouthed and mega-blushing, Himedere is haughtily indignant, and Yandere grins with heart
 eyes — in both chat and pixel modes. Pixel mode now keeps the **classic chibi pixel eyes** for
-every personality (only her mouth, blush and reactions vary there). Claude's chat headpat also no
-longer drags her long back hair across her body: only her head leans while her back hair stays
-anchored and her high collar keeps the neck looking natural.
+every personality (only her mouth, blush and reactions vary there). Claude's chat headpat keeps her
+whole head — face, front hair and long back hair — leaning together (so her hair never detaches),
+with a hidden high-collar backing filling the gap behind her neck so it stays connected and never
+looks stretched between her arms and body.
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
@@ -363,21 +364,20 @@ dist/                    Build output (git-ignored; created by the build script)
   head) runs the `headpat` action: she blushes with a happy mood, squishes with a heart burst, adds
   a headpat line, gains a little bond, and **leans her head toward the cursor** for ~1.9 s —
   `setHeadpatLean` maps the vector from her face centre to the click point onto `--pat-x`/
-  `--pat-y`/`--pat-r` CSS variables (up to ±22 px and ±16 px, rotated ±5°) applied to `#head` with
-  a springy transition, while pointer movement keeps the lean following the cursor. Because her
-  long back hair/crown is a sibling drawn behind her body, **during a headpat `#claudeHairBack`
-  stays anchored with her body** (`startVectorHeadpat` clears its inline transform, `updateHead`
-  skips the tracking transform while a headpat is active, and the CSS headpat rule only targets
-  `#head`) — so the hair no longer slides down through the gaps between her arms and torso and no
-  stretched-neck look appears. A cream high-collar backing path `<path d="M176 242…">` hidden
-  behind her chin/collar in `#claudeBody` fills the small gap when her head leans up/away, so only
-  her head/front hair moves. Outside headpats `updateHead()` still gives `#claudeHairBack` the
-  **same** pointer-following transform as `#head` (translate ±5/±3.5 px, rotate ±3.2° around the
-  neck at 210 276, 0.45 s transition), while the idle `hair-sway` animation lives on an inner
-  `.claude-hair-sway` group so both transforms compose — keeping her face, bangs, crown and back
-  hair turning as one head at hard left/right. `resetHead()` clears both, and the sleep pose rule
-  tilts `#head` and `#claudeHairBack` together. `#char[data-headpat="on"]` enables the headpat
-  transform on `#head` and the style is cleared by `stopVectorHeadpat()` on character switch.
+  `--pat-y`/`--pat-r` CSS variables (up to ±22 px and ±16 px, rotated ±5°) applied to **both**
+  `#head` and `#claudeHairBack` with the same springy transition, while pointer movement keeps the
+  lean following the cursor — her face, front hair, crown and long back hair lean together as one
+  head, so the hair never looks detached. A cream high-collar backing path
+  `<path d="M176 242…">` hidden behind her chin/collar in `#claudeBody` fills the small gap when
+  her head leans up/away, so the neck stays connected instead of exposing the background or
+  stretching down between her arms and body. Outside headpats `updateHead()` gives `#head` and
+  `#claudeHairBack` the **same** pointer-following transform (translate ±5/±3.5 px, rotate ±3.2°
+  around the neck at 210 276, 0.45 s transition), while the idle `hair-sway` animation lives on an
+  inner `.claude-hair-sway` group so both transforms compose — keeping her face, bangs, crown and
+  back hair turning as one head at hard left/right. `resetHead()` clears both, and the sleep pose
+  rule tilts `#head` and `#claudeHairBack` together. `#char[data-headpat="on"]` enables the 0.22 s
+  headpat transform on both elements and the style is cleared by `stopVectorHeadpat()` on
+  character switch.
   Headpats also use the personality reaction face when one exists (e.g. Tsundere pouts and blushes
   while leaning in; Claude's pixel headpat keeps her happy closed eyes but uses the reaction
   mouth/blush). Clicking elsewhere still boops her, and "pat" / "headpat" in chat triggers the same
@@ -498,8 +498,8 @@ The script:
    hard look right gives `#head` and `#claudeHairBack` the same transform (with the sway animation
    on the inner group so it can't override it), left-clicks her
    head in the panel (her head leans toward the cursor, happy state, `CLAUDE_PACK.headpat` line,
-   bond up, fullness unchanged, and her back hair inline transform is cleared so it stays anchored
-   with her body), checks that "plankton" in chat makes her decline without feeding
+   bond up, fullness unchanged, and her back hair has the same headpat transform as her head so
+   it leans with her instead of detaching), checks that "plankton" in chat makes her decline without feeding
    and that saying "headpat" makes her lean, then switches back to Moe and confirms her Plankton
    button, prompt and cleared headpat state are restored), checks the
    Personality menu (six cards, Deredere selected by default, clicking Tsundere persists

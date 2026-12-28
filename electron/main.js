@@ -1445,9 +1445,11 @@ async function runSmoke() {
         bondUp: S.bond > bond0,
         fedSame: S.fed === fed0,
         planktonHidden: getComputedStyle(document.querySelector('[data-act="plankton"]')).display === 'none',
-        // her long back hair stays anchored with the body during a headpat so
-        // no hair/neck gap opens up between her arms and torso
-        backInlineAtPat: document.querySelector('#claudeHairBack').style.transform,
+        // her long back hair leans together with #head during a headpat so it
+        // never looks detached (the high-collar backing keeps the neck closed)
+        headPatTf: getComputedStyle(document.querySelector('#head')).transform,
+        backPatTf: getComputedStyle(document.querySelector('#claudeHairBack')).transform,
+        backStaysWithHead: getComputedStyle(document.querySelector('#head')).transform === getComputedStyle(document.querySelector('#claudeHairBack')).transform,
       };
       await wait(360);
       // "plankton" in chat no longer feeds Claude: she declines with a headpat line instead

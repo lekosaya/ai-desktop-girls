@@ -2559,7 +2559,6 @@ async function runSmoke() {
       return { seen, back: window.Moe.pixelState().personality, tsunLen, dereLen: cv.toDataURL().length };
     })()`);
     await js(`(async () => { window.Moe.setPersonality('tsundere'); await new Promise((r) => setTimeout(r, 180)); return true; })()`);
-    await capture('20-pixel-tsundere.png');
     await js(`window.Moe.setPersonality('deredere'); true`);
     const pxMid = win.getBounds();
     const pxWalked = pxMid.x - pxStart.x;
@@ -2935,14 +2934,13 @@ async function runSmoke() {
       };
     })()`);
     await capture('18-pixel-claude.png');
-    // personality expression on pixel Claude too (e.g. yandere heart-eyes)
+    // personality is stored on pixel Claude too (eyes stay the classic pixel eyes)
     const pxClaudePersona = await js(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       window.Moe.setPersonality('yandere');
       await wait(200);
       return { personality: window.Moe.pixelState().personality, character: window.Moe.pixelState().character };
     })()`);
-    await capture('21-pixel-claude-yandere.png');
     await js(`window.Moe.setPersonality('deredere'); true`);
     await sleep(180);
     // Claude headpat in pixel mode: left-click her head (not body) makes her

@@ -71,10 +71,6 @@ desktop life.
 | --- | --- | --- |
 | ![Claude — full panel](docs/screenshot-character-claude.png) | ![Claude — pixel pet](docs/screenshot-pixel-claude.png) | ![Claude — pixel headpat](docs/screenshot-pixel-claude-headpat.png) |
 
-| Tsundere pixel pet ("Hmph") | Yandere pixel Claude |
-| --- | --- |
-| ![Tsundere pixel pet](docs/screenshot-pixel-tsundere.png) | ![Yandere pixel Claude](docs/screenshot-pixel-claude-yandere.png) |
-
 | Claude reading in pixel mode | Mischief — tapping the taskbar for attention |
 | --- | --- |
 | ![Claude reading in pixel mode](docs/screenshot-pixel-claude-reading.png) | ![Pixel mischief](docs/screenshot-pixel-mischief.png) |

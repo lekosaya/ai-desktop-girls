@@ -17,7 +17,7 @@ talk through whichever companion is active using your own API key.
 
 **[Download the latest release](https://github.com/lekosaya/ai-desktop-girls/releases/latest)** —
 no installer, no admin rights and no dependencies to install. Grab
-`DeepSeek-Moe-v1.18.2-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
+`DeepSeek-Moe-v1.18.3-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
 double-click **`DeepSeek Moe.exe`**.
 
 1. Windows may show *"Windows protected your PC"* the first time because the app isn't code-signed —
@@ -107,6 +107,8 @@ sleeves with buttoned cuffs replace the long round tubes, so her hands holding t
 straps look more natural and human.
 **v1.18.2:** Gemini's chat-mode sleeves are a touch **thicker** again — a fuller, softer arm
 silhouette with wider buttoned cuffs while keeping the shorter, tapered shape.
+**v1.18.3:** Gemini's sleeve **base at the shoulders is a little thicker** too, so the arms read
+as soft shirt sleeves all the way from shoulder to buttoned cuff.
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
@@ -878,7 +880,7 @@ Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 ### Sharing the portable build with a friend
 
 The easiest way to share is the GitHub **Release** (see the **Download & run** section above):
-the `DeepSeek-Moe-v1.18.2-win32-x64.zip` asset can be downloaded directly from the latest
+the `DeepSeek-Moe-v1.18.3-win32-x64.zip` asset can be downloaded directly from the latest
 release page. Or copy the whole `dist\DeepSeek Moe-win32-x64` folder — Windows 10/11 64-bit, no
 installer, no admin rights and no dependencies to install. The friend extracts it anywhere and runs
 `DeepSeek Moe.exe`; `README.txt` next to the exe has the same quick-start notes:

@@ -1,4 +1,13 @@
-# App awareness — design plan (planned for v1.20.0)
+# App awareness — design plan (shipped in v1.20.0)
+
+> **Status (v1.20.0):** phase 1 is implemented — local foreground watcher
+> (`assets/app-watcher.ps1`), main classifier + own/rival logic + cooldowns,
+> Settings toggle + pixel-menu checkbox ("React to what I'm doing 🖥️"), base line
+> packs for all three companions × six categories plus personality overrides
+> (including yandere rival-AI jealousy lines), duo follow-up support, and a
+> synthetic smoke check (`app awareness`) with capture
+> `docs/screenshot-pixel-app-react.png`. See the README developer notes for the
+> exact APIs. Remaining ideas (phase 2/3) are listed in §6 below.
 
 A deeper interaction layer for the pixel companions: instead of only reacting to pats,
 snacks and the occasional taskbar mischief, the girls **notice what you open** and

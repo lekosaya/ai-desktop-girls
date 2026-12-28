@@ -605,6 +605,12 @@ function openPixelMenu(pet, payload) {
       enabled: !!st.mischief,
       click: () => send('annoy', 'open'),
     },
+    {
+      label: 'React to what I\'m doing 🖥️',
+      type: 'checkbox',
+      checked: !!st.appAwareness,
+      click: () => send('appAware'),
+    },
     { type: 'separator' },
     ...(outfitItems.length ? [{ label: 'Outfit', submenu: outfitItems }] : []),
     ...(personaItems.length ? [{ label: 'Personality', submenu: personaItems }] : []),
@@ -631,6 +637,7 @@ function openPixelMenu(pet, payload) {
     bookshelf: !!st.bookshelf,
     pool: !!st.pool,
     telescope: !!st.telescope,
+    appAwareness: !!st.appAwareness,
     character: st.character || '',
     outfit: st.outfit || '',
     personality: st.personality || '',
@@ -811,6 +818,7 @@ function setCompact(compact) {
     closeShelfFor(null);
     closeTelescopeFor(null);
     stopDuoChat(true);
+    stopAppWatcher();
     winState.pixel = false;
     stopWindowHelper();
     try { win.setIgnoreMouseEvents(false); } catch (e) { /* ignore */ }
@@ -999,6 +1007,271 @@ function helperRequest(cmd, timeoutMs) {
       }
     });
   });
+}
+
+/* ---- app awareness (v1.20.0) ---------------------------------------------
+   A tiny hidden PowerShell helper (assets/app-watcher.ps1) reports ONLY the
+   foreground window's process name, description and title every ~2 s while
+   pixel mode and the "React to what I'm doing" setting are both on. Here we
+   classify that into a small category (own/rival AI app, coding tool, game,
+   video site, social site or ignored) and forward an in-character reaction
+   request to the pixel companion(s), with global/per-category cooldowns.
+   Nothing is screenshotted, typed, stored or sent over the network. */
+const APP_OWN_AI = { moe: 'deepseek', claude: 'claude', gemini: 'gemini' };
+const APP_IGNORE_PROCS = new Set([
+  'explorer', 'searchhost', 'searchapp', 'startmenuexperiencehost', 'shellexperiencehost',
+  'lockapp', 'applicationframehost', 'textinputhost', 'systemsettings', 'taskmgr', 'sihost',
+  'dwm', 'winlogon', 'consent', 'runtimebroker', 'progman', 'shellexperiencehost',
+  'peopleexperiencehost', 'widgets', 'widgetservice', 'phoneexperiencehost', 'gamebar',
+  'gamebarftserver', 'xboxgamebarwidgets', 'deepseek moe', 'program manager',
+]);
+const APP_BROWSERS = new Set(['chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi', 'arc', 'chromium', 'waterfox', 'opera gx']);
+const APP_TERMINALS = new Set(['windowsterminal', 'wt', 'powershell', 'pwsh', 'cmd', 'conhost', 'mintty', 'git-bash', 'bash', 'ubuntu', 'wsl', 'hyper', 'tabby', 'alacritty', 'kitty', 'wezterm', 'terminus']);
+const APP_VIDEO_SITES = [
+  { id: 'youtube', label: 'YouTube', re: /\byoutube\b/i },
+  { id: 'twitch', label: 'Twitch', re: /\btwitch\b/i },
+  { id: 'netflix', label: 'Netflix', re: /\bnetflix\b/i },
+  { id: 'disney', label: 'Disney+', re: /disney\+|disney plus/i },
+  { id: 'primevideo', label: 'Prime Video', re: /prime video|amazon video/i },
+  { id: 'hulu', label: 'Hulu', re: /\bhulu\b/i },
+  { id: 'crunchyroll', label: 'Crunchyroll', re: /crunchyroll/i },
+  { id: 'vimeo', label: 'Vimeo', re: /\bvimeo\b/i },
+];
+const APP_SOCIAL_SITES = [
+  { id: 'twitter', label: 'Twitter / X', re: /\btwitter\b|x\.com|home\s*\/\s*x\b|\(\d+\)\s*x\s*\/\s*x\b/i },
+  { id: 'reddit', label: 'Reddit', re: /\breddit\b/i },
+  { id: 'tiktok', label: 'TikTok', re: /\btiktok\b/i },
+  { id: 'instagram', label: 'Instagram', re: /\binstagram\b/i },
+  { id: 'facebook', label: 'Facebook', re: /\bfacebook\b/i },
+  { id: 'bluesky', label: 'Bluesky', re: /\bbluesky\b|bsky\.app/i },
+  { id: 'tumblr', label: 'Tumblr', re: /\btumblr\b/i },
+];
+const APP_CODING_PROCS = {
+  code: 'VS Code', 'code - insiders': 'VS Code Insiders', cursor: 'Cursor', windsurf: 'Windsurf',
+  zed: 'Zed', fleet: 'Fleet', devenv: 'Visual Studio',
+  idea64: 'IntelliJ IDEA', pycharm64: 'PyCharm', webstorm64: 'WebStorm', rider64: 'Rider',
+  clion64: 'CLion', goland64: 'GoLand', studio64: 'Android Studio', phpstorm64: 'PhpStorm',
+  rustrover64: 'RustRover', sublime_text: 'Sublime Text', 'notepad++': 'Notepad++',
+  windowsterminal: 'Windows Terminal', wt: 'Windows Terminal', powershell: 'PowerShell',
+  pwsh: 'PowerShell', cmd: 'Command Prompt', conhost: 'Command Prompt',
+  mintty: 'Git Bash', 'git-bash': 'Git Bash', githubdesktop: 'GitHub Desktop',
+  postman: 'Postman', 'docker desktop': 'Docker Desktop', neovim: 'Neovim', nvim: 'Neovim',
+  vim: 'Vim', emacs: 'Emacs', hyper: 'Hyper', tabby: 'Tabby', alacritty: 'Alacritty',
+  kitty: 'kitty', wezterm: 'WezTerm', terminus: 'Terminus',
+};
+const APP_GAME_PROCS = new Set([
+  'minecraft', 'robloxplayerbeta', 'robloxplayerlauncher', 'leagueclient', 'league of legends',
+  'valorant', 'cs2', 'gta5', 'gta5_enhanced', 'r5apex', 'fortniteclient-win64-shipping',
+  'genshinimpact', 'starrail', 'zenlesszonezero', 'overwatch', 'dota2', 'eldenring',
+  'stardew valley', 'stardewvalley', 'hollow_knight', 'terraria', 'osu!', 'ffxiv_dx11',
+  'destiny2', 'rocketleague', 'amongus', 'lunarclient', 'prismlauncher', 'brawlhalla',
+  'skyrimse', 'witcher3', 'cyberpunk2077', 'baldursgate3', 'bg3', 'palworld',
+]);
+const APP_GAME_TITLES = /\b(minecraft|roblox|league of legends|valorant|genshin impact|honkai: star rail|zenless zone zero|fortnite|overwatch|counter-strike|apex legends|dota 2|elden ring|stardew valley|hollow knight|terraria|osu!|final fantasy xiv|destiny 2|rocket league|among us|baldur's gate|palworld)\b/i;
+
+function classifyApp(procRaw, titleRaw, descRaw) {
+  const proc = String(procRaw || '').toLowerCase().replace(/\.exe\s*$/, '').trim();
+  const title = String(titleRaw || '').trim();
+  const desc = String(descRaw || '').trim();
+  const tl = title.toLowerCase();
+  const dl = desc.toLowerCase();
+  if (!proc) return null;
+  // never react to our own windows / the companions themselves
+  if (proc === 'deepseek moe' || dl === 'deepseek moe') return null;
+  if (proc === 'electron' && (!tl || /deepseek moe|pixel (moe|claude|gemini)|deepseek-moe/.test(tl))) return null;
+  if (APP_IGNORE_PROCS.has(proc)) return null;
+  const isBrowser = APP_BROWSERS.has(proc);
+  // 1) browser video/social tabs (small site allow-list only — never generic
+  //    page titles) and the Discord desktop app
+  if (isBrowser) {
+    for (const s of APP_VIDEO_SITES) if (s.re.test(title)) return { category: 'video', appId: s.id, label: s.label };
+    for (const s of APP_SOCIAL_SITES) if (s.re.test(title)) return { category: 'social', appId: s.id, label: s.label };
+  }
+  if (proc === 'discord' || proc === 'discordptb' || proc === 'discordcanary') {
+    return { category: 'social', appId: 'discord', label: 'Discord' };
+  }
+  // 2) AI apps — own vs rival is assigned per companion in appInfoForPet()
+  const isTerminal = APP_TERMINALS.has(proc);
+  const isCodeIde = !!APP_CODING_PROCS[proc] && !isTerminal;
+  const aiTitleOk = !isCodeIde;   // don't mistake "claude.js - ... - VS Code" for the Claude app
+  const titleHas = (rx) => aiTitleOk && rx.test(title);
+  const descHas = (rx) => rx.test(desc);
+  if (proc === 'deepai code' || descHas(/\bdeepai\s*code\b/i) || titleHas(/\bdeepai\s*code\b/i)) {
+    return { category: 'ai', aiId: 'deepai', appId: 'deepai', label: 'DeepAI Code' };
+  }
+  if (/\bdeepseek\b/.test(proc) || descHas(/\bdeepseek\b/i) || titleHas(/\bdeepseek\b/i)) {
+    const harness = /harness/i.test(proc) || /harness/i.test(title) || /harness/i.test(desc);
+    return { category: 'ai', aiId: 'deepseek', appId: 'deepseek', label: harness ? 'DeepSeek Harness' : 'DeepSeek' };
+  }
+  if (/\bclaude\b/.test(proc) || descHas(/\bclaude\b/i) || titleHas(/\bclaude\b/i)) {
+    const code = /\bclaude\s*code\b/i.test(title) || /\bclaude\s*code\b/.test(proc) || /claude code/i.test(desc);
+    return { category: 'ai', aiId: 'claude', appId: 'claude', label: code ? 'Claude Code' : 'Claude' };
+  }
+  if (/\bgemini\b/.test(proc) || descHas(/\bgemini\b/i) || titleHas(/\bgemini\b/i) || descHas(/google ai studio/i) || titleHas(/google ai studio/i)) {
+    const studio = /google ai studio/i.test(title) || /google ai studio/i.test(desc);
+    return { category: 'ai', aiId: 'gemini', appId: 'gemini', label: studio ? 'Google AI Studio' : 'Gemini' };
+  }
+  if (/\bcodex\b/.test(proc) || descHas(/\bcodex\b/i) || titleHas(/\bcodex\b/i)) {
+    return { category: 'ai', aiId: 'codex', appId: 'codex', label: 'Codex' };
+  }
+  if (/\bchatgpt\b/.test(proc) || descHas(/\bchatgpt\b/i) || titleHas(/\bchatgpt\b/i) || /\bopenai\b/.test(proc)) {
+    return { category: 'ai', aiId: 'codex', appId: 'chatgpt', label: 'ChatGPT' };
+  }
+  // 3) coding tools and terminals
+  if (APP_CODING_PROCS[proc]) {
+    return { category: 'coding', appId: proc.replace(/\s+/g, '-'), label: APP_CODING_PROCS[proc] };
+  }
+  if (/visual studio code|microsoft visual studio|jetbrains|intellij|pycharm|webstorm|sublime text|notepad\+\+|windows terminal|git bash|github desktop|docker desktop|postman/.test(dl)) {
+    const label = /visual studio code/.test(dl) ? 'VS Code'
+      : /microsoft visual studio/.test(dl) ? 'Visual Studio'
+        : /windows terminal/.test(dl) ? 'Windows Terminal'
+          : /git bash/.test(dl) ? 'Git Bash'
+            : /github desktop/.test(dl) ? 'GitHub Desktop'
+              : /docker desktop/.test(dl) ? 'Docker Desktop'
+                : /postman/.test(dl) ? 'Postman' : 'a code editor';
+    return { category: 'coding', appId: proc.replace(/\s+/g, '-'), label };
+  }
+  // 4) games (curated executables + well-known game titles)
+  if (APP_GAME_PROCS.has(proc) || APP_GAME_TITLES.test(title) || /minecraft|roblox/.test(dl)) {
+    return { category: 'game', appId: 'game', label: 'a game' };
+  }
+  return null;
+}
+
+function appInfoForPet(pet, info) {
+  if (!info) return null;
+  const id = String((pet && (pet.id || (pet.state && pet.state.charId))) || 'moe');
+  const own = info.category === 'ai' && APP_OWN_AI[id] === info.aiId;
+  return Object.assign({}, info, { own, rival: info.category === 'ai' && !own, companion: id });
+}
+
+let appWatchEnabled = false;
+let appWatcher = null;
+let appWatcherBuf = '';
+let appWatcherReady = false;
+let appWatcherBrokenUntil = 0;
+const APP_COOLDOWN = { global: 45000, category: 180000, app: 180000 };
+const appWatchState = { lastGlobalAt: 0, lastCategoryAt: {}, lastAppAt: {}, lastChecked: null, lastReaction: null, reactions: 0 };
+function resetAppWatchCooldowns() {
+  appWatchState.lastGlobalAt = 0;
+  appWatchState.lastCategoryAt = {};
+  appWatchState.lastAppAt = {};
+}
+function stopAppWatcher() {
+  const h = appWatcher;
+  appWatcher = null;
+  appWatcherBuf = '';
+  appWatcherReady = false;
+  if (h) { try { h.kill(); } catch (e) { /* ignore */ } }
+}
+function ensureAppWatcher() {
+  if (process.platform !== 'win32') return;
+  if (SMOKE) return;   // self-test feeds synthetic foreground events instead
+  if (!appWatchEnabled || !winState.pixel) return;
+  if (appWatcher) return;
+  if (Date.now() < appWatcherBrokenUntil) return;
+  const scriptPath = path.join(ROOT, 'assets', 'app-watcher.ps1');
+  if (!fs.existsSync(scriptPath)) { appWatcherBrokenUntil = Date.now() + 60000; return; }
+  let h;
+  try {
+    h = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath], {
+      windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    appWatcherBrokenUntil = Date.now() + 15000;
+    return;
+  }
+  appWatcher = h;
+  appWatcherBuf = '';
+  appWatcherReady = false;
+  if (h.stderr) h.stderr.on('data', () => { /* ignore */ });
+  if (h.stdout) {
+    h.stdout.setEncoding('utf8');
+    h.stdout.on('data', (chunk) => {
+      if (appWatcher !== h) return;
+      appWatcherBuf += chunk;
+      let idx;
+      while ((idx = appWatcherBuf.indexOf('\n')) >= 0) {
+        const line = appWatcherBuf.slice(0, idx).trim();
+        appWatcherBuf = appWatcherBuf.slice(idx + 1);
+        if (!line) continue;
+        let msg = null;
+        try { msg = JSON.parse(line); } catch (err) { continue; }
+        if (!msg) continue;
+        if (msg.ready !== undefined) {
+          if (msg.ready) appWatcherReady = true;
+          else {
+            appWatcherBrokenUntil = Date.now() + 30000;
+            if (appWatcher === h) { appWatcher = null; try { h.kill(); } catch (err) { /* ignore */ } }
+          }
+          continue;
+        }
+        if (msg.proc) handleForegroundApp(msg);
+      }
+    });
+  }
+  h.on('error', () => {
+    if (appWatcher === h) {
+      appWatcher = null; appWatcherBuf = ''; appWatcherReady = false;
+      appWatcherBrokenUntil = Date.now() + 15000;
+    }
+  });
+  h.on('exit', () => {
+    if (appWatcher === h) { appWatcher = null; appWatcherBuf = ''; appWatcherReady = false; }
+  });
+  setTimeout(() => {
+    if (appWatcher === h && !appWatcherReady) {
+      appWatcherBrokenUntil = Date.now() + 30000;
+      appWatcher = null;
+      try { h.kill(); } catch (err) { /* ignore */ }
+    }
+  }, 8000);
+}
+function handleForegroundApp(msg, opts = {}) {
+  if (!msg || typeof msg !== 'object') return null;
+  const info = classifyApp(msg.proc, msg.title, msg.desc);
+  appWatchState.lastChecked = {
+    proc: String(msg.proc || '').slice(0, 80), title: String(msg.title || '').slice(0, 160),
+    category: info ? info.category : '', appId: info ? info.appId : '', label: info ? info.label : '',
+  };
+  if (!info) return null;
+  const res = maybeReactToApp(info, opts);
+  if (process.argv.includes('--app-probe')) {
+    try { console.log('[app-probe]', msg.proc, '|', msg.title, '=>', JSON.stringify(info), res && res.sent ? 'sent' : ((res && res.reason) || '')); } catch (e) { /* ignore */ }
+  }
+  return res;
+}
+function maybeReactToApp(info, opts = {}) {
+  if (!info) return { sent: false, reason: 'unclassified' };
+  if (!appWatchEnabled && !opts.force) return { sent: false, reason: 'disabled' };
+  const now = Number.isFinite(opts.now) ? opts.now : Date.now();
+  if (!opts.ignoreCooldown) {
+    if (now - appWatchState.lastGlobalAt < APP_COOLDOWN.global) return { sent: false, reason: 'cooldown', info };
+    if (now - (appWatchState.lastCategoryAt[info.category] || 0) < APP_COOLDOWN.category) return { sent: false, reason: 'cooldown-category', info };
+    if (now - (appWatchState.lastAppAt[info.appId] || 0) < APP_COOLDOWN.app) return { sent: false, reason: 'cooldown-app', info };
+    appWatchState.lastGlobalAt = now;
+    appWatchState.lastCategoryAt[info.category] = now;
+    appWatchState.lastAppAt[info.appId] = now;
+  }
+  const targets = [];
+  if (petActive(primaryPet)) targets.push(primaryPet);
+  if (buddyPet && petActive(buddyPet) && buddyPet !== primaryPet) targets.push(buddyPet);
+  if (!targets.length) return { sent: false, reason: 'no-pet', info };
+  const lead = targets[0];
+  const payload = appInfoForPet(lead, info);
+  petSend(lead, 'pixel-react-app', payload);
+  appWatchState.reactions = (appWatchState.reactions || 0) + 1;
+  appWatchState.lastReaction = { info: payload, pet: payload.companion, at: now, source: 'main' };
+  if (targets[1] && !opts.noBuddy) {
+    const bud = targets[1];
+    setTimeout(() => {
+      if (!petActive(bud)) return;
+      const bpay = appInfoForPet(bud, info);
+      petSend(bud, 'pixel-react-app', Object.assign({}, bpay, { followup: true }));
+      appWatchState.lastReaction = { info: bpay, pet: bpay.companion, at: Date.now(), source: 'main-followup' };
+    }, 1500);
+  }
+  return { sent: true, payload, targets: targets.map((p) => (p.buddy ? (p.id || 'buddy') : (p.id || 'moe'))), info };
 }
 
 function rectPhysToDip(r) {
@@ -1581,6 +1854,7 @@ function setPixel(on) {
     startPixelLoop(primaryPet);
     pixelNotifyWalk(primaryPet);
     ensureWindowHelper();   // warm up the window probe so the first drop onto a tab is instant
+    ensureAppWatcher();     // local foreground-app watcher for in-character comments
   } else {
     const wasChat = PIXEL.chatOpen;
     PIXEL.chatOpen = false;
@@ -1591,6 +1865,7 @@ function setPixel(on) {
     closeTelescopeFor(null);
     stopDuoChat(true);
     stopWindowHelper();
+    stopAppWatcher();
     if (wasChat) restorePixelBounds(primaryPet);
     winState.pixel = false;
     try { win.setIgnoreMouseEvents(false); } catch (e) { /* ignore */ }
@@ -2209,7 +2484,7 @@ function createWindow() {
   }, 3000);
 
   win.on('show', () => {
-    if (winState.pixel) ensureWindowHelper();
+    if (winState.pixel) { ensureWindowHelper(); ensureAppWatcher(); }
     refreshTray();
   });
   win.on('hide', () => {
@@ -2218,6 +2493,7 @@ function createWindow() {
     closeTelescopeFor(null);
     stopDuoChat(true);
     if (!SMOKE) stopWindowHelper();
+    stopAppWatcher();
     refreshTray();
   });
   win.on('moved', () => {
@@ -2407,6 +2683,18 @@ ipcMain.on('moe:pixel-leave', (e) => {
   if (!pet) return;
   if (pet.buddy) dismissBuddy();
   else setPixel(false);
+});
+
+// app awareness (v1.20.0): the renderer tells us when "React to what I'm doing"
+// is on; the local watcher only runs while pixel mode is active too
+ipcMain.on('moe:app-watch', (_e, on) => {
+  appWatchEnabled = !!on;
+  if (!appWatchEnabled) {
+    stopAppWatcher();
+    appWatchState.lastChecked = null;
+  } else if (winState.pixel) {
+    ensureAppWatcher();
+  }
 });
 
 // opt-in pixel mischief: she taps the taskbar to open an app/tab or close the
@@ -4391,6 +4679,194 @@ async function runSmoke() {
         prop: s.prop, swim: s.swim, character: s.character,
       };
     })()`);
+    // ---- app awareness (v1.20.0): synthetic foreground apps only — the real
+    // local watcher never runs during the self-test. Checks the setting +
+    // pixel-menu toggle, companion/personality line packs (including jealous
+    // yandere rival-AI lines), reactions for own AI / rival AI / coding / game /
+    // YouTube / social, sleeping + disabled suppression, main's classifier and
+    // own-vs-rival logic, the actual main->renderer pixel-react-app path,
+    // cooldowns, and captures Moe reacting to DeepSeek opening.
+    const appAware = {};
+    appAware.renderer = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.Moe.setAppAwareness(true);
+      window.Moe.setPersonality('deredere');
+      await wait(180);
+      const storedOn = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}').appAwareness;
+      const seg = document.querySelector('#setAppAware');
+      const segOn = !!(seg && seg.querySelector('button[data-v="on"]').classList.contains('on'));
+      const own = window.Moe.appReact({ category: 'ai', aiId: 'deepseek', appId: 'deepseek', label: 'DeepSeek', own: true, rival: false });
+      await wait(170);
+      const sOwn = window.Moe.pixelState();
+      const ownLines = window.Moe.appReactLines('moe', 'aiOwn', 'deredere');
+      const fill = (arr, label) => (arr || []).map((l) => l.replace(/\\{app\\}/g, label));
+      window.Moe.setPersonality('yandere');
+      await wait(130);
+      const rival = window.Moe.appReact({ category: 'ai', aiId: 'claude', appId: 'claude', label: 'Claude', own: false, rival: true });
+      await wait(170);
+      const sRival = window.Moe.pixelState();
+      const yLines = window.Moe.appReactLines('moe', 'aiRival', 'yandere');
+      window.Moe.setPersonality('deredere');
+      await wait(130);
+      const coding = window.Moe.appReact({ category: 'coding', appId: 'code', label: 'VS Code' });
+      await wait(170);
+      const sCoding = window.Moe.pixelState();
+      const codingLines = window.Moe.appReactLines('moe', 'coding', 'deredere');
+      const game = window.Moe.appReact({ category: 'game', appId: 'game', label: 'a game' });
+      await wait(170);
+      const sGame = window.Moe.pixelState();
+      const gameLines = window.Moe.appReactLines('moe', 'game', 'deredere');
+      const video = window.Moe.appReact({ category: 'video', appId: 'youtube', label: 'YouTube' });
+      await wait(170);
+      const sVideo = window.Moe.pixelState();
+      const videoLines = window.Moe.appReactLines('moe', 'video', 'deredere');
+      const social = window.Moe.appReact({ category: 'social', appId: 'discord', label: 'Discord' });
+      await wait(170);
+      const sSocial = window.Moe.pixelState();
+      const socialLines = window.Moe.appReactLines('moe', 'social', 'deredere');
+      const cats = ['aiOwn', 'aiRival', 'coding', 'game', 'video', 'social'];
+      const poolsOk = ['moe', 'claude', 'gemini'].every((c) => cats.every((k) => (window.Moe.appReactLines(c, k, 'deredere') || []).length >= 3));
+      const yandereOk = ['moe', 'claude', 'gemini'].every((c) => {
+        const ys = window.Moe.appReactLines(c, 'aiRival', 'yandere') || [];
+        return ys.length >= 2 && ys.some((l) => /instead of me/i.test(l));
+      });
+      const ownPoolsOk = ['moe', 'claude', 'gemini'].every((c) => (window.Moe.appReactLines(c, 'aiOwn', 'deredere') || []).some((l) => /\\{app\\}/.test(l)));
+      // quiet while napping: no reaction, then wake up again
+      window.desktop.pixelNap(0);
+      await wait(450);
+      const sleepReact = window.Moe.appReact({ category: 'video', appId: 'youtube', label: 'YouTube' });
+      const sSleep = window.Moe.pixelState();
+      window.desktop.pixelTouch();
+      await wait(560);
+      const sWake = window.Moe.pixelState();
+      // toggling the setting off suppresses reactions and persists
+      window.Moe.setAppAwareness(false);
+      await wait(140);
+      const offReact = window.Moe.appReact({ category: 'coding', appId: 'code', label: 'VS Code' });
+      const sOff = window.Moe.pixelState();
+      const storedOff = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}').appAwareness;
+      const segOff = !!(seg && seg.querySelector('button[data-v="off"]').classList.contains('on'));
+      window.Moe.setAppAwareness(true);
+      await wait(140);
+      const storedBack = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}').appAwareness;
+      const segBack = !!(seg && seg.querySelector('button[data-v="on"]').classList.contains('on'));
+      return {
+        storedOn: storedOn !== false, segOn,
+        own: { ok: own.ok === true, line: own.line, bubble: sOwn.bubbleText, lineOk: fill(ownLines, 'DeepSeek').includes(own.line) && sOwn.bubbleText === own.line, app: own.app, own: own.own, rival: own.rival, companion: own.companion, personality: own.personality, reaction: !!sOwn.reaction, recorded: !!(sOwn.appReact && sOwn.appReact.line === own.line), appAwareness: sOwn.appAwareness },
+        rival: { ok: rival.ok === true, line: rival.line, bubble: sRival.bubbleText, lineOk: fill(yLines, 'Claude').includes(rival.line) && sRival.bubbleText === rival.line, app: rival.app, own: rival.own, rival: rival.rival, personality: rival.personality, hasInstead: yLines.some((l) => /instead of me/i.test(l)), saysClaude: rival.line.includes('Claude'), reaction: !!sRival.reaction, recorded: !!(sRival.appReact && sRival.appReact.rival === true && sRival.appReact.personality === 'yandere') },
+        coding: { ok: coding.ok === true, line: coding.line, lineOk: fill(codingLines, 'VS Code').includes(coding.line) && sCoding.bubbleText === coding.line, app: coding.app, reaction: !!sCoding.reaction },
+        game: { ok: game.ok === true, line: game.line, lineOk: fill(gameLines, 'a game').includes(game.line) && sGame.bubbleText === game.line, app: game.app },
+        video: { ok: video.ok === true, line: video.line, lineOk: fill(videoLines, 'YouTube').includes(video.line) && sVideo.bubbleText === video.line, app: video.app },
+        social: { ok: social.ok === true, line: social.line, lineOk: fill(socialLines, 'Discord').includes(social.line) && sSocial.bubbleText === social.line, app: social.app },
+        poolsOk, yandereOk, ownPoolsOk,
+        sleep: { ok: sleepReact.ok === false, reason: sleepReact.reason || '', sleeping: sSleep.sleeping === true, woke: sWake.sleeping === false },
+        off: { ok: offReact.ok === false, reason: offReact.reason || '', appAwareness: sOff.appAwareness === false, storedOff: storedOff === false, segOff, storedBack: storedBack !== false, segBack },
+      };
+    })()`);
+    // pixel menu gets the "React to what I'm doing" checkbox and toggles it
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    const appMenuTpl = (lastPixelMenu && lastPixelMenu.template) || [];
+    appAware.menuHas = ((lastPixelMenu && lastPixelMenu.labels) || []).some((l) => /React to what I'm doing/i.test(l));
+    appAware.menuChecked = !!(lastPixelMenu && lastPixelMenu.appAwareness);
+    const appMenuItem = appMenuTpl.find((i) => /React to what I'm doing/i.test(i.label || ''));
+    if (appMenuItem && typeof appMenuItem.click === 'function') appMenuItem.click();
+    await sleep(360);
+    appAware.menuOff = await js(`(() => {
+      const s = window.Moe.pixelState();
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      const seg = document.querySelector('#setAppAware');
+      return { appAwareness: s.appAwareness, stored: stored.appAwareness, segOff: !!(seg && seg.querySelector('button[data-v="off"]').classList.contains('on')) };
+    })()`);
+    appAware.menuOff.mainEnabled = !!appWatchEnabled;
+    await js(`window.Moe.setAppAwareness(true); true`);
+    await sleep(240);
+    appAware.reOn = await js(`(() => {
+      const s = window.Moe.pixelState();
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      return { appAwareness: s.appAwareness, stored: stored.appAwareness };
+    })()`);
+    appAware.reOn.mainEnabled = !!appWatchEnabled;
+    // main's classifier + per-companion own/rival ownership (pure, synthetic)
+    const appCls = {
+      deepseek: classifyApp('DeepSeek', 'DeepSeek', 'DeepSeek'),
+      harness: classifyApp('DeepSeek', 'DeepSeek Harness - project', 'DeepSeek Harness'),
+      claude: classifyApp('claude', 'Claude', 'Claude'),
+      claudeCode: classifyApp('WindowsTerminal', 'Claude Code', 'Windows Terminal'),
+      gemini: classifyApp('Gemini', 'Gemini', 'Gemini'),
+      studio: classifyApp('chrome', 'Google AI Studio - Google Chrome', 'Google Chrome'),
+      codex: classifyApp('codex', 'Codex', 'Codex'),
+      chatgpt: classifyApp('ChatGPT', 'ChatGPT', 'ChatGPT'),
+      deepai: classifyApp('DeepAI Code', 'DeepAI Code', 'DeepAI Code'),
+      vscode: classifyApp('Code', 'app.js - ai-desktop-girls - Visual Studio Code', 'Visual Studio Code'),
+      vscodeOops: classifyApp('Code', 'claude.js - project - Visual Studio Code', 'Visual Studio Code'),
+      terminal: classifyApp('WindowsTerminal', 'PowerShell 7', 'Windows Terminal'),
+      minecraft: classifyApp('javaw', 'Minecraft 1.21', 'Java'),
+      steamGame: classifyApp('cs2', 'Counter-Strike 2', 'Counter-Strike 2'),
+      youtube: classifyApp('opera', '(385) D-Day vs Barbarossa - YouTube - Opera', 'Opera GX Internet Browser'),
+      twitch: classifyApp('chrome', 'Twitch', 'Google Chrome'),
+      discord: classifyApp('Discord', 'Discord', 'Discord'),
+      reddit: classifyApp('firefox', 'reddit - Firefox', 'Mozilla Firefox'),
+      ownApp: classifyApp('DeepSeek Moe', 'DeepSeek Moe', 'DeepSeek Moe'),
+      explorer: classifyApp('explorer', 'Downloads', 'File Explorer'),
+      unknown: classifyApp('Calculator', 'Calculator', 'Calculator'),
+    };
+    appAware.classify = {
+      deepseek: { category: appCls.deepseek && appCls.deepseek.category, aiId: appCls.deepseek && appCls.deepseek.aiId, label: appCls.deepseek && appCls.deepseek.label },
+      harness: { category: appCls.harness && appCls.harness.category, aiId: appCls.harness && appCls.harness.aiId, label: appCls.harness && appCls.harness.label },
+      claude: { category: appCls.claude && appCls.claude.category, aiId: appCls.claude && appCls.claude.aiId },
+      claudeCode: { category: appCls.claudeCode && appCls.claudeCode.category, aiId: appCls.claudeCode && appCls.claudeCode.aiId, label: appCls.claudeCode && appCls.claudeCode.label },
+      gemini: { category: appCls.gemini && appCls.gemini.category, aiId: appCls.gemini && appCls.gemini.aiId },
+      studio: { category: appCls.studio && appCls.studio.category, aiId: appCls.studio && appCls.studio.aiId, label: appCls.studio && appCls.studio.label },
+      codex: { category: appCls.codex && appCls.codex.category, aiId: appCls.codex && appCls.codex.aiId },
+      chatgpt: { category: appCls.chatgpt && appCls.chatgpt.category, aiId: appCls.chatgpt && appCls.chatgpt.aiId, label: appCls.chatgpt && appCls.chatgpt.label },
+      deepai: { category: appCls.deepai && appCls.deepai.category, aiId: appCls.deepai && appCls.deepai.aiId, label: appCls.deepai && appCls.deepai.label },
+      vscode: { category: appCls.vscode && appCls.vscode.category, label: appCls.vscode && appCls.vscode.label },
+      vscodeOops: { category: appCls.vscodeOops && appCls.vscodeOops.category },
+      terminal: { category: appCls.terminal && appCls.terminal.category, label: appCls.terminal && appCls.terminal.label },
+      minecraft: { category: appCls.minecraft && appCls.minecraft.category },
+      steamGame: { category: appCls.steamGame && appCls.steamGame.category },
+      youtube: { category: appCls.youtube && appCls.youtube.category, label: appCls.youtube && appCls.youtube.label },
+      twitch: { category: appCls.twitch && appCls.twitch.category, label: appCls.twitch && appCls.twitch.label },
+      discord: { category: appCls.discord && appCls.discord.category, label: appCls.discord && appCls.discord.label },
+      reddit: { category: appCls.reddit && appCls.reddit.category, label: appCls.reddit && appCls.reddit.label },
+      ownApp: appCls.ownApp,
+      explorer: appCls.explorer,
+      unknown: appCls.unknown,
+    };
+    const appOwn = (id, info) => appInfoForPet({ id }, info);
+    appAware.ownership = {
+      moeDeepseek: (() => { const x = appOwn('moe', appCls.deepseek); return { own: x.own, rival: x.rival }; })(),
+      moeClaude: (() => { const x = appOwn('moe', appCls.claude); return { own: x.own, rival: x.rival }; })(),
+      claudeOwn: (() => { const x = appOwn('claude', appCls.claude); return { own: x.own, rival: x.rival }; })(),
+      claudeDeepseek: (() => { const x = appOwn('claude', appCls.deepseek); return { own: x.own, rival: x.rival }; })(),
+      geminiOwn: (() => { const x = appOwn('gemini', appCls.gemini); return { own: x.own, rival: x.rival }; })(),
+      geminiCodex: (() => { const x = appOwn('gemini', appCls.codex); return { own: x.own, rival: x.rival }; })(),
+    };
+    // actual main -> renderer pixel-react-app path, then cooldown blocks a repeat
+    resetAppWatchCooldowns();
+    appAware.send = maybeReactToApp(appCls.deepseek, { force: true });
+    await sleep(400);
+    appAware.mainSend = await js(`(() => {
+      const s = window.Moe.pixelState();
+      const ownLines = (window.Moe.appReactLines('moe', 'aiOwn', 'deredere') || []).map((l) => l.replace(/\\{app\\}/g, 'DeepSeek'));
+      return {
+        bubble: s.bubbleText, bubbleShown: s.bubble === true,
+        lineOk: s.bubble === true && ownLines.includes(s.bubbleText),
+        recordOk: !!(s.appReact && s.appReact.source === 'main' && s.appReact.label === 'DeepSeek' && s.appReact.own === true && ownLines.includes(s.appReact.line)),
+        reaction: !!s.reaction, personality: s.personality, character: s.character,
+        pixel: document.body.classList.contains('pixel'),
+      };
+    })()`);
+    await capture('34-pixel-app-react.png');
+    appAware.cooldown = maybeReactToApp(appCls.vscode);
+    pxMenu.appAware = appAware;
+
     // ---- duo pixel mode: invite Claude, verify she spawns as a second pixel
     // companion with her own window, have the two of them talk to each other
     // (all four lines appear in the right window's speech bubble, both face
@@ -4941,5 +5417,5 @@ if (!gotLock) {
     if (quitting) app.quit();
   });
 
-  app.on('before-quit', () => { quitting = true; stopWindowHelper(); saveWinState(); });
+  app.on('before-quit', () => { quitting = true; stopWindowHelper(); stopAppWatcher(); saveWinState(); });
 }

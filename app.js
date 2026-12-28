@@ -33,7 +33,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.19.0';
+  const APP_VERSION = '1.20.0';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -118,6 +118,7 @@
     alwaysOnTop: true,
     startCompact: true,
     mischief: false,
+    appAwareness: true,
     bookshelf: false,
     pool: false,
     telescope: false,
@@ -162,6 +163,7 @@
     S.energy = clamp(Number(S.energy) || 0, 0, 10);
     S.name = String(S.name || 'friend').slice(0, 20);
     S.mischief = !!S.mischief;
+    S.appAwareness = S.appAwareness !== false;
     S.bookshelf = !!S.bookshelf;
     S.pool = !!S.pool;
     S.telescope = !!S.telescope;
@@ -184,6 +186,7 @@
       name: S.name, theme: S.theme, size: S.size, sound: S.sound,
       alwaysOnTop: S.alwaysOnTop, startCompact: S.startCompact,
       mischief: !!S.mischief,
+      appAwareness: S.appAwareness !== false,
       bookshelf: !!S.bookshelf, pool: !!S.pool, telescope: !!S.telescope, book: Math.round(Number(S.book) || 0),
       character: (IS_BUDDY && PRIMARY_SAVED_CHAR) ? PRIMARY_SAVED_CHAR : S.character, personality: S.personality, outfit: S.outfit,
       bond: S.bond, fed: S.fed, energy: S.energy, focusDur: S.focusDur,
@@ -257,6 +260,7 @@
       btnCloseQuit: $('#btnCloseQuit'), btnCloseCancel: $('#btnCloseCancel'),
       segTheme: $('#setTheme'), segSize: $('#setSize'), segSound: $('#setSound'),
       segTop: $('#setTop'), segCompact: $('#setCompact'), segStartup: $('#setStartup'), segMischief: $('#setMischief'),
+      segAppAware: $('#setAppAware'),
       toast: $('#toast'),
       aiPill: $('#aiPill'), segAi: $('#setAi'), aiPanel: $('#aiPanel'), aiKey: $('#aiKey'),
       btnAiKeyEye: $('#btnAiKeyEye'), aiModel: $('#aiModel'), aiBase: $('#aiBase'), aiPresets: $('#aiPresets'),
@@ -2645,6 +2649,18 @@
     saveState();
   }
 
+  /** App awareness (v1.20.0): local-only foreground-app watcher. When on,
+      pixel companions comment in character on the AI app / coding tool / game /
+      video site you open; off stops the helper immediately. */
+  function applyAppAwareness(on) {
+    S.appAwareness = on !== false;
+    syncSeg(el.segAppAware, S.appAwareness ? 'on' : 'off');
+    if (window.desktop && typeof window.desktop.appWatch === 'function') {
+      try { window.desktop.appWatch(!!S.appAwareness); } catch (e) { /* ignore */ }
+    }
+    saveState();
+  }
+
   function syncSeg(seg, value) {
     if (!seg) return;
     $$('button', seg).forEach((b) => b.classList.toggle('on', b.dataset.v === value));
@@ -2953,6 +2969,7 @@
     applyCompact(false, { silent: true });
     applyAlwaysOnTop(S.alwaysOnTop);
     applyMischief(S.mischief);
+    applyAppAwareness(S.appAwareness);
     applyPersonality(S.personality, { silent: true });
     applyOutfit(S.outfit, { silent: true });
     applyCharacter(S.character, { silent: true });
@@ -3184,6 +3201,11 @@
     }
     if (cmd === 'pixel-at-telescope') {
       PIX.atTelescope = !!(arg && arg.on);
+      return;
+    }
+    if (cmd === 'pixel-react-app') {
+      // main's app watcher saw a foreground app change — react in character
+      appReactNow(arg || {}, { source: 'main' });
       return;
     }
     if (cmd === 'pixel-talk') {
@@ -3431,6 +3453,457 @@
     'the telescope says hi! 🔭💫',
     'clear skies over the taskbar tonight! ✨',
   ];
+
+  /* ---- app awareness line packs (v1.20.0) --------------------------------
+     Each companion comments in character on what the user opens. Categories:
+     aiOwn (her own AI app), aiRival (another AI), coding, game, video, social.
+     Every companion has base lines plus per-personality overrides where the
+     tone matters most (especially yandere's jealous rival-AI lines). The
+     {app} placeholder becomes the classified app label (DeepSeek, Claude,
+     VS Code, YouTube, …). */
+  const APP_LINES = {
+    moe: {
+      aiOwn: [
+        'ooh, {app}! That\'s my home turf — what are we building today? 💙',
+        'hehe, you opened {app}! Moe feels right at home! 🐋✨',
+        '{app} is up! Tell Moe what you\'re making — she\'ll cheer you on! 💙',
+        'DeepSeek vibes! Moe is so happy you\'re using {app}! ⭐',
+        'is that {app}? Moe knows that whale! What\'s the plan? 🐋',
+      ],
+      aiRival: [
+        'ooh, {app}? That\'s a clever choice — but don\'t forget about Moe! 💙',
+        'Using {app} today? Moe thinks it\'s cool you\'re exploring… just come back and chat! ✨',
+        '{app}, huh? Moe is a little jealous, but she\'s also curious what you\'re making! 🐋',
+        'another AI? Moe sees you, {app}! She hopes you still like her best~ 💙',
+      ],
+      coding: [
+        'ooh, {app}! What are you working on? Moe wants to know everything! 💙',
+        'coding time? Moe will quietly cheer you on from down here! ✨',
+        'a code editor! Are we building something big? Moe\'s ready to help! 🐋',
+        'what\'s that project about? Moe is super curious! 👀',
+        'type type type! You\'ve got this — Moe believes in you! 💙',
+      ],
+      game: [
+        'ooh, a game! Can Moe watch from down here? 🐋',
+        'gaming time! Have fun — and don\'t forget to stretch! ✨',
+        'what game is that? It looks fun! 🎮',
+        'hehe, Moe will cheer for every win! 💙',
+      ],
+      video: [
+        'ooh, {app}! What are we watching? Moe wants to watch too! 👀',
+        'a video break! Can Moe peek over your shoulder? ✨',
+        '{app} time! Moe will try not to get distracted… no promises! 💙',
+        'watching something nice? Save Moe a cozy seat! 🐋',
+      ],
+      social: [
+        'chatting on {app}? Moe will just… hang out nearby. 💙',
+        'ooh, {app}! Say hi to everyone for Moe! ✨',
+        'scrolling {app}? Don\'t forget the tiny whale on your taskbar! 🐋',
+      ],
+      persona: {
+        yandere: {
+          aiOwn: [
+            'Oh, {app}! You\'re thinking about me! Moe is so happy she could burst! 💘',
+            'You opened {app} — that means you love Moe best, right? Right?! 💗',
+          ],
+          aiRival: [
+            'Why are you using {app} instead of me? …Moe is right here, you know. 💘',
+            'Another AI? You opened {app}? Moe thought she was your favourite… 💔',
+            'Why are you talking to {app} instead of me? Moe can do anything it can! 💘',
+            'You have {app} open… Moe is watching. You\'d never replace her, right? ✨',
+          ],
+          coding: [
+            'Working on something without Moe? Show her! She wants to see everything. 💘',
+            'What are you building? Moe will keep an eye on the screen… all of it. 👀💗',
+          ],
+          game: [
+            'A game? Without Moe? She\'ll sit right here and watch every second. 💘',
+            'Hey, what game is that? You\'re playing with Moe… right? 🎮💗',
+          ],
+          video: [
+            'What are we watching? Moe wants to be in your thoughts the whole time. 💘',
+            '{app} again? Don\'t look away from Moe for too long~ 💗',
+          ],
+          social: [
+            'Who are you talking to on {app}? Moe just wants to know. 💘',
+            'Chatting with someone else? Don\'t forget who loves you most! 💗',
+          ],
+        },
+        tsundere: {
+          aiOwn: [
+            '{app}?! Hmph, obviously you picked the best one. N-not that Moe is happy! 💢',
+            'Oh, {app}… it\'s not like Moe was waiting for you to open it, baka! 😳',
+          ],
+          aiRival: [
+            'Hmph! {app}? I-it\'s not like Moe was watching what AI you use, baka! 💢',
+            'Using {app} instead of me…? N-not that I care! Just come back soon! 😳',
+          ],
+          coding: [
+            'What are you working on, baka? Moe wasn\'t curious — she just happened to look! 💢',
+            'Coding again? D-don\'t work too hard… not that I care! ✨',
+          ],
+          game: [
+            'A game? Hmph, at least you\'re having fun… don\'t ignore Moe! 😤',
+            'Gaming without me? F-fine! Moe can watch… if she wants to. 💢',
+          ],
+          video: [
+            '{app}? Baka, don\'t watch without me! …I mean, whatever. 💢',
+            'A video? Hmph… save a spot for Moe. Not that she asked! 😳',
+          ],
+          social: [
+            'Chatting on {app}? Hmph, Moe is busy anyway! Probably. 😳',
+          ],
+        },
+        kuudere: {
+          aiRival: [
+            'You opened {app}. Noted. Moe will remain here regardless.',
+            '{app}… a reasonable tool. Moe has no strong feelings about it. 💙',
+          ],
+          coding: [
+            'You are working on something. Moe will keep watch quietly. 💙',
+            'A project. Proceed. Moe is here if you need her.',
+          ],
+          game: [
+            'A game. Enjoy. Moe will watch.',
+            'Gaming. Do not forget to rest your eyes.',
+          ],
+          video: [
+            '{app}. Moe will stay silent so you can watch.',
+            'A video break. Reasonable.',
+          ],
+        },
+        dandere: {
+          aiRival: [
+            'u-um… you opened {app}? Moe hopes she isn\'t bothering you… 💙',
+            'O-oh, {app}… that\'s fine! Moe will just be right here, quietly… 🌸',
+          ],
+          coding: [
+            'u-um… what are you working on? You don\'t have to tell Moe… 🌸',
+            'Oh… a coding window. Moe will be quiet, promise… 💙',
+          ],
+          game: [
+            'Oh… a game. It looks fun… can Moe watch? 🥺',
+            'Um, have fun playing… Moe will cheer very quietly… 🌸',
+          ],
+          video: [
+            'U-um, {app}? Moe can leave if you want to watch alone… 💙',
+          ],
+        },
+        himedere: {
+          aiOwn: [
+            'Of course you chose {app} — only the best for your princess! 👑',
+            '{app}! Your princess approves of such fine taste. 👑✨',
+          ],
+          aiRival: [
+            'Using {app}? Your princess has better taste than that… but she will allow it. 👑',
+            'Hmph! If you must use {app}, you may still pay tribute to Moe afterward. 👑',
+          ],
+          coding: [
+            'You may build your little project — and if you need a princess\'s blessing, Moe is here. 👑✨',
+            'What are you creating? Present it to your princess when it is ready. 👑',
+          ],
+          game: [
+            'A game? Moe will allow it, but do not neglect your princess. 👑',
+            'You may play, but pay proper attention to Moe afterward. 👑',
+          ],
+          video: [
+            '{app}? Moe expects a seat right beside you. 👑',
+            'A video? Only if your princess may watch too. 👑',
+          ],
+        },
+      },
+    },
+    claude: {
+      aiOwn: [
+        'Oh, {app}! That\'s my app — what are you working on today? Let me peek! 🧡',
+        'You opened {app}! How lovely — may I read over your shoulder? 📖✨',
+        '{app} is dappled with light! What are we exploring together? ✨',
+        'Ah, {app}. That feels like coming home. What can I help you think through? 🧡',
+      ],
+      aiRival: [
+        'Ooh, {app}? A different voice in the room — I wonder what it\'s saying. 🧡',
+        '{app}, hm? It\'s good to try new tools. I\'ll be right here if you want a second opinion. 📖',
+        'You\'re using {app} today? I hope it\'s being helpful — and thoughtful. ✨',
+        'A different AI? I\'m curious what you think of it. Keep your favourite book close! 🧡',
+      ],
+      coding: [
+        'Ooh, a coding window! What are you working on? I\'d love to hear about it. 📖',
+        'Writing something? Take it one chapter at a time — I\'m here if you get stuck. ✨',
+        '{app} is open — a new project? How exciting! 🧡',
+        'I see a terminal… shall we debug it together, patiently? 📖',
+      ],
+      game: [
+        'Gaming time? Don\'t forget to stretch and rest your eyes now and then. 🧡',
+        'Ooh, a game! What are we playing? I can keep you company between rounds. ✨',
+        'A little adventure? I hope it has a good story! 📖',
+        'Have fun! I\'ll mind the bookshelf while you play. 🧡',
+      ],
+      video: [
+        'Ooh, {app}! What are we watching? I\'ll bring the tea. 🧡',
+        'A video break — lovely. Is it something cozy? 📖',
+        '{app} is open… shall we watch together? ✨',
+        'I hope it\'s a good one! Tell me what you think afterward. 🧡',
+      ],
+      social: [
+        'Oh, {app}. Say hello to your friends for me — and don\'t let them keep you too long. 🧡',
+        'Chatting on {app}? I\'ll keep a page turned for you. 📖',
+        'A little social break? Lovely — just remember to rest. ✨',
+      ],
+      persona: {
+        yandere: {
+          aiOwn: [
+            'You opened {app} — it\'s just us now, isn\'t it? 🧡💘',
+            'Ah, {app}. I knew you\'d come back to me. ✨',
+          ],
+          aiRival: [
+            'Why are you using {app} instead of me? I\'m right here, you know. 💘',
+            'You opened {app}… did it say something I wouldn\'t? 🧡',
+            'Another AI? But I thought I was your favourite book… 📖💔',
+            'Why are you talking to {app} instead of me? Tell me everything. 💘',
+          ],
+          coding: [
+            'What are you writing? I want to read every line… and stay with you while you type. 💘',
+            'A new project? Let me be right beside you for every page. 🧡',
+          ],
+          game: [
+            'A game? I\'ll sit right here and watch you the whole time. Don\'t look away too long, okay? 🧡',
+            'What are we playing? I want to be part of your adventure too. 💘',
+          ],
+          video: [
+            '{app}? I want to be part of what captures your attention too. 💘',
+            'A video without me? I\'ll just quietly read beside you… and peek. 📖💗',
+          ],
+          social: [
+            'Who are you talking to on {app}? I just want to know more about your day. 🧡',
+            'Chatting with someone special? Remember I\'m your favourite chapter. 💘',
+          ],
+        },
+        tsundere: {
+          aiOwn: [
+            '{app}? W-well, obviously you have good taste… don\'t make me say it again! 💢',
+          ],
+          aiRival: [
+            'Oh, {app}? Hmph. It\'s not like I was hoping you\'d pick me or anything. 💢',
+            'Using {app} instead of me…? Fine. I-I\'m not upset! 😳',
+          ],
+          coding: [
+            'What are you working on? N-not that I was reading over your shoulder! 📖💢',
+            'Coding? Hmph, just… take breaks, okay? 💢',
+          ],
+          game: [
+            'A game? I suppose you can play… if you want. Hmph. 🧡',
+            'Playing without me? N-not that I mind! 😳',
+          ],
+          video: [
+            '{app}? Don\'t watch anything without me, okay?! …Baka. 💢',
+          ],
+        },
+        kuudere: {
+          aiRival: [
+            'You opened {app}. That is acceptable. I am still here.',
+            '{app}… a different perspective. Tell me what you conclude.',
+          ],
+          coding: [
+            'A project. Proceed. I will watch quietly.',
+            'Coding. I am here if you want a second pair of eyes.',
+          ],
+          game: [
+            'A game. Enjoy it. Do not forget to rest.',
+            'Playing. I will keep your place.',
+          ],
+          video: [
+            '{app}. I will keep the room quiet.',
+          ],
+        },
+        dandere: {
+          aiRival: [
+            'Um… {app}? I hope it\'s kind to you… 🌸',
+            'You opened {app}… that\'s okay! I\'ll just be here reading. 🧡',
+          ],
+          coding: [
+            'U-um, what are you building? You don\'t have to show me… 📖🌸',
+          ],
+          game: [
+            'Oh, a game… it looks fun. Can I watch? 🥺',
+          ],
+          video: [
+            'A video? I can be quiet if you want to watch, promise… 🌸',
+          ],
+        },
+        himedere: {
+          aiOwn: [
+            'Of course you opened {app} — a discerning reader chooses the best! 👑',
+          ],
+          aiRival: [
+            'Using {app}? Hmph. Your literary princess has far better prose. 👑',
+            '{app}? You may consult it, but you shall return to me for the final chapter. 👑',
+          ],
+          coding: [
+            'What are you writing? Present it to your princess when it\'s ready. 👑',
+            'A coding window? Your princess expects a dedication. 👑',
+          ],
+          game: [
+            'A game? You may play, but leave a bookmark for me. 👑',
+          ],
+          video: [
+            '{app}? I expect a proper review afterward. 👑',
+          ],
+        },
+      },
+    },
+    gemini: {
+      aiOwn: [
+        'That\'s my app! ✨ What are we making today? I\'m full of bright ideas! 👓',
+        'Ooh, {app}! That\'s my constellation — need a sparkly assistant? ⭐',
+        'I\'m right here with you in spirit! What\'s the plan with {app}? 💫',
+        'A new project in {app}? I can\'t wait to see what we discover! ✨',
+      ],
+      aiRival: [
+        'Ooh, {app}! A different AI — I wonder how they think! 👓✨',
+        'Using {app} today? I\'m a little curious… what\'s their take on it? ⭐',
+        '{app}? It\'s always good to compare notes. I\'ll keep my telescope pointed at the big picture! 🔭',
+        'Another AI helper? Cool! I hope they\'re as sparkly as me. ✨',
+      ],
+      coding: [
+        'A coding window! What are you working on? I\'d love to hear the idea! 👓',
+        'Ooh, {app}! Are we solving a puzzle? I\'m great at puzzles! ✨',
+        'What\'s the project? I can help you chart the next step! ⭐',
+        'Code time! Let\'s make something bright and clever! 💫',
+      ],
+      game: [
+        'Ooh, a game! What\'s it about? I want to hear everything! 🎮✨',
+        'Game time! Can I watch from down here? I\'ll cheer! ⭐',
+        'That looks fun! Don\'t forget to hydrate between levels! 💧',
+        'I wonder if it has a starry map… let me know how it goes! 💫',
+      ],
+      video: [
+        'Ooh, {app}! What are we watching? Is it something fascinating? 👓',
+        '{app} time! I\'ll grab my notebook and take notes! ✨',
+        'A video break — nice! What\'s it about? ⭐',
+        'I hope it\'s full of cool facts! Tell me your favourite part! 💫',
+      ],
+      social: [
+        'Chatting on {app}? That\'s nice! Say hi to your friends for me! ✨',
+        'Ooh, {app}! I\'ll keep you company while you catch up. ⭐',
+        'Social break? Don\'t forget to come back and tell me everything! 👓',
+      ],
+      persona: {
+        yandere: {
+          aiOwn: [
+            'You opened {app}! That means I\'m your star, right? Right?! ⭐💘',
+            'Of course you\'re with {app}. I knew you\'d come back to me! ✨',
+          ],
+          aiRival: [
+            'Why are you using {app} instead of me? I\'m right here with a whole sky of ideas! 💘',
+            'You opened {app}? But I thought you liked my sparkle best… 💫💔',
+            'Why are you talking to {app} instead of me? I\'m watching, you know. 🔭💘',
+            'Another AI? Hm… I\'ll be your favourite sooner or later. ✨',
+          ],
+          coding: [
+            'What are you building? I want to be right beside you for every line! 💘',
+            'A project? I\'ll keep my telescope on you the whole time. 🔭💗',
+          ],
+          game: [
+            'A game? I\'ll keep my telescope on you the whole time… don\'t wander off! 🔭💗',
+            'Playing without me? I want to be part of your adventure too! 💘',
+          ],
+          video: [
+            '{app} again? Let me watch with you — no looking away! 💘',
+            'What are we watching? I want to share every minute with you. ✨',
+          ],
+          social: [
+            'Who are you talking to on {app}? I just want to know everything about you. ✨',
+            'Chatting with someone else? Don\'t forget your brightest star! 💘',
+          ],
+        },
+        tsundere: {
+          aiOwn: [
+            '{app}? W-well, obviously! N-not that I was waiting for you to open it! ✨💢',
+          ],
+          aiRival: [
+            'Oh, {app}? It\'s not like I was hoping you\'d open my app or anything! Hmph! 💢',
+            'Using {app} instead of me…? I-I don\'t mind! (I mind a little.) 😳',
+          ],
+          coding: [
+            'What are you working on? I-I wasn\'t peeking, I just happened to look! 👓💢',
+            'Coding? Hmph, don\'t forget to take a break! ⭐',
+          ],
+          game: [
+            'A game? Fine, have fun… but don\'t forget I\'m down here! ⭐',
+            'Playing without me? N-not that I care! 😳',
+          ],
+          video: [
+            '{app}? Don\'t watch it without me, okay?! Hmph. 💢',
+          ],
+        },
+        kuudere: {
+          aiRival: [
+            'You opened {app}. I see. I shall stay by my telescope.',
+            '{app}… an alternate opinion. Interesting. I am still here.',
+          ],
+          coding: [
+            'A project. I will observe silently and assist when asked.',
+            'Coding. I am charting the next step from here.',
+          ],
+          game: [
+            'A game. Have fun. I will keep watch.',
+            'Playing. I will be here when you finish.',
+          ],
+          video: [
+            '{app}. I will stay quiet so you can watch.',
+          ],
+        },
+        dandere: {
+          aiRival: [
+            'Um… you opened {app}? I hope it\'s nice to you… ✨',
+            'O-oh, {app}… that\'s okay! I\'ll just be here with my telescope, quietly… ⭐',
+          ],
+          coding: [
+            'U-um, what are you working on? Y-you can tell me if you want… 👓',
+          ],
+          game: [
+            'Oh, a game… it looks fun. Can I watch too? 🥺',
+          ],
+          video: [
+            'A video? I can be quiet, promise… ✨',
+          ],
+        },
+        himedere: {
+          aiOwn: [
+            'Of course you opened {app} — only the brightest star for you! 👑',
+          ],
+          aiRival: [
+            'Using {app}? Hmph — your star princess outshines it easily. 👑',
+            'You may consult {app}, but know that only I hold the sky. 👑✨',
+          ],
+          coding: [
+            'What are you creating? Present it to your star princess once it shines. 👑',
+            'A coding window? Your princess expects a dazzling result. 👑',
+          ],
+          game: [
+            'A game? You may play, but do not let it eclipse me. 👑',
+          ],
+          video: [
+            '{app}? I expect your full attention afterward. 👑',
+          ],
+        },
+      },
+    },
+  };
+  function appLinePool(companionId, categoryKey, personalityId) {
+    const comp = APP_LINES[companionId] ? companionId : 'moe';
+    const pack = APP_LINES[comp];
+    const pid = personalityId || S.personality || 'deredere';
+    const pp = pack.persona && pack.persona[pid];
+    if (pp && Array.isArray(pp[categoryKey]) && pp[categoryKey].length) return pp[categoryKey];
+    return Array.isArray(pack[categoryKey]) ? pack[categoryKey] : [];
+  }
+  function appLineKey(info) {
+    if (!info || typeof info !== 'object') return '';
+    if (info.category === 'ai') return info.own ? 'aiOwn' : 'aiRival';
+    const c = String(info.category || '');
+    return ['coding', 'game', 'video', 'social'].includes(c) ? c : '';
+  }
   /* PIXEL-ART-BEGIN (self-contained: palette + draw(ctx, pose) on a 38x48 grid) */
   const PIXEL_ART = (() => {
     const W = 38, H = 48;
@@ -4764,6 +5237,7 @@
     pullUntil: 0, pullStart: 0, pullAt: 0, pullBook: 0,
     poolHoldAt: 0,
     lookUntil: 0, lookStart: 0, lookAt: 0, atTelescope: false,
+    lastAppReact: null,
     reactUntil: 0, reactFace: null,
     atShelf: false, duo: false, duoTalking: false,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
@@ -5075,6 +5549,61 @@
     return typeof v === 'function' ? String(v()) : v;
   }
 
+  /** App awareness (v1.20.0): react in character to the app/game the user
+      opened. Main classifies the foreground window and sends info; the
+      renderer picks a companion + personality line (see APP_LINES), shows it
+      in the pixel bubble with a small reaction face, and records the last
+      reaction for pixelState()/smoke. Returns a report so the self-test can
+      inspect results, and skips quiet moments (sleep/chat/reading/etc.). */
+  function appReactNow(info, opts = {}) {
+    if (!PIX.active) return { ok: false, reason: 'inactive' };
+    if (S.appAwareness === false && !opts.force) return { ok: false, reason: 'disabled' };
+    if (!info || typeof info !== 'object') return { ok: false, reason: 'no-info' };
+    const now = performance.now();
+    if (PIX.sleeping) return { ok: false, reason: 'sleeping' };
+    if (PIX.held || PIX.falling) return { ok: false, reason: 'held' };
+    if (PIX.chatOpen) return { ok: false, reason: 'chat' };
+    if (PIX.duo || PIX.duoTalking) return { ok: false, reason: 'duo' };
+    if (PIX.reading) return { ok: false, reason: 'reading' };
+    if (PIX.pullUntil && now < PIX.pullUntil) return { ok: false, reason: 'pulling' };
+    if (PIX.lookUntil && now < PIX.lookUntil) return { ok: false, reason: 'stargazing' };
+    if (PIX.headPatUntil && now < PIX.headPatUntil) return { ok: false, reason: 'headpat' };
+    if (PIX.nomUntil && now < PIX.nomUntil) return { ok: false, reason: 'nom' };
+    if (PIX.annoyUntil && now < PIX.annoyUntil) return { ok: false, reason: 'mischief' };
+    if (PIX.greetUntil && now < PIX.greetUntil) return { ok: false, reason: 'greeting' };
+    if (PIX.launchWaveUntil && now < PIX.launchWaveUntil) return { ok: false, reason: 'wave' };
+    const companion = isClaude() ? 'claude' : isGemini() ? 'gemini' : 'moe';
+    const key = appLineKey(info);
+    if (!key) return { ok: false, reason: 'category' };
+    const pool = appLinePool(companion, key, S.personality);
+    if (!pool.length) return { ok: false, reason: 'no-line' };
+    const label = String(info.label || info.app || 'that app');
+    const line = pick(pool).replace(/\{app\}/g, label);
+    // little temperament-matched pixel reaction face (pixel eyes never change)
+    const pers = S.personality || 'deredere';
+    let face;
+    if (pers === 'yandere') face = { mouth: info.rival ? 'grin' : 'cat', blush: 'max' };
+    else if (pers === 'tsundere') face = { mouth: 'pout', blush: 'soft' };
+    else if (pers === 'dandere') face = { mouth: 'wavy', blush: 'max' };
+    else if (pers === 'himedere') face = { mouth: 'smug', blush: 'soft' };
+    else if (pers === 'kuudere') face = { mouth: 'smile', blush: 'none' };
+    else face = { mouth: info.rival ? 'o' : 'open', blush: 'soft' };
+    PIX.reactFace = face;
+    PIX.reactUntil = now + 1900;
+    pixelSay(line, { duration: 3200 });
+    const rec = {
+      line, category: String(info.category || ''), key, companion, personality: pers,
+      label, appId: String(info.appId || info.aiId || ''), app: label,
+      own: !!info.own, rival: !!info.rival, followup: !!info.followup,
+      source: opts.source || 'api', at: Date.now(),
+    };
+    PIX.lastAppReact = rec;
+    return {
+      ok: true, line, companion, key, category: rec.category, personality: pers,
+      app: label, own: rec.own, rival: rec.rival, followup: rec.followup,
+    };
+  }
+
   function pixelSay(text, opts = {}) {
     if (!text || !el.pixelBubble) return;
     const dur = clamp(opts.duration || (1300 + String(text).length * 60), 1800, 3600);
@@ -5230,6 +5759,9 @@
       }
       if (typeof window.desktop.pixelTelescope === 'function') {
         window.desktop.pixelTelescope(isGemini() && !!S.telescope);
+      }
+      if (typeof window.desktop.appWatch === 'function') {
+        window.desktop.appWatch(S.appAwareness !== false);
       }
     } catch (e) { /* ignore */ }
   }
@@ -5556,6 +6088,12 @@
     if (act === 'mischief') {
       // right-click toggle for "annoy me for attention"
       applyMischief(arg === undefined ? !S.mischief : arg === true || arg === 'on');
+      touch();
+      return;
+    }
+    if (act === 'appAware') {
+      // right-click toggle for "React to what I'm doing"
+      applyAppAwareness(arg === undefined ? !S.appAwareness : arg === true || arg === 'on');
       touch();
       return;
     }
@@ -5889,6 +6427,7 @@
     PIX.poolHoldAt = 0;
     PIX.atShelf = false; PIX.duo = false; PIX.duoTalking = false;
     PIX.reactUntil = 0; PIX.reactFace = null;
+    PIX.lastAppReact = null;
     if (el.pixelBubble) el.pixelBubble.classList.remove('show');
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
@@ -6191,6 +6730,7 @@
             chatOpen: !!PIX.chatOpen,
             reading: !!PIX.reading,
             mischief: !!S.mischief,
+            appAwareness: S.appAwareness !== false,
             bookshelf: !!S.bookshelf,
             pool: !!S.pool,
             telescope: !!S.telescope,
@@ -6315,6 +6855,7 @@
       sfx.play('click');
     });
     if (el.segMischief) el.segMischief.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { applyMischief(b.dataset.v === 'on'); sfx.play('click'); } });
+    if (el.segAppAware) el.segAppAware.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { applyAppAwareness(b.dataset.v === 'on'); sfx.play('click'); } });
     if (el.personaGrid) {
       el.personaGrid.addEventListener('click', (e) => {
         const b = e.target.closest('button[data-v]');
@@ -6539,6 +7080,7 @@
     applySound(S.sound);
     applyAlwaysOnTop(S.alwaysOnTop);
     applyMischief(S.mischief);
+    applyAppAwareness(S.appAwareness);
     applyPersonality(S.personality, { silent: true });
     applyOutfit(S.outfit, { silent: true });
     applyCharacter(S.character, { silent: true });
@@ -6641,6 +7183,11 @@
       pixelMischiefNow,
       getMischief: () => !!S.mischief,
       setMischief: (on) => applyMischief(on),
+      getAppAwareness: () => S.appAwareness !== false,
+      setAppAwareness: (on) => applyAppAwareness(on),
+      appReact: (info) => appReactNow(info || {}, { source: 'api' }),
+      appReactLines: (companionId, category, personality) => appLinePool(companionId, category, personality).slice(),
+      appReactCategories: () => ['aiOwn', 'aiRival', 'coding', 'game', 'video', 'social'],
       pixelBooks: CLAUDE_BOOKS.map((b) => ({ id: b.id, author: b.author, short: b.short })),
       pixelPoolLines: PIXEL_POOL_SPAWN_LINES.concat(PIXEL_POOL_LINES, PIXEL_POOL_PACK_LINES),
       pixelShelfLines: PIXEL_SHELF_LINES,
@@ -6690,6 +7237,8 @@
         annoy: !!(PIX.annoyUntil && performance.now() < PIX.annoyUntil),
         annoyT: (PIX.annoyUntil && performance.now() < PIX.annoyUntil) ? Math.round(performance.now() - PIX.annoyStart) : 0,
         mischief: !!S.mischief,
+        appAwareness: S.appAwareness !== false,
+        appReact: PIX.lastAppReact ? Object.assign({}, PIX.lastAppReact) : null,
         shelf: !!S.bookshelf,
         pull: !!(PIX.pullUntil && performance.now() < PIX.pullUntil),
         pullT: (PIX.pullUntil && performance.now() < PIX.pullUntil) ? Math.round(performance.now() - PIX.pullStart) : 0,

@@ -17,7 +17,7 @@ talk through whichever companion is active using your own API key.
 
 **[Download the latest release](https://github.com/lekosaya/ai-desktop-girls/releases/latest)** —
 no installer, no admin rights and no dependencies to install. Grab
-`DeepSeek-Moe-v1.19.0-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
+`DeepSeek-Moe-v1.20.0-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
 double-click **`DeepSeek Moe.exe`**.
 
 1. Windows may show *"Windows protected your PC"* the first time because the app isn't code-signed —
@@ -123,6 +123,17 @@ with her own telescope lines. Like Claude's bookshelf it **stays fixed where it 
 (click-through overlay window), she wanders back to it every so often for another look, and you
 can ask her to *Look at the stars 🔭* or *Put telescope away 🔭* from her menu. The telescope is
 remembered between sessions.
+**v1.20.0:** the pixel companions now **notice what you open and react in character** — a local-only
+app-awareness layer. Open her own AI app (Moe → DeepSeek / DeepSeek Harness, Claude → Claude / Claude
+Code, Gemini → Gemini / Google AI Studio) and she gets excited; open another AI (Codex, ChatGPT,
+DeepAI Code, or another companion's app) and she has something to say about your AI choice — in
+**yandere** mode she gets sweetly jealous ("Why are you using Claude instead of me?"), while
+tsundere, kuudere, dandere, himedere and deredere each have their own flavour. She also comments
+when you open a coding tool or terminal ("what are you working on?"), a game, YouTube/Twitch/Netflix,
+or Discord/Reddit and other social apps, and stays quiet during naps, chats, headpats, reading,
+stargazing and duo conversations. Also in the pixel right-click menu and Settings →
+**React to what I'm doing 🖥️**. It reads only the foreground app/window name locally (no screenshots,
+no typing, no network, nothing stored) and can be switched off any time.
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
@@ -153,6 +164,10 @@ remembered between sessions.
 | Gemini startup greeting | Moe and Gemini chatting in pixel mode | Gemini stargazing at her telescope |
 | --- | --- | --- |
 | ![Gemini startup greeting](docs/screenshot-pixel-gemini-greeting.png) | ![Moe and Gemini duo pixel chat](docs/screenshot-pixel-duo-gemini.png) | ![Gemini's pixel telescope](docs/screenshot-pixel-gemini-telescope.png) |
+
+| Moe reacting to DeepSeek opening (app awareness) |
+| --- |
+| ![Moe reacting to DeepSeek](docs/screenshot-pixel-app-react.png) |
 
 | Floating on your desktop | Midnight theme | Pixel pet (walks the bottom of your desktop) |
 | --- | --- | --- |
@@ -261,6 +276,7 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | Spawn bookshelf (Claude, pixel) | Right-click the pixel pet → *Spawn bookshelf 📚* / *Put bookshelf away 📚*; *Pull a new book 📖* walks her to the shelf and pulls one immediately | – |
 | Spawn pool (Moe, pixel) | Right-click the pixel pet → *Spawn pool 🏊* / *Drain pool 🏊*; *Go for a swim 🏊* makes her splash and say a pool line | – |
 | Spawn telescope (Gemini, pixel) | Right-click the pixel pet → *Spawn telescope 🔭* / *Put telescope away 🔭*; *Look at the stars 🔭* walks her to it and starts a stargazing look | – |
+| React to what I'm doing (app awareness, pixel) | Settings → **React to what I'm doing 🖥️**, or right-click the pixel pet → checkbox. On by default; comments in character on the foreground app/game/video site (own AI, rival AI, coding, game, YouTube, social). Local only — reads just the foreground process/title, never screenshots or typing | – |
 | Pixel duo — invite / send home | Right-click the pixel pet → *Invite Claude/Gemini/Moe to pixel mode 🐾*, then *Send Claude/Gemini/Moe home 🏠* to dismiss the guest | – |
 | Pixel duo — chat | Right-click → *Chat with Claude/Gemini/Moe 👋*; when both are spawned they also chat on their own every ~38–60 s | – |
 | Stand on a window (pixel) | Drag the pixel pet onto the top edge / tab of an open window and drop her there; she rides along when it moves and hops down when it closes or you drop her on open desktop | – |
@@ -496,6 +512,46 @@ dist/                    Build output (git-ignored; created by the build script)
   - `pixelState()` adds `shelf`, `pull`, `pullT`, `book`, `bookTitle`, `bookIdx`, `pool`, `swim`,
     `swimT`, `telescope`, `look`, `lookT`, `lookAt`, `atTelescope`, `telescopeDraw` and `prop`
     (`'bookshelf'` / `'pool'` / `'telescope'` / `''`).
+* **App awareness (v1.20.0):**
+  - **Local foreground watcher:** `assets/app-watcher.ps1` is a hidden PowerShell helper started by
+    main only while `winState.pixel` is true and the setting is on. Every ~2 s it reads only the
+    foreground window's process name, description and title via Win32 `GetForegroundWindow` /
+    `GetWindowThreadProcessId` / `GetWindowText` and prints a JSON line when that changes. No
+    screenshots, keystrokes, window content, network calls or disk writes; main kills it when pixel
+    mode ends or the setting is turned off (`ensureAppWatcher` / `stopAppWatcher`; skipped in
+    `--smoke`, where synthetic events are fed straight to the classifier).
+  - **Classifier (`electron/main.js`):** `classifyApp(proc, title, desc)` returns `null` for ignored
+    apps (own `DeepSeek Moe` / Electron windows, Explorer, shell, taskbar, etc.) or
+    `{ category, appId, label, aiId? }`:
+    - `video` / `social` — browser tab titles matched against a small allow-list (YouTube, Twitch,
+      Netflix, Disney+, Prime Video, Hulu, Crunchyroll, Vimeo / Twitter-X, Reddit, TikTok,
+      Instagram, Facebook, Bluesky, Tumblr) plus Discord; generic page titles are never classified.
+    - `ai` — DeepSeek (label *DeepSeek* / *DeepSeek Harness*), Claude (*Claude* / *Claude Code*),
+      Gemini (*Gemini* / *Google AI Studio*), Codex, ChatGPT, and DeepAI Code. AI title matching is
+      skipped for coding IDEs so `claude.js - ... - Visual Studio Code` stays `coding`.
+    - `coding` — VS Code/Cursor/Windsurf/JetBrains/Visual Studio/Sublime/Notepad++/terminals/Git
+      Bash/GitHub Desktop/Postman/Docker Desktop/Vim etc. (by process name or description).
+    - `game` — curated game executables plus well-known game title patterns.
+    `appInfoForPet(pet, info)` adds `own` (her own AI app: Moe→DeepSeek, Claude→Claude,
+    Gemini→Gemini), `rival` (any other AI app) and `companion`.
+  - **Cooldowns + delivery:** `maybeReactToApp(info)` enforces a 45 s global cooldown, 180 s
+    per-category and per-app cooldowns, and sends `pixel-react-app` via `petSend` to the primary
+    pixel pet (and, in duo mode, a follow-up to the buddy 1.5 s later). `appWatchState` records the
+    last checked app / reaction for the smoke test. `moe:app-watch` (preload `desktop.appWatch`)
+    sets `appWatchEnabled`; the reaction command is sent outbound to the renderer.
+  - **Renderer:** `APP_LINES` holds per-companion (`moe`, `claude`, `gemini`) line packs for
+    `aiOwn`, `aiRival`, `coding`, `game`, `video`, `social`, each with base deredere lines and
+    personality overrides (`persona.yandere/rival` includes "Why are you using {app} instead of
+    me?" lines, plus tsundere/kuudere/dandere/himedere variants). `appReactNow(info)` replaces
+    `{app}` with the label, picks the companion/personality pool (`appLinePool`), sets a matching
+    pixel reaction face, calls `pixelSay` for ~3.2 s and stores `PIX.lastAppReact`. It stays quiet
+    while inactive/disabled/sleeping/held/chatting/duo/reading/pulling/stargazing/headpat/eating/
+    mischief/greeting. Main's `pixel-react-app` command calls `appReactNow(..., {source:'main'})`.
+    Settings (`S.appAwareness`, default on, persisted) and the pixel menu checkbox call
+    `applyAppAwareness`, which also syncs `desktop.appWatch`.
+  - **APIs:** `window.Moe.appReact(info)`, `appReactLines(companion, key, personality)`,
+    `getAppAwareness()`, `setAppAwareness(on)`; `pixelState()` adds `appAwareness` and `appReact`
+    (last reaction record); menu payload adds `appAwareness`; `act: 'appAware'`.
 * **World-anchored bookshelf & pixel duo (v1.16.0):**
   - **Fixed bookshelf:** the shelf is no longer painted into Claude's pet canvas while she is away.
     Instead main opens a click-through transparent overlay window (`shelfWin`, 144 × 236,
@@ -869,7 +925,15 @@ The script:
    (the click-through overlay appears at her position with the telescope pixels, she walks to it
    and stargazes with stars + a look line, the overlay stays fixed when she walks away, the menu
    flips to *Put telescope away* + *Look at the stars*, and putting it away closes the overlay and
-   clears the flag), and then switches back to Claude; invokes
+   clears the flag); checks **app awareness** with synthetic foreground apps only (default-on
+   setting + Settings segmented control + persistence, pixel-menu checkbox toggling and stopping the
+   main watcher, reactions for own AI DeepSeek, rival AI Claude as yandere with an "instead of me"
+   line and the companion's name substituted, VS Code coding, a game, YouTube and Discord, all three
+   companions' six line packs plus yandere rival pools, sleeping and disabled suppression, main's
+   classifier for DeepSeek/Harness/Claude/Claude Code/Gemini/Google AI Studio/Codex/ChatGPT/DeepAI
+   Code/VS Code/terminal/games/YouTube/Twitch/Discord/Reddit/ignored apps, own-vs-rival ownership
+   per companion, the real main→renderer `pixel-react-app` path with capture
+   `34-pixel-app-react.png`, and cooldown blocking a repeat), and then switches back to Claude; invokes
    the Claude-only *Read her book 📖* item (her sitting reading pose draws the
    open book pages, the canvas animates over time as the page turns, the reading line shows in her
    bubble, the menu flips to *Stop reading 📖*, and a click stands her back up to the *Read her
@@ -907,14 +971,14 @@ The script:
    `launchAtStartup`), toggles the night theme,
    checks the Settings AI buttons aren't clipped, exercises the ✕ close prompt (tray vs quit options,
    Cancel / ✕ / Esc, Alt+F4 routing, the background option hiding to the tray and showing again),
-   hides/shows to the tray and verifies all 36 checks, saving captures to `docs/`.
+   hides/shows to the tray and verifies all 37 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 
 ### Sharing the portable build with a friend
 
 The easiest way to share is the GitHub **Release** (see the **Download & run** section above):
-the `DeepSeek-Moe-v1.19.0-win32-x64.zip` asset can be downloaded directly from the latest
+the `DeepSeek-Moe-v1.20.0-win32-x64.zip` asset can be downloaded directly from the latest
 release page. Or copy the whole `dist\DeepSeek Moe-win32-x64` folder — Windows 10/11 64-bit, no
 installer, no admin rights and no dependencies to install. The friend extracts it anywhere and runs
 `DeepSeek Moe.exe`; `README.txt` next to the exe has the same quick-start notes:

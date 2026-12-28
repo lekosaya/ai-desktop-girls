@@ -363,10 +363,13 @@ function openPixelMenu(payload) {
     checked: p.id === st.personality,
     click: () => send('personality', p.id),
   }));
+  const isClaude = st.character === 'claude';
   const template = [
     ...(characterItems.length ? [{ label: 'Companion', submenu: characterItems }, { type: 'separator' }] : []),
     { label: 'Boop her 👆', click: () => send('boop') },
-    { label: 'Feed plankton 🦐', click: () => send('feed') },
+    ...(isClaude
+      ? [{ label: 'Headpat her 🤚', click: () => send('headpat') }]
+      : [{ label: 'Feed plankton 🦐', click: () => send('feed') }]),
     { label: st.chatOpen ? 'Close chat 💬' : 'Chat with ' + charName + ' 💬', click: () => send('chat') },
     { label: st.sleeping ? 'Wake her up ☀️' : 'Let her nap 💤', click: () => send('sleep') },
     { type: 'separator' },
@@ -1364,6 +1367,10 @@ async function runSmoke() {
         lastWho: last.who, lastText: last.text,
         lineOk: last.who === 'moe' && (window.Moe.claudeLines.charSwitch || []).includes(last.text),
         promptOk: /You are Claude/.test(prompt) && /orange/i.test(prompt) && /book/i.test(prompt) && /Current outfit: signature Claude outfit/.test(prompt),
+        promptHeadpat: /headpat/i.test(prompt),
+        promptNoPlankton: !/plankton/i.test(prompt),
+        planktonBtnHidden: getComputedStyle(document.querySelector('[data-act="plankton"]')).display === 'none',
+        actionLabels: Array.from(document.querySelectorAll('.action-btn')).filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.textContent.trim()),
       };
       document.querySelector('[data-act="pat"]').click();
       await wait(420);
@@ -1377,6 +1384,51 @@ async function runSmoke() {
       await wait(100);
       document.querySelector('#btnSettingsDone').click();
       await wait(240);
+      // left-click her head in panel/compact mode: head leans toward the cursor, happy eyes + hearts, headpat line
+      const face = document.querySelector('#faceBase').getBoundingClientRect();
+      const hx = face.left + face.width * 0.35, hy = face.top + face.height * 0.12;
+      const host = document.querySelector('#stage-host');
+      const mkp = (type) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 31, pointerType: 'mouse', clientX: hx, clientY: hy, screenX: hx, screenY: hy });
+      const fed0 = S.fed, bond0 = S.bond;
+      host.dispatchEvent(mkp('pointerdown'));
+      host.dispatchEvent(mkp('pointerup'));
+      await wait(330);
+      const hpLast = S.messages[S.messages.length - 1] || {};
+      const patX = parseFloat(document.querySelector('#char').style.getPropertyValue('--pat-x') || '0');
+      const patY = parseFloat(document.querySelector('#char').style.getPropertyValue('--pat-y') || '0');
+      res.claude.headClick = {
+        active: window.Moe.headpatState().active,
+        flag: document.querySelector('#char').dataset.headpat === 'on',
+        patX, patY,
+        leanTowardCursor: patX < -1 && patY < -1,
+        lineOk: hpLast.who === 'moe' && (window.Moe.claudeLines.headpat || []).includes(hpLast.text),
+        bondUp: S.bond > bond0,
+        fedSame: S.fed === fed0,
+        planktonHidden: getComputedStyle(document.querySelector('[data-act="plankton"]')).display === 'none',
+      };
+      await wait(360);
+      // "plankton" in chat no longer feeds Claude: she declines with a headpat line instead
+      const fed1 = S.fed, bond1 = S.bond;
+      window.Moe.sendUserText('plankton');
+      await wait(260);
+      const noLast = S.messages[S.messages.length - 1] || {};
+      res.claude.noPlankton = {
+        lineOk: noLast.who === 'moe' && (window.Moe.claudeLines.noPlankton || []).includes(noLast.text),
+        fedSame: S.fed === fed1,
+        bondUp: S.bond === bond1 + 1,
+        lastText: noLast.text,
+      };
+      await wait(120);
+      const bond2 = S.bond;
+      window.Moe.sendUserText('headpat');
+      await wait(300);
+      const chLast = S.messages[S.messages.length - 1] || {};
+      res.claude.chatHeadpat = {
+        active: window.Moe.headpatState().active,
+        lineOk: chLast.who === 'moe' && (window.Moe.claudeLines.headpat || []).includes(chLast.text),
+        bondUp: S.bond > bond2,
+      };
+      await wait(160);
       return res;
     })()`);
     await capture('17-character-claude.png');
@@ -1394,6 +1446,8 @@ async function runSmoke() {
         moeShown: getComputedStyle(document.querySelector('#hairBack')).display !== 'none' && getComputedStyle(document.querySelector('#bodyG')).display !== 'none' && getComputedStyle(document.querySelector('#tailWrap')).display !== 'none',
         claudeHidden: getComputedStyle(document.querySelector('#claudeBody')).display === 'none' && getComputedStyle(document.querySelector('#claudeHairBack')).display === 'none' && getComputedStyle(document.querySelector('#claudeHairFront')).display === 'none',
         outfitShown: !document.querySelector('#setOutfit').hidden && document.querySelector('#claudeOutfitNote').hidden,
+        planktonBtnShown: getComputedStyle(document.querySelector('[data-act="plankton"]')).display !== 'none',
+        headpatCleared: document.querySelector('#char').dataset.headpat === undefined,
         lastText: last,
         lastLineOk: /Moe is back|miss her|whale/i.test(last) && !/Claude|book/i.test(last),
       };
@@ -1937,6 +1991,35 @@ async function runSmoke() {
       };
     })()`);
     await capture('18-pixel-claude.png');
+    // Claude headpat in pixel mode: left-click her head (not body) makes her
+    // lean her head toward the cursor; no plankton feeding and no nom pose.
+    const pxClaudeHead = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      const S = window.Moe.state;
+      const s0 = window.Moe.pixelState();
+      const r = cv.getBoundingClientRect();
+      const ax0 = 26, ay0 = 10;   // upper-right of her head in art coords
+      const ax = s0.flip ? 38 - ax0 : ax0;
+      const x = r.left + (ax / 38) * r.width;
+      const y = r.top + (ay0 / 48) * r.height;
+      const fed0 = S.fed, bond0 = S.bond;
+      const mk = (type) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 41, pointerType: 'mouse', screenX: 100, screenY: 100, clientX: x, clientY: y });
+      cv.dispatchEvent(mk('pointerdown'));
+      cv.dispatchEvent(mk('pointerup'));
+      await wait(700);
+      const s = window.Moe.pixelState();
+      const last = S.messages[S.messages.length - 1] || {};
+      return {
+        active: s.headPat, leanX: s.headPatLeanX, leanY: s.headPatLeanY, flip: s.flip, clickArtX: ax0,
+        character: s.character, fed: S.fed, fedSame: S.fed === fed0, bondUp: S.bond === bond0 + 1,
+        nom: s.nom, bubble: s.bubble, bubbleText: s.bubbleText,
+        lineOk: s.bubble === true && s.bubbleText === last.text && (window.Moe.claudePixelHeadpatLines || []).includes(s.bubbleText) && last.who === 'moe',
+      };
+    })()`);
+    await capture('19-pixel-claude-headpat.png');
+    await sleep(400);
+    // right-click menu for Claude replaces Feed plankton with Headpat her
     await js(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const cv = document.querySelector('#pixelCanvas');
@@ -1953,22 +2036,27 @@ async function runSmoke() {
     pxClaudeMenu.hasCompanion = pxClaudeMenu.labels.some((l) => /companion/i.test(l));
     pxClaudeMenu.hasChatClaude = pxClaudeMenu.labels.some((l) => /chat with claude/i.test(l));
     pxClaudeMenu.hasOutfit = pxClaudeMenu.labels.some((l) => /^outfit$/i.test(l));
+    pxClaudeMenu.hasFeed = pxClaudeMenu.labels.some((l) => /feed plankton/i.test(l));
+    pxClaudeMenu.hasHeadpat = pxClaudeMenu.labels.some((l) => /headpat her/i.test(l));
     pxClaudeMenu.characterChecked = (pxClaudeMenu.characterItems.find((i) => i.checked) || {}).label || '';
     pxClaudeMenu.characterCount = pxClaudeMenu.characterItems.length;
     pxClaudeMenu.personaCount = pxClaudeMenu.personaItems.length;
     const claudeMenuTpl = (lastPixelMenu && lastPixelMenu.template) || [];
-    const feedClaudeItem = claudeMenuTpl.find((i) => /Feed plankton/i.test(i.label || ''));
-    if (feedClaudeItem && typeof feedClaudeItem.click === 'function') feedClaudeItem.click();
-    await sleep(380);
-    const pxClaudeFeed = await js(`(() => {
+    const headpatClaudeItem = claudeMenuTpl.find((i) => /Headpat her/i.test(i.label || ''));
+    const bondBeforeMenu = await js(`window.Moe.state.bond`);
+    if (headpatClaudeItem && typeof headpatClaudeItem.click === 'function') headpatClaudeItem.click();
+    await sleep(360);
+    const pxClaudeMenuPat = await js(`(() => {
       const S = window.Moe.state;
       const s = window.Moe.pixelState();
       const last = S.messages[S.messages.length - 1] || {};
       return {
-        fed: S.fed, nom: s.nom, character: s.character, bubble: s.bubble, bubbleText: s.bubbleText,
-        lineOk: s.bubble === true && s.bubbleText === last.text && (window.Moe.claudePixelPlanktonLines || []).includes(s.bubbleText) && last.who === 'moe',
+        active: s.headPat, character: s.character, bondUp: S.bond === ${bondBeforeMenu} + 1,
+        fed: S.fed, nom: s.nom, bubbleText: s.bubbleText,
+        lineOk: s.bubble === true && (window.Moe.claudePixelHeadpatLines || []).includes(s.bubbleText) && last.who === 'moe' && last.text === s.bubbleText,
       };
     })()`);
+    await sleep(300);
     await js(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const cv = document.querySelector('#pixelCanvas');
@@ -1980,7 +2068,7 @@ async function runSmoke() {
     const companionItem2 = claudeTpl2.find((i) => /Companion/i.test(i.label || ''));
     const moeMenuItem = companionItem2 && Array.isArray(companionItem2.submenu) ? companionItem2.submenu.find((i) => /DeepSeek Moe/i.test(i.label || '')) : null;
     if (moeMenuItem && typeof moeMenuItem.click === 'function') moeMenuItem.click();
-    await sleep(500);
+    await sleep(520);
     const pxBackMoe = await js(`(() => {
       const S = window.Moe.state;
       const s = window.Moe.pixelState();
@@ -1988,11 +2076,13 @@ async function runSmoke() {
         character: s.character, stateChar: window.Moe.getCharacter(), outfit: s.outfit, brand: document.querySelector('#brandName').textContent,
         bubble: s.bubbleText, stored: (JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}')).character,
         tailHang: s.tailHang, tailClass: document.querySelector('#pixelPet').classList.contains('tail-hang'),
+        headPat: s.headPat,
       };
     })()`);
     pxMenu.claude = pxClaude;
+    pxMenu.claudeHead = pxClaudeHead;
     pxMenu.claudeMenu = pxClaudeMenu;
-    pxMenu.claudeFeed = pxClaudeFeed;
+    pxMenu.claudeMenuPat = pxClaudeMenuPat;
     pxMenu.backMoe = pxBackMoe;
 
     // back to the full panel

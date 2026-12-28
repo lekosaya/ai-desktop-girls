@@ -340,6 +340,20 @@ html[data-character="claude"] .moe-svg { filter: drop-shadow(0 14px 18px rgba(15
 #char[data-character="claude"] .mouths ellipse[fill="#e2526e"] { fill: #d95b63; }
 #char[data-character="claude"] #blushLines { stroke: #ff9a7a; }
 
+/* Claude leans her head toward the cursor when she is given a headpat */
+#claudeHairFront {
+  transform-origin: 210px 276px;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#char[data-headpat="on"] #head,
+#char[data-headpat="on"] #claudeHairFront {
+  transform: translate(var(--pat-x, 0px), var(--pat-y, 0px)) rotate(var(--pat-r, 0deg)) !important;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transform-origin: 210px 276px;
+}
+/* Claude's dock has no plankton interaction — her replacement is the headpat */
+html[data-character="claude"] .action-btn[data-act="plankton"] { display: none; }
+
 @keyframes shadow-pulse {
   0%, 100% { transform: scaleX(1); opacity: 0.16; }
   50% { transform: scaleX(0.97); opacity: 0.13; }

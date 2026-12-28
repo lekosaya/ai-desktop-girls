@@ -24,7 +24,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.9.1';
+  const APP_VERSION = '1.10.0';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -59,7 +59,9 @@
       .replace(/whale/gi, 'book')
       .replace(/🐋/g, '📖')
       .replace(/💙/g, '🧡')
-      .replace(/🌊/g, '📚');
+      .replace(/🌊/g, '📚')
+      .replace(/,\s*Plankton(?:\s*🦐)?/gi, '')
+      .replace(/Plankton(?:\s*🦐)?/gi, 'Headpat');
   }
 
   /* ---------------------------------------------------------------- storage */
@@ -457,8 +459,71 @@
 
   /* ----------------------------------------------------------- head tracking */
   let pointer = { x: 0, y: 0, active: false };
+  const HEADPAT = { until: 0, timer: 0 };
+  function svgPointFromClient(clientX, clientY) {
+    const svg = el.moeSvg;
+    if (!svg || typeof svg.createSVGPoint !== 'function' || typeof svg.getScreenCTM !== 'function') return null;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = clientX; pt.y = clientY;
+    const loc = pt.matrixTransform(ctm.inverse());
+    return { x: loc.x, y: loc.y };
+  }
+  function setHeadpatLean(clientX, clientY) {
+    if (!el.char) return;
+    const loc = svgPointFromClient(clientX, clientY);
+    let px = loc ? loc.x : 210;
+    let py = loc ? loc.y : 100;
+    let dx = px - 210, dy = py - 195;
+    let len = Math.sqrt(dx * dx + dy * dy);
+    if (len < 4) { dx = 0; dy = -1; len = 1; }
+    const ux = dx / len, uy = dy / len;
+    const reach = clamp(len / 65, 0.5, 1);
+    el.char.style.setProperty('--pat-x', (ux * 22 * reach).toFixed(1) + 'px');
+    el.char.style.setProperty('--pat-y', (uy * 16 * reach).toFixed(1) + 'px');
+    el.char.style.setProperty('--pat-r', (ux * 5 * reach).toFixed(2) + 'deg');
+  }
+  function stopVectorHeadpat() {
+    HEADPAT.until = 0;
+    clearTimeout(HEADPAT.timer);
+    if (el.char) {
+      delete el.char.dataset.headpat;
+      el.char.style.removeProperty('--pat-x');
+      el.char.style.removeProperty('--pat-y');
+      el.char.style.removeProperty('--pat-r');
+    }
+  }
+  function startVectorHeadpat(point) {
+    if (!el.char) return;
+    let x = point && Number.isFinite(point.x) ? point.x : null;
+    let y = point && Number.isFinite(point.y) ? point.y : null;
+    if (x === null && pointer.active) { x = pointer.x; y = pointer.y; }
+    if (x === null) {
+      const r = hostRect();
+      x = r.left + r.width / 2;
+      y = r.top + r.height * 0.2;
+    }
+    stopVectorHeadpat();
+    HEADPAT.until = performance.now() + 1900;
+    el.char.dataset.headpat = 'on';
+    setHeadpatLean(x, y);
+    HEADPAT.timer = setTimeout(() => {
+      stopVectorHeadpat();
+      if (pointer.active) updateHead();
+    }, 1900);
+  }
+  /** Is this pointer position on Claude's head (for click-to-headpat in panel/compact)? */
+  function isHeadPoint(clientX, clientY) {
+    const loc = svgPointFromClient(clientX, clientY);
+    if (!loc) return false;
+    const nx = (loc.x - 210) / 132;
+    const ny = (loc.y - 175) / 125;
+    return (nx * nx + ny * ny) <= 1;
+  }
   function onPointerMove(e) {
     pointer.x = e.clientX; pointer.y = e.clientY; pointer.active = true;
+    if (HEADPAT.until && performance.now() < HEADPAT.until) setHeadpatLean(e.clientX, e.clientY);
     updateHead();
   }
   function updateHead() {
@@ -548,6 +613,12 @@
         'More pats please! Moe will purr… wait, Moe\'s a whale! 🐋',
       ],
     },
+    headpat: {
+      mood: 'loved', moodMs: 1900, motion: 'squish', motionDur: 650,
+      sfx: 'heart', fx: () => FX.hearts(8),
+      bond: 1,
+      lines: ['Pat pat~ leaning into your hand! 🧡', 'Headpat received! 🥰'],
+    },
     hug: {
       mood: 'loved', moodMs: 2100, motion: 'sway', motionDur: 960,
       sfx: 'heart', fx: () => FX.hearts(10),
@@ -605,7 +676,29 @@
     },
   };
 
-  function doAction(name) {
+  function claudeNoPlankton() {
+    wake(false);
+    cancelGreeting();
+    flashMood('happy', 1700);
+    playMotion('wiggle', 520);
+    FX.hearts(4);
+    sfx.play('pop');
+    // use Claude's own refusal lines verbatim — localizeCharacter() rewrites
+    // "plankton" to "Headpat" for Moe's personality lines, which would mangle
+    // the deliberate "Plankton? No thanks!" here.
+    const line = pick(CLAUDE_PACK.noPlankton);
+    say(line);
+    if (line) addMessage('moe', line);
+    S.lastAction = Date.now();
+    S.idleSince = Date.now();
+  }
+
+  function doAction(name, opts = {}) {
+    if (name === 'plankton' && isClaude()) name = 'headpat';
+    if (name === 'headpat' && PIX.active && el.body.classList.contains('pixel')) {
+      pixelHeadpatAt(opts.pointer && opts.pointer.x, opts.pointer && opts.pointer.y);
+      return;
+    }
     if (S.cooldowns[name] && Date.now() < S.cooldowns[name]) return;
     wake(false);
     cancelGreeting();
@@ -638,8 +731,9 @@
     if (a.fx) a.fx();
     sfx.play(a.sfx);
 
+    if (name === 'headpat') startVectorHeadpat(opts.pointer || null);
     if (name === 'plankton' && PIX.active) PIX.nomUntil = performance.now() + 1500;
-    const line = lineFrom(name, null, a.lines);
+    const line = name === 'headpat' ? headpatLine() : lineFrom(name, null, a.lines);
     say(line);
     addMessage('moe', line);
     if (a.bond) addBond(a.bond);
@@ -1158,7 +1252,7 @@
       'Could you explain that another way? I promise I\'m paying attention. ✨',
     ],
     help: [
-      'Chat with me, or use the buttons: Pat 🤚, Hug 💞, Boop 👆, Snack 🍡, Plankton 🦐, Play 🎾 and Focus ⏳. I also love compliments, jokes and book facts! 🧡📖',
+      'Chat with me, or use the buttons: Pat 🤚, Hug 💞, Boop 👆, Snack 🍡, Play 🎾 and Focus ⏳ — or click my head for a headpat! I also love compliments, jokes and book facts! 🧡📖',
     ],
     pat: [
       'Ehehe~ right between the pages… I mean, right on the head! 🧡',
@@ -1184,11 +1278,16 @@
       'Nom nom nom… I\'ll need to bookmark this snack. 😋',
       'Snacks taste better when shared — especially over a good book! 🍓',
     ],
-    plankton: [
-      'Plankton? A little taste of the sea with my story — how thoughtful! 🦐📖',
-      'Mmm~ tiny sea snacks! Crunchy like crisp pages. 🫧',
-      'Thank you! I\'ll eat them while I read. 🦐🧡',
-      'Nom nom… tiny, salty, surprisingly delightful! ✨',
+    headpat: [
+      'Oh! Right on the head… let me lean into your hand. 🧡✨',
+      'Pat pat~ Claude leans in a little closer! 🥰📖',
+      'Ehehe… my ribbon is going to come undone. Please continue! 🧡',
+      'That\'s the best chapter of my day! 📖💗',
+      'Mmm~ a headpat between pages… lovely! 🧡✨',
+    ],
+    noPlankton: [
+      'Plankton? I\'m more of a tea-and-books girl — a headpat sounds much nicer! 🤚🧡',
+      'No plankton for this bookworm, thank you! I\'ll happily lean in for a headpat instead. 📖🤚',
     ],
     play: [
       'Wheee! Catch! 🎾',
@@ -1505,6 +1604,14 @@
     }
     return fillVars(localizeCharacter(pick(base)), vars);
   }
+  /** A headpat line: Claude gets her own leaning-in lines, while the other
+      personalities reuse their in-character pat pool. */
+  function headpatLine() {
+    const pack = personaPack();
+    if (pack && Array.isArray(pack.pat) && pack.pat.length) return lineFrom('pat');
+    if (isClaude() && Array.isArray(CLAUDE_PACK.headpat) && CLAUDE_PACK.headpat.length) return lineFrom('headpat');
+    return lineFrom('pat');
+  }
   /** A personality-aware replacement for a base line array (idle/pixel pools). */
   function personaList(key, base) {
     const pack = personaPack();
@@ -1571,11 +1678,17 @@
       if (!S.focus.active) startFocus();
       return { text: lineFrom('focusStart', { dur: S.focusDur }), cmd: true };
     }
-    if (/\b(pat|headpat|head pat|pet|pats)\b/i.test(t)) { doAction('pat'); return null; }
+    if (/\b(pat|headpat|head pat|pet|pats)\b/i.test(t)) { doAction(isClaude() ? 'headpat' : 'pat'); return null; }
     if (/\b(hug|cuddle|squeeze)\b/i.test(t)) { doAction('hug'); return null; }
     if (/\b(boop|bonk|poke)\b/i.test(t)) { doAction('boop'); return null; }
-    if (/\b(plankton|planktons|krill)\b/i.test(t) && !RX.sad.test(t)) { doAction('plankton'); return null; }
-    if (/\bfeed(ing)?\b/i.test(t) && !RX.sad.test(t) && !/\b(snack|snacks|dango|eat|candy|sweet|food)\b/i.test(t)) { doAction('plankton'); return null; }
+    if (/\b(plankton|planktons|krill)\b/i.test(t) && !RX.sad.test(t)) {
+      if (isClaude()) { claudeNoPlankton(); return null; }
+      doAction('plankton'); return null;
+    }
+    if (/\bfeed(ing)?\b/i.test(t) && !RX.sad.test(t) && !/\b(snack|snacks|dango|eat|candy|sweet|food)\b/i.test(t)) {
+      if (isClaude()) { claudeNoPlankton(); return null; }
+      doAction('plankton'); return null;
+    }
     if (/\b(snack|snacks|dango|eat|hungry|food|candy|sweet)\b/i.test(t) && !RX.sad.test(t)) { doAction('snack'); return null; }
     if (/\b(play|game|ball|fetch|toy|bored)\b/i.test(t)) { doAction('play'); return null; }
     if (/\b(dance|spin|twirl)\b/i.test(t)) {
@@ -1944,7 +2057,9 @@
       `${C.prompt} ${outfitText}`,
       localizeCharacter(P.prompt),
       'Format rules: plain text only — no markdown, no bullet lists, no headings, no code blocks. Keep replies short and speakable: usually one to three sentences, because they are shown in a small speech bubble above your head.',
-      'Behaviour: be warm and supportive; comfort the user if they seem sad or stressed. You cannot press buttons, start timers or feed yourself — if the user asks for a focus session or a nap, tell them to use the Focus button or type "start a focus timer" / "take a nap"; if they offer you snacks or plankton, thank them happily (the Plankton button, "plankton" in chat, or the pixel pet\'s right-click menu feeds you plankton). Use the user\'s name naturally when you know it.',
+      'Behaviour: be warm and supportive; comfort the user if they seem sad or stressed. You cannot press buttons, start timers or feed yourself — if the user asks for a focus session or a nap, tell them to use the Focus button or type "start a focus timer" / "take a nap"; ' + (C.outfit
+        ? 'if they offer you snacks or plankton, thank them happily (the Plankton button, "plankton" in chat, or the pixel pet\'s right-click menu feeds you plankton).'
+        : 'if they offer you snacks, thank them happily (the Snack button or "snack" in chat); if they want to pat you, a gentle headpat — clicking your head in panel or pixel mode — makes you lean happily into their hand. You are not a whale and you prefer tea and books to sea snacks.') + ' Use the user\'s name naturally when you know it.',
       `Context: the user's name is "${S.name}". Local time: ${now.toLocaleString()}. You are ${C.name}. Current personality style: ${P.name} (${P.id}). ${C.outfit ? 'Current outfit: ' + O.name + '.' : 'Current outfit: signature Claude outfit.'} Your current mood: ${S.state}; bond level ${S.bond}.`,
     ].join(' ');
   }
@@ -2175,7 +2290,9 @@
     if (el.chatLog) el.chatLog.setAttribute('aria-label', `Conversation with ${C.name}`);
     if (el.chipHi) el.chipHi.textContent = `Hi ${C.name}! 👋`;
     if (el.btnPixel) el.btnPixel.title = `Pixel pet: tiny pixel ${C.name} walks along the bottom of the desktop`;
-    if (el.pixelCanvas) el.pixelCanvas.title = `Pixel ${C.name} — drag her around, click to boop, double-click to chat, right-click for menu`;
+    if (el.pixelCanvas) el.pixelCanvas.title = C.id === 'claude'
+      ? `Pixel ${C.name} — drag her around, click her head for a headpat, click to boop, double-click to chat, right-click for menu`
+      : `Pixel ${C.name} — drag her around, click to boop, double-click to chat, right-click for menu`;
     if (el.closeTitle) el.closeTitle.textContent = `Close ${C.title}?`;
     if (el.closeText) el.closeText.textContent = `Do you want to leave ${C.name} running in the background, or close her completely?`;
     if (el.closeTraySub) el.closeTraySub.textContent = `${C.name} hides in the system tray and keeps running — click the tray icon to bring her back.`;
@@ -2201,6 +2318,7 @@
       el.char.dataset.outfit = S.outfit || 'maid';
     }
     el.html.dataset.character = C.id;
+    stopVectorHeadpat();
     syncCharacterGrid();
     syncCharacterUi();
     saveState();
@@ -2209,6 +2327,7 @@
     }
     if (PIX.active) {
       PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = '';
+      PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
       if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     }
     if (opts.silent) return;
@@ -2608,11 +2727,13 @@
       }
       if (press.dragging && window.desktop && window.desktop.dragMove) window.desktop.dragMove();
     });
-    const finish = () => {
+    const finish = (e) => {
       if (!press) return;
       const wasDrag = press.dragging;
+      const pt = e && Number.isFinite(e.clientX) ? { x: e.clientX, y: e.clientY } : null;
       press = null;
       if (wasDrag) { if (window.desktop && window.desktop.dragEnd) window.desktop.dragEnd(); }
+      else if (isClaude() && pt && isHeadPoint(pt.x, pt.y)) doAction('headpat', { pointer: pt });
       else doAction('pat');
     };
     host.addEventListener('pointerup', finish);
@@ -3027,7 +3148,14 @@
       rect(g, 19, 36, 1, 1, CL.bookDk);
       rect(g, 19, 32, 2, 2, CL.cream);                    // cream ribbon bookmark
     }
+    function pixelHeart(g, x, y, c) {
+      rect(g, x, y, 2, 1, c); rect(g, x + 3, y, 2, 1, c);
+      rect(g, x, y + 1, 5, 1, c);
+      rect(g, x + 1, y + 2, 3, 1, c);
+      rect(g, x + 2, y + 3, 1, 1, c);
+    }
     function claudeHead(g, p) {
+      const pat = !!p.headPat;
       // long wavy side locks framing her face
       const lock = [
         [4, 8], [4, 8], [4, 8], [4, 8], [4, 8], [4, 8], [4, 8],
@@ -3055,7 +3183,11 @@
       const lookDown = !!p.lookDown && !p.blink;
       const gz = (!p.blink && p.gazeH) ? p.gazeH : 0;
       const ey = lookDown ? 21 : 20;
-      if (p.blink) {
+      if (pat) {
+        // happy closed eyes while she leans into a headpat
+        rect(g, 13, 22, 1, 1, CL.out); rect(g, 14, 21, 2, 1, CL.out); rect(g, 16, 22, 1, 1, CL.out);
+        rect(g, 22, 22, 1, 1, CL.out); rect(g, 23, 21, 2, 1, CL.out); rect(g, 25, 22, 1, 1, CL.out);
+      } else if (p.blink) {
         rect(g, 13, 22, 4, 1, CL.out); rect(g, 22, 22, 4, 1, CL.out);
       } else {
         rect(g, 13 + gz, ey, 4, 5, CL.eye); rect(g, 22 + gz, ey, 4, 5, CL.eye);
@@ -3065,10 +3197,13 @@
       }
       // blush + mouth
       const blushY = lookDown ? 26 : 25;
-      rect(g, 12, blushY, 2, 1, CL.blush); rect(g, 24, blushY, 2, 1, CL.blush);
+      if (pat) { rect(g, 12, 25, 2, 2, CL.blush); rect(g, 24, 25, 2, 2, CL.blush); }
+      else { rect(g, 12, blushY, 2, 1, CL.blush); rect(g, 24, blushY, 2, 1, CL.blush); }
       if (p.nom) {
         if (p.nom % 2 === 0) { rect(g, 18, 26, 3, 3, CL.mouth); rect(g, 19, 28, 1, 1, CL.skinSh); }
         else { rect(g, 18, 27, 3, 2, CL.mouth); }
+      } else if (pat) {
+        rect(g, 17, 27, 1, 1, CL.mouth); rect(g, 18, 26, 3, 2, CL.mouth); rect(g, 21, 27, 1, 1, CL.mouth);
       } else if (p.talk) { rect(g, 18, 27, 3, 2, CL.mouth); }
       else { rect(g, 18, 27, 3, 1, CL.mouth); }
       // hair ornament on the viewer's right: orange asterisk flower, black
@@ -3133,10 +3268,24 @@
           rect(g, 25, 34, 3, 1, CL.trim);
         }
       }
-      // neck + head (drawn last so the head sits on the shoulders)
-      rect(g, 18, 30, 2, 2, CL.skinSh);
+      // neck + head (drawn last so the head sits on the shoulders). During a
+      // headpat her head shifts toward the cursor and leans into the hand.
+      const patting = !!p.headPat && !up && !sleepy;
+      const lx = patting ? Math.round(p.headLeanX || 0) : 0;
+      const ly = patting ? Math.round(p.headLeanY || 0) : 0;
+      rect(g, 18 + Math.round(lx / 2), 29 + Math.min(0, ly), 2, 3 + Math.max(0, -ly), CL.skinSh);
+      g.save();
+      if (patting) g.translate(lx, ly);
       claudeHead(g, p);
       g.restore();
+      g.restore();
+      if (patting) {
+        const t = p.headPatT || 0;
+        const bobL = Math.floor((t % 750) / 250);
+        const bobR = Math.floor(((t + 320) % 750) / 250);
+        pixelHeart(g, 5, 11 - bobL, CL.blush);
+        pixelHeart(g, 28, 7 - bobR, CL.blush);
+      }
       if (sleepy) {
         const zc = (p.zz || 0) === 2 ? CL.gold : CL.white;
         zGlyph(g, 28, 5, zc, CL.out);
@@ -3274,6 +3423,7 @@
     outfit: 'maid',
     tailOffset: 0, bodyLift: 0,
     talkUntil: 0, waveUntil: 0, nomUntil: 0, blinkAt: 0, blinkUntil: 0,
+    headPatUntil: 0, headPatStart: 0, headPatPoint: null, headPatLeanX: 0, headPatLeanY: 0, menuPoint: null,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
   };
   const PIXEL_SLEEP_LINES = [
@@ -3387,13 +3537,13 @@
       'oh my— hello! 🧡',
       'picked up again? hehe 🧡',
     ],
-    pixelPlankton: [
-      'plankton!! 🦐 *nom nom*',
-      'mmm~ tiny sea snacks! 🫧',
-      'a little taste of the sea — thank you! 🧡',
-      'nom nom… so smol! 🦐',
-      'plankton between pages~ 🫧',
-      'best. bookmark. ever. 🦐✨',
+    pixelHeadpat: [
+      'pat pat~ leaning in! 🧡',
+      'oh! right there… ✨',
+      'ehehe~ more headpats please! 🥰',
+      'leaning into the pat~ 📖',
+      'that\'s my favourite chapter! 🧡',
+      'mmh~ a headpat between pages! ✨',
     ],
   };
 
@@ -3442,8 +3592,41 @@
 
   /** Feeding her plankton in pixel mode: wakes her, plays the munching
       animation with little teal specks, raises fullness/bond and says a line. */
+  function pixelHeadpatAt(clientX, clientY, opts = {}) {
+    if (!PIX.active) return;
+    wake(false);
+    cancelGreeting();
+    PIX.sleeping = false;
+    PIX.falling = false;
+    PIX.walking = false;
+    PIX.waveUntil = 0;
+    PIX.nomUntil = 0;
+    const now = performance.now();
+    PIX.headPatStart = now;
+    PIX.headPatUntil = now + 1900;
+    if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
+      PIX.headPatPoint = { x: clientX, y: clientY };
+    } else if (!PIX.headPatPoint) {
+      const cv = el.pixelCanvas;
+      const r = cv ? cv.getBoundingClientRect() : null;
+      PIX.headPatPoint = r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height * 0.2 } : null;
+    }
+    const line = pick(personaList('pat', CLAUDE_LISTS.pixelHeadpat));
+    S.lastAction = Date.now();
+    S.idleSince = Date.now();
+    addBond(1);
+    addMessage('moe', line);
+    saveState();
+    refreshStats();
+    pixelSay(line, { duration: 2800 });
+    if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+      try { window.desktop.pixelTouch(); } catch (e) { /* ignore */ }
+    }
+  }
+
   function pixelFeedPlankton() {
     if (!PIX.active) return;
+    if (isClaude()) { pixelHeadpatAt(); return; }
     wake(false);
     cancelGreeting();
     PIX.sleeping = false;
@@ -3484,7 +3667,20 @@
       touch();
       return;
     }
-    if (act === 'feed') { pixelFeedPlankton(); return; }
+    if (act === 'feed') {
+      if (isClaude()) {
+        const pt = PIX.menuPoint;
+        pixelHeadpatAt(pt && pt.x, pt && pt.y);
+      } else {
+        pixelFeedPlankton();
+      }
+      return;
+    }
+    if (act === 'headpat') {
+      const pt = PIX.menuPoint;
+      pixelHeadpatAt(pt && pt.x, pt && pt.y);
+      return;
+    }
     if (act === 'chat') {
       if (PIX.chatOpen) closePixelChat();
       else { PIX.sleeping = false; openPixelChat(); touch(); }
@@ -3568,12 +3764,35 @@
     PIX.tailSway = tailHanging ? Math.round(Math.sin(t / 270) * 3.4) : 0;
     PIX.outfit = claude ? 'claude' : (S.outfit || 'maid');
     const nomming = now < PIX.nomUntil;
+    const patting = claude && !held && !falling && !sleeping && now < PIX.headPatUntil;
+    let headLeanX = 0, headLeanY = 0;
+    if (patting) {
+      const cv = el.pixelCanvas;
+      const r = cv ? cv.getBoundingClientRect() : null;
+      if (r && r.width && r.height && PIX.headPatPoint) {
+        const sx = ((PIX.headPatPoint.x - r.left) / r.width) * PIXEL_ART.W;
+        const sy = ((PIX.headPatPoint.y - r.top) / r.height) * PIXEL_ART.H;
+        const hx = PIX.flip ? PIXEL_ART.W - 19 : 19;
+        let dx = sx - hx, dy = sy - 21;
+        if (PIX.flip) dx = -dx;
+        const len = Math.hypot(dx, dy);
+        if (len < 2.5) { dx = 0; dy = -1; } else { dx /= len; dy /= len; }
+        const prog = clamp((now - PIX.headPatStart) / 140, 0, 1);
+        headLeanX = Math.round(dx * 3.4 * prog);
+        headLeanY = Math.round(dy * 2.3 * prog);
+        if (!headLeanX && !headLeanY && prog > 0.3) headLeanY = -1;
+      }
+    }
+    PIX.headPatLeanX = patting ? headLeanX : 0;
+    PIX.headPatLeanY = patting ? headLeanY : 0;
     // the canvas grows a few extra rows while she hangs upside-down from her tail
     const needRows = tailHanging ? PIXEL_ART.H + TAIL_HANG_EXTRA : PIXEL_ART.H;
     if (el.pixelCanvas && (el.pixelCanvas.height !== needRows || el.pixelCanvas.width !== PIXEL_ART.W)) sizePixelCanvas(needRows);
     const pose = {
       character: claude ? 'claude' : 'moe',
       outfit: claude ? 'claude' : (S.outfit || 'maid'),
+      headPat: patting, headLeanX: PIX.headPatLeanX, headLeanY: PIX.headPatLeanY,
+      headPatT: patting ? (now - PIX.headPatStart) : 0,
       walk: walking, step,
       held: held, fall: falling, sleep: sleeping,
       hang: hanging,
@@ -3632,6 +3851,7 @@
     PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
     PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
     PIX.talkUntil = 0; PIX.waveUntil = 0; PIX.nomUntil = 0; PIX.blinkUntil = 0; PIX.blinkAt = PIX.startedAt + 1700;
+    PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0; PIX.menuPoint = null;
     if (el.pixelBubble) el.pixelBubble.classList.remove('show');
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
@@ -3651,6 +3871,7 @@
     PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
     PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
     PIX.nomUntil = 0;
+    PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0; PIX.menuPoint = null;
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
     if (el.pixelChat) el.pixelChat.hidden = true;
@@ -3761,6 +3982,19 @@
     }
   }
 
+  function isPixelHeadPoint(clientX, clientY) {
+    const cv = el.pixelCanvas;
+    if (!cv) return false;
+    const r = cv.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    const ax = ((clientX - r.left) / r.width) * PIXEL_ART.W;
+    const ay = ((clientY - r.top) / r.height) * PIXEL_ART.H;
+    const ax0 = PIX.flip ? PIXEL_ART.W - ax : ax;
+    const nx = (ax0 - 19) / 15;
+    const ny = (ay - 18.5) / 14.5;
+    return (nx * nx + ny * ny) <= 1;
+  }
+
   /** Dragging the pixel sprite: pick her up, drop her, click to boop. */
   function wirePixelPet() {
     const cv = el.pixelCanvas;
@@ -3803,10 +4037,11 @@
           shiftX = e.clientX - (r.left + r.width / 2);
         }
       }
-      press = { x: e.screenX, y: e.screenY, dragging: false, wasSleeping: PIX.sleeping, grab, shiftX, shiftY };
+      press = { x: e.screenX, y: e.screenY, cx: e.clientX, cy: e.clientY, dragging: false, wasSleeping: PIX.sleeping, grab, shiftX, shiftY };
       PIX.grab = grab;
       PIX.hang = grab === 'ahoge';
       PIX.tailHang = false;   // flips once the drag actually starts (see pointermove)
+      PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       PIX.held = true; PIX.walking = false; PIX.falling = false;
       hidePixelBubble();
@@ -3832,10 +4067,13 @@
       }
       if (press.dragging && window.desktop && window.desktop.dragMove) window.desktop.dragMove();
     });
-    const finish = () => {
+    const finish = (e) => {
       if (!press) return;
       const wasDrag = press.dragging;
       const wasAsleep = press.wasSleeping;
+      const clickX = e && Number.isFinite(e.clientX) ? e.clientX : press.cx;
+      const clickY = e && Number.isFinite(e.clientY) ? e.clientY : press.cy;
+      const wasHead = isClaude() && !wasDrag && isPixelHeadPoint(clickX, clickY);
       press = null;
       PIX.grab = '';
       PIX.hang = false;
@@ -3857,8 +4095,11 @@
           if (wasAsleep) PIX.sleeping = false;
           if (PIX.chatOpen) closePixelChat(); else openPixelChat();
         } else {
-          // a single click boops her — wait a moment in case a second click follows
+          // a single click boops her — wait a moment in case a second click follows.
+          // For Claude, a single click on her head is a headpat instead: she
+          // leans her head toward the cursor with happy eyes and a blush.
           PIX.clickTimer = setTimeout(() => {
+            if (wasHead) { pixelHeadpatAt(clickX, clickY); return; }
             const line = wasAsleep ? pick(personaList('pixelWake', PIXEL_WAKE_LINES)) : pickPixelLine();
             PIX.waveUntil = performance.now() + 900;
             pixelSay(line, { duration: 2600 });
@@ -3867,11 +4108,13 @@
       }
     };
     // right-click opens a native menu of every pixel-pet interaction: boop,
-    // feed plankton, chat, nap/wake, outfits, personality and window actions
+    // feed plankton (Moe) / headpat (Claude), chat, nap/wake, outfits,
+    // personality and window actions
     cv.addEventListener('contextmenu', (e) => {
       if (!PIX.active) return;
       e.preventDefault();
       if (PIX.held || PIX.falling) return;
+      PIX.menuPoint = { x: e.clientX, y: e.clientY };
       if (window.desktop && typeof window.desktop.pixelMenu === 'function') {
         try {
           window.desktop.pixelMenu({
@@ -3898,6 +4141,9 @@
     // is open the whole window is interactive instead (main handles that).
     document.addEventListener('mousemove', (e) => {
       if (!PIX.active || !el.body.classList.contains('pixel')) return;
+      if (PIX.headPatUntil && performance.now() < PIX.headPatUntil && isClaude()) {
+        PIX.headPatPoint = { x: e.clientX, y: e.clientY };
+      }
       if (PIX.held || PIX.falling || PIX.chatOpen) return;
       const r = cv.getBoundingClientRect();
       const inside = r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
@@ -4276,7 +4522,8 @@
       openPixelChat, closePixelChat, pixelSleepLines: PIXEL_SLEEP_LINES, pixelWakeLines: PIXEL_WAKE_LINES,
       pixelPickupLines: PIXEL_PICKUP_LINES, pixelAhogeLines: PIXEL_AHOGE_LINES, pixelTailLines: PIXEL_TAIL_LINES,
       pixelPlanktonLines: PIXEL_PLANKTON_LINES, pixelMenuAction,
-      claudePixelPlanktonLines: CLAUDE_LISTS.pixelPlankton,
+      claudePixelHeadpatLines: CLAUDE_LISTS.pixelHeadpat,
+      headpatState: () => ({ active: performance.now() < HEADPAT.until, until: HEADPAT.until }),
       claudeLines: CLAUDE_PACK,
       applyCharacter,
       pixelState: () => ({
@@ -4285,6 +4532,8 @@
         character: S.character || 'moe',
         hang: !!PIX.hangPose, ahogeGrab: PIX.grab === 'ahoge', tailHang: !!PIX.tailHangPose, tailGrab: PIX.grab === 'tail', lookDown: !!PIX.lookDown, gazeH: PIX.gazeH || 0, tailSway: PIX.tailSway || 0,
         nom: !!(PIX.nomUntil && performance.now() < PIX.nomUntil),
+        headPat: !!(PIX.headPatUntil && performance.now() < PIX.headPatUntil),
+        headPatLeanX: PIX.headPatLeanX || 0, headPatLeanY: PIX.headPatLeanY || 0,
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
         bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
         bubbleText: el.pixelBubble ? el.pixelBubble.textContent : '',

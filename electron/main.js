@@ -4286,9 +4286,12 @@ async function runSmoke() {
       let actWait = 0;
       while (!DUO.active && actWait < 3500) { await sleep(100); actWait += 100; }
       out.started = DUO.active;
+      // Give the conversation its own window: spawning the buddy can eat most
+      // of t0 on slower machines before the first line is even spoken.
+      const tChat = Date.now();
       const seen = [];
       let captured = false;
-      while (Date.now() - t0 < 30000) {
+      while (Date.now() - tChat < 30000) {
         if (DUO.active && DUO.turn) {
           const cur = DUO.turn;
           const speaker = petForChar(cur.who);

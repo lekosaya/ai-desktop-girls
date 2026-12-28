@@ -24,7 +24,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.14.0';
+  const APP_VERSION = '1.15.0';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -87,6 +87,9 @@
     alwaysOnTop: true,
     startCompact: true,
     mischief: false,
+    bookshelf: false,
+    pool: false,
+    book: 0,
     character: 'moe',
     personality: 'deredere',
     outfit: 'maid',
@@ -127,6 +130,9 @@
     S.energy = clamp(Number(S.energy) || 0, 0, 10);
     S.name = String(S.name || 'friend').slice(0, 20);
     S.mischief = !!S.mischief;
+    S.bookshelf = !!S.bookshelf;
+    S.pool = !!S.pool;
+    S.book = Math.round(clamp(Number(S.book) || 0, 0, CLAUDE_BOOKS.length - 1));
     S.focusDur = [15, 25, 45, 60].includes(Number(S.focusDur)) ? Number(S.focusDur) : 25;
     S.character = CHARACTERS.some((c) => c.id === S.character) ? S.character : 'moe';
     S.personality = PERSONALITIES.some((p) => p.id === S.personality) ? S.personality : 'deredere';
@@ -145,6 +151,7 @@
       name: S.name, theme: S.theme, size: S.size, sound: S.sound,
       alwaysOnTop: S.alwaysOnTop, startCompact: S.startCompact,
       mischief: !!S.mischief,
+      bookshelf: !!S.bookshelf, pool: !!S.pool, book: Math.round(Number(S.book) || 0),
       character: S.character, personality: S.personality, outfit: S.outfit,
       bond: S.bond, fed: S.fed, energy: S.energy, focusDur: S.focusDur,
       messages: S.messages.slice(-40), lastSeen: Date.now(),
@@ -2451,6 +2458,7 @@
     if (PIX.held || PIX.falling || PIX.sleeping || PIX.chatOpen || PIX.walking) return;
     if (now < PIX.talkUntil || now < PIX.waveUntil) return;
     if (PIX.headPatUntil && now < PIX.headPatUntil) return;
+    if (PIX.pullUntil && now < PIX.pullUntil) return;
     if (PIX.annoyUntil && now < PIX.annoyUntil) return;
     if (now < PIX.mischiefAt) return;
     PIX.mischiefAt = now + 34000 + Math.random() * 26000;
@@ -2911,6 +2919,74 @@
      The sprite is drawn procedurally on a 38x48 "art pixel" canvas and scaled
      up 4x with image-rendering: pixelated, so every pixel stays crisp.
      ========================================================================= */
+  /* Claude's tiny library for the spawnable pixel bookshelf (v1.15.0): a few
+     philosophy and literature favourites she can pull out one at a time. Each
+     entry also carries the cover palette used for her hugged/reading book. */
+  const CLAUDE_BOOKS = [
+    { id: 'phenomenology', author: 'Hegel', short: 'Phenomenology of Spirit', book: '#e2702c', bookLt: '#f8a35b', bookDk: '#a84618', pageLine: '#d9b48e' },
+    { id: 'logic', author: 'Hegel', short: 'Science of Logic', book: '#3f6f9e', bookLt: '#7ba7cf', bookDk: '#264866', pageLine: '#a9bfd3' },
+    { id: 'right', author: 'Hegel', short: 'Philosophy of Right', book: '#4f8a5b', bookLt: '#87bd92', bookDk: '#2f5b39', pageLine: '#a9cfb2' },
+    { id: 'encyclopaedia', author: 'Hegel', short: 'Encyclopaedia', book: '#8a5aa8', bookLt: '#ba8fd4', bookDk: '#5c3a72', pageLine: '#d3b8e3' },
+    { id: 'history', author: 'Hegel', short: 'Philosophy of History', book: '#c49a3a', bookLt: '#e6c374', bookDk: '#8a6920', pageLine: '#e6d5a8' },
+    { id: 'faust', author: 'Goethe', short: 'Faust', book: '#b04a4a', bookLt: '#dd8383', bookDk: '#772f2f', pageLine: '#e3bcbc' },
+    { id: 'lighthouse', author: 'Woolf', short: 'To the Lighthouse', book: '#3f7f8a', bookLt: '#7fb7c1', bookDk: '#27535b', pageLine: '#b6d6db' },
+    { id: 'prejudice', author: 'Austen', short: 'Pride and Prejudice', book: '#d07a9a', bookLt: '#f0aec4', bookDk: '#954c68', pageLine: '#f0cdd9' },
+    { id: 'critique', author: 'Kant', short: 'Critique of Pure Reason', book: '#5d6b8a', bookLt: '#93a0bd', bookDk: '#3c4660', pageLine: '#bcc4d6' },
+    { id: 'republic', author: 'Plato', short: 'The Republic', book: '#7a8f4a', bookLt: '#aec27c', bookDk: '#50612a', pageLine: '#cfdab2' },
+  ];
+  function currentBook() {
+    const i = Math.round(clamp(Number(S.book) || 0, 0, CLAUDE_BOOKS.length - 1));
+    return CLAUDE_BOOKS[i] || CLAUDE_BOOKS[0];
+  }
+  function bookPullLine(book) {
+    return pick([
+      `pulled "${book.short}" by ${book.author} from my shelf! 📚`,
+      `ooh, ${book.short} by ${book.author} — a new book! 📖`,
+      `"${book.short}" by ${book.author}… this one next! ✨`,
+    ]);
+  }
+  function pixelReadLine() {
+    const book = currentBook();
+    const base = personaList('pixelRead', CLAUDE_LISTS.pixelRead);
+    if (S.bookshelf && Math.random() < 0.55) {
+      return pick([
+        `"${book.short}" — just one more page… 📖`,
+        `${book.author}'s ${book.short}… what a lovely passage! ✨`,
+        `reading "${book.short}" by ${book.author}~ 🧡`,
+        `one more chapter of ${book.short}… 📖`,
+      ]);
+    }
+    return pick(base);
+  }
+  const PIXEL_SHELF_LINES = [
+    'my little bookshelf is here! 📚',
+    'bookshelf deployed — so many books! 📚',
+    'oh! my shelf! what shall i read next? 📖',
+  ];
+  const PIXEL_SHELF_PACK_LINES = [
+    'putting my bookshelf away for now~ 📚',
+    'shelf tucked away! 🧡',
+    'i\'ll keep my bookmark in place~ 📖',
+  ];
+  const PIXEL_POOL_LINES = [
+    'swimming in my little pool~ 🏊',
+    'blub blub~ the water is lovely! 💙',
+    'splash splash! ✨',
+    'just paddling around~ 🐋',
+    'my tail makes a very good rudder! 💙',
+    'pool day, pool day! 🏊',
+    'the little duck says hi! 🦆',
+  ];
+  const PIXEL_POOL_SPAWN_LINES = [
+    'yay, a pool! pool time! 🏊',
+    'inflating my little pool! splash! 💙',
+    'pool\'s open! come paddle with me~ 🏊',
+  ];
+  const PIXEL_POOL_PACK_LINES = [
+    'aww, draining the pool already? 💙',
+    'pool\'s closed… that was refreshing! 🏊',
+    'toweling off my tail~ 🐋',
+  ];
   /* PIXEL-ART-BEGIN (self-contained: palette + draw(ctx, pose) on a 38x48 grid) */
   const PIXEL_ART = (() => {
     const W = 38, H = 48;
@@ -3346,19 +3422,22 @@
       box(g, 20, 30, 2, 2, CL.ribbon, CL.out);
       rect(g, 19, 31, 1, 1, CL.trim);                     // orange brooch
     }
-    function claudeBook(g) {
-      box(g, 14, 33, 10, 6, CL.book, CL.out);             // orange cover
-      rect(g, 15, 34, 8, 4, CL.bookLt);
-      rect(g, 15, 34, 1, 4, CL.bookDk);                   // spine
+    function claudeBook(g, book) {
+      const B = book || CL;
+      box(g, 14, 33, 10, 6, B.book, CL.out);              // cover
+      rect(g, 15, 34, 8, 4, B.bookLt);
+      rect(g, 15, 34, 1, 4, B.bookDk);                    // spine
       rect(g, 23, 34, 1, 4, CL.trimLt);                   // page edge
       rect(g, 18, 35, 2, 2, CL.gold);                     // little asterisk emblem
-      rect(g, 19, 36, 1, 1, CL.bookDk);
+      rect(g, 19, 36, 1, 1, B.bookDk);
       rect(g, 19, 32, 2, 2, CL.cream);                    // cream ribbon bookmark
     }
-    // open book spread across her lap while she sits and reads: orange cover,
-    // two cream pages with text lines, and a little page that lifts and turns
-    // from the right page to the left every couple of seconds
-    function claudeOpenBook(g, readT) {
+    // open book spread across her lap while she sits and reads: cover tinted to
+    // whichever book she pulled off her bookshelf, two cream pages with text
+    // lines, and a little page that lifts and turns from the right page to the
+    // left every couple of seconds
+    function claudeOpenBook(g, readT, book) {
+      const B = book || CL;
       const t = readT || 0;
       const cyc = t % 2400;
       const flip = cyc < 520 ? Math.floor(cyc / 130) : -1;   // 0..3 during a page turn
@@ -3369,7 +3448,7 @@
         [9, 29], [9, 29], [9, 29], [9, 29], [9, 29], [9, 29], [9, 29],
         [10, 28],
         [12, 26],
-      ], 32, CL.book, CL.out);
+      ], 32, B.book, CL.out);
       // cream pages curling up to the spine, with a cream strip peeking at the top
       rect(g, 11, 34, 8, 8, CL.white);
       rect(g, 20, 34, 8, 8, CL.white);
@@ -3377,14 +3456,14 @@
       rect(g, 20, 33, 7, 1, CL.white);
       rect(g, 12, 33, 3, 1, CL.whiteSh);
       rect(g, 23, 33, 3, 1, CL.whiteSh);
-      rect(g, 19, 33, 1, 9, CL.bookDk);                    // spine crease
+      rect(g, 19, 33, 1, 9, B.bookDk);                    // spine crease
       rect(g, 18, 34, 1, 8, CL.whiteSh);                   // page curl near the spine
       rect(g, 20, 34, 1, 8, CL.whiteSh);
       // tiny text lines on the pages
-      rect(g, 12, 36, 5, 1, CL.pageLine); rect(g, 12, 38, 4, 1, CL.pageLine); rect(g, 12, 40, 5, 1, CL.pageLine);
-      rect(g, 21, 36, 5, 1, CL.pageLine); rect(g, 21, 38, 5, 1, CL.pageLine); rect(g, 21, 40, 4, 1, CL.pageLine);
-      // little orange cover corners
-      rect(g, 10, 34, 1, 2, CL.bookDk); rect(g, 28, 34, 1, 2, CL.bookDk);
+      rect(g, 12, 36, 5, 1, B.pageLine); rect(g, 12, 38, 4, 1, B.pageLine); rect(g, 12, 40, 5, 1, B.pageLine);
+      rect(g, 21, 36, 5, 1, B.pageLine); rect(g, 21, 38, 5, 1, B.pageLine); rect(g, 21, 40, 4, 1, B.pageLine);
+      // little cover corners
+      rect(g, 10, 34, 1, 2, B.bookDk); rect(g, 28, 34, 1, 2, B.bookDk);
       // turning page fluttering across the open spread from right to left
       if (flip === 0) blob(g, [[24, 27], [23, 26], [23, 25]], 33, CL.white, CL.out);
       else if (flip === 1) blob(g, [[20, 24], [20, 24], [20, 23], [19, 22]], 32, CL.white, CL.out);
@@ -3432,6 +3511,70 @@
         }
       }
     }
+    /* ---- spawnable pixel props (v1.15.0) ---- */
+    // Claude's little wooden bookshelf (9x25 art px, bottom-left of her scene)
+    // with two coloured spines per shelf and a tiny golden star on top.
+    function drawClaudeShelf(g) {
+      const wood = '#b97748', woodDk = '#8a522e', woodLt = '#ddb07c';
+      box(g, 2, 21, 8, 25, wood, CL.out);                 // frame: outline x1..10, y20..46
+      rect(g, 3, 22, 6, 23, woodDk);                      // dark back panel
+      rect(g, 2, 21, 8, 2, woodLt);                       // top cornice
+      rect(g, 2, 29, 8, 2, woodLt);                       // shelf boards
+      rect(g, 2, 36, 8, 2, woodLt);
+      rect(g, 2, 43, 8, 2, woodLt);
+      rect(g, 2, 23, 1, 20, '#cf9460');                   // lit left stile
+      rect(g, 9, 23, 1, 20, '#8f5a34');                   // shaded right stile
+      const cols = ['#e2702c', '#3f6f9e', '#4f8a5b', '#8a5aa8', '#c49a3a', '#b04a4a', '#3f7f8a', '#d07a9a', '#5d6b8a', '#7a8f4a'];
+      const spine = (x, yTop, yBot, ci) => {
+        rect(g, x, yTop, 2, yBot - yTop + 1, cols[ci % cols.length]);
+        rect(g, x, yTop, 2, 1, '#fff4d8');
+        rect(g, x, yTop + 2, 2, 1, 'rgba(255,255,255,0.38)');
+        rect(g, x, yBot, 2, 1, '#5b3520');
+      };
+      spine(3, 23, 28, 0); spine(5, 22, 28, 1); spine(7, 24, 28, 2);
+      spine(3, 31, 35, 3); spine(5, 32, 35, 4); spine(7, 31, 35, 5);
+      spine(3, 38, 42, 6); spine(5, 38, 42, 7); spine(7, 39, 42, 8);
+      // tiny golden star resting on top
+      rect(g, 5, 18, 2, 1, CL.gold); rect(g, 4, 19, 4, 1, CL.gold); rect(g, 5, 20, 2, 1, CL.gold);
+    }
+    function drawTinyBook(g, x, y, book) {
+      const B = book || CL;
+      box(g, x, y, 3, 5, B.book, CL.out);
+      rect(g, x, y, 1, 5, B.bookLt);
+      rect(g, x + 2, y + 1, 1, 3, CL.white);
+      rect(g, x + 1, y + 2, 1, 1, CL.gold);
+    }
+    // her left arm reaching up to the top shelf, tugging the new book out and
+    // hugging it in (t = ms into the 1.9 s pull)
+    function drawShelfPull(g, t, book) {
+      if (typeof t !== 'number' || t < 0) return;
+      const B = book || CL;
+      if (t < 430) {
+        const u = t / 430;
+        const hx = Math.round(11 - 4 * u), hy = Math.round(35 - 7 * u);
+        box(g, 11 - Math.round(2 * u), 33 - Math.round(2 * u), 2, 2, CL.cream, CL.out);
+        box(g, hx, hy, 3, 3, CL.skin, CL.out);
+        rect(g, hx, hy + 1, 3, 1, CL.cream);              // cuff
+      } else if (t < 1050) {
+        const u = (t - 430) / 620;
+        box(g, 8, 30, 2, 2, CL.cream, CL.out);
+        box(g, 6, 27, 3, 3, CL.skin, CL.out);
+        rect(g, 6, 28, 3, 1, CL.cream);
+        const bx = Math.round(5 + u * 6), by = Math.round(24 + u * 5);
+        drawTinyBook(g, bx, by, B);
+        if (u > 0.68) {
+          rect(g, bx - 2, by, 1, 1, CL.gold); rect(g, bx + 5, by + 2, 1, 1, CL.gold);
+          rect(g, bx + 1, by - 2, 1, 1, CL.trimLt);
+        }
+      } else {
+        const u = Math.min(1, (t - 1050) / 700);
+        const bx = Math.round(10 + u * 3), by = Math.round(29 + u * 3);
+        box(g, Math.round(8 + u * 3), Math.round(30 + u * 2), 2, 2, CL.cream, CL.out);
+        if (u < 0.82) drawTinyBook(g, bx, by, B);
+        if (u > 0.25) pixelHeart(g, 7, Math.round(20 - u * 3), CL.blush);
+      }
+    }
+
     function claudeHead(g, p) {
       const pat = !!p.headPat;
       // long wavy side locks framing her face
@@ -3507,13 +3650,18 @@
       const reading = !!p.read && !up && !sleepy;
       const annoyT = (typeof p.annoy === 'number' && p.annoy >= 0) ? p.annoy : -1;
       const hop = (annoyT >= 500 && annoyT < 720) ? -1 : 0;
+      const book = p.book || CL;
+      const shelf = !!p.shelf;
+      const tx = shelf ? 2 : 0;   // make room for her bookshelf on the left
       const bob = up ? 0 : (p.bob ? 1 : 0);
       const step = p.step || 0;
       const walking = !!p.walk && !sleepy && !reading;
       const liftL = walking && step === 1 ? 1 : 0;
       const liftR = walking && step === 3 ? 1 : 0;
-      if (p.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); }
       g.clearRect(0, 0, W, g.canvas.height);
+      g.save();
+      if (p.flip) { g.translate(W + tx, 0); g.scale(-1, 1); }
+      else if (tx) g.translate(tx, 0);
       // ground shadow stays anchored while the sprite leans; wider while she
       // sits down with her open book spread across her lap
       ellipse(g, 19, 46.6, reading ? 11 : ((walking || sleepy) ? 9 : 8), 1.3, CL.shadow);
@@ -3538,7 +3686,7 @@
       claudeDress(g);
       if (reading) {
         // sitting down with her open book across her lap, arms at its edges
-        claudeOpenBook(g, p.readT || 0);
+        claudeOpenBook(g, p.readT || 0, book);
         box(g, 5, 34, 3, 4, CL.cream, CL.out);            // left puffed sleeve
         box(g, 30, 34, 3, 4, CL.cream, CL.out);           // right puffed sleeve
         rect(g, 6, 35, 2, 1, CL.trim); rect(g, 30, 35, 2, 1, CL.trim);
@@ -3552,7 +3700,7 @@
         box(g, 25, 24, 3, 4, CL.skin, CL.out);
         rect(g, 11, 30, 2, 1, CL.trim); rect(g, 25, 30, 2, 1, CL.trim);
       } else {
-        claudeBook(g);
+        claudeBook(g, book);
         // left arm hugging the book
         box(g, 10, 33, 3, 4, CL.cream, CL.out);
         box(g, 12, 36, 3, 3, CL.skin, CL.out);
@@ -3588,8 +3736,55 @@
         if ((p.zz || 0) >= 1) zGlyph(g, 32, 0, CL.white, CL.out);
       }
       if (p.nom) drawPlanktonBits(g, p.nom);
-      if (p.flip) g.restore();
+      g.restore();   // body placement / flip / bookshelf shift
+      if (shelf) drawClaudeShelf(g);
+      if (typeof p.pull === 'number' && p.pull >= 0) drawShelfPull(g, p.pull, book);
       if (annoyT >= 0) drawMischiefOverlay(g, annoyT, CL.out, CL.gold);
+    }
+
+    /* ---- Moe's spawnable inflatable paddling pool (v1.15.0) ---- */
+    const POOL = {
+      out: '#3a2a44', ring: '#ff9db3', ringLt: '#fff4f8',
+      water: '#6fd3f2', waterDk: '#3fb8dc', waterLt: '#c9f5ff',
+      duck: '#ffe066', duckOut: '#8a5a12', beak: '#ff9a3c',
+    };
+    function drawPoolBack(g) {
+      ellipse(g, 19, 43.4, 15.8, 5.4, POOL.out);
+      ellipse(g, 19, 43.4, 15.0, 4.7, POOL.ring);
+      // white stripes along the inflatable ring's back arc
+      for (const sx of [7, 12, 17, 22, 27, 32]) {
+        const k = Math.max(-0.98, Math.min(0.98, (sx - 19) / 15));
+        const yt = 43.4 - 4.7 * Math.sqrt(1 - k * k);
+        rect(g, sx, Math.round(yt), 2, 2, POOL.ringLt);
+      }
+      // water basin
+      ellipse(g, 19, 43.8, 13.2, 3.9, POOL.waterDk);
+      ellipse(g, 19, 43.8, 12.2, 3.3, POOL.water);
+      rect(g, 10, 42, 8, 1, '#9be6fb');
+      rect(g, 22, 43, 5, 1, '#9be6fb');
+    }
+    function drawPoolFront(g, t) {
+      const tt = t || 0;
+      // front half of the water covers her legs/lower dress while she swims
+      ellipse(g, 19, 44.2, 13.4, 4.4, POOL.out);
+      ellipse(g, 19, 44.2, 12.7, 3.8, POOL.water);
+      // drifting ripple highlights
+      const shift = Math.floor(tt / 150);
+      const rip = [[9, 42, 3], [15, 44, 4], [22, 41, 3], [25, 43, 4], [11, 45, 3], [18, 46, 4], [26, 45, 2]];
+      for (let i = 0; i < rip.length; i++) {
+        const rp = rip[i];
+        const x = 7 + ((rp[0] - 7 + (i % 2 ? shift : -shift) + 52) % 24);
+        rect(g, x, rp[1], rp[2], 1, i % 2 ? POOL.waterLt : '#a5e9fb');
+      }
+      // inflatable pink ring sides framing the water
+      blob(g, [[3, 6], [3, 6], [3, 5], [4, 5], [4, 5], [5, 6]], 41, POOL.ring, POOL.out);
+      blob(g, [[31, 34], [31, 34], [32, 34], [32, 33], [32, 33], [31, 32]], 41, POOL.ring, POOL.out);
+      // little yellow rubber duck bobbing on the left
+      const dy = Math.round(Math.sin((tt + 700) / 260));
+      box(g, 5, 36 + dy, 3, 2, POOL.duck, POOL.duckOut);
+      box(g, 6, 34 + dy, 2, 2, POOL.duck, POOL.duckOut);
+      rect(g, 4, 35 + dy, 1, 1, POOL.beak);
+      rect(g, 7, 34 + dy, 1, 1, POOL.out);
     }
 
     function draw(g, pose) {
@@ -3611,8 +3806,13 @@
       const liftL = walking && step === 1 ? 1 : 0;
       const liftR = walking && step === 3 ? 1 : 0;
       const swing = walking ? [0, 1, 0, -1][step] : 0;
-      if (p.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); }
+      const swimming = !!p.swim && !up && !sleepy;
       g.clearRect(0, 0, W, g.canvas.height);
+      if (p.pool) {
+        drawPoolBack(g);
+        if (!swimming) drawPoolFront(g, p.swimT || 0);
+      }
+      if (p.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); }
       if (tailHang) {
         // picked up by her tail: the tail sits centred at the top of the
         // canvas (fluke at row 0, anchored under the cursor) and is a little
@@ -3658,6 +3858,35 @@
         g.restore();
         drawAhogeHang(g, sway);
         if (p.flip) g.restore();
+        return;
+      }
+      if (swimming) {
+        // paddling in her little pool: she sits lower in the water with her
+        // legs hidden, both arms paddling and her whale tail wagging above
+        // the surface; the front water is drawn afterwards so she looks like
+        // she is really in the pool, plus drifting ripples and a rubber duck
+        const tt = p.swimT || 0;
+        const bobW = Math.round(Math.sin(tt / 200));
+        g.save();
+        g.translate(0, 5 + bobW);
+        drawTail(g, p.tail || 0, false);
+        drawDress(g, outfit);
+        const pad = Math.floor(tt / 230) % 2;
+        box(g, 10 - pad, 33, 2, 4, slv, C.out);
+        box(g, 8 - pad * 2, 34, 3, 2, C.skin, C.out);
+        box(g, 26 + pad, 33, 2, 4, slv, C.out);
+        box(g, 29 + pad * 2, 34, 3, 2, C.skin, C.out);
+        drawCuff(g, 10 - pad, 33, outfit); drawCuff(g, 26 + pad, 33, outfit);
+        rect(g, 18, 30, 2, 2, C.skinSh);
+        drawHead(g, p);
+        g.restore();
+        if (p.flip) g.restore();
+        drawPoolFront(g, tt);
+        // tiny white splashes dancing beside her paddling hands
+        const spl = Math.floor(tt / 240) % 3;
+        rect(g, 6 + spl, 40, 1, 1, '#ffffff'); rect(g, 31 - spl, 40, 1, 1, '#ffffff');
+        if (p.nom) drawPlanktonBits(g, p.nom);
+        if (annoyT >= 0) drawMischiefOverlay(g, annoyT, C.out, outfit === 'magic' ? C.pink : C.eyeSh);
         return;
       }
       // ground shadow
@@ -3726,6 +3955,8 @@
     headPatUntil: 0, headPatStart: 0, headPatPoint: null, headPatLeanX: 0, headPatLeanY: 0, menuPoint: null,
     reading: false, readUntil: 0, readStart: 0, readAt: 0,
     annoyUntil: 0, annoyStart: 0, mischiefAt: 0,
+    pullUntil: 0, pullStart: 0, pullAt: 0, pullBook: 0,
+    poolHoldAt: 0,
     reactUntil: 0, reactFace: null,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
   };
@@ -3974,9 +4205,107 @@
       S.idleSince = Date.now();
     }
     if (opts.line !== false) {
-      pixelSay(pick(personaList('pixelRead', CLAUDE_LISTS.pixelRead)), { duration: 2400 });
+      pixelSay(pixelReadLine(), { duration: 2400 });
     }
     return true;
+  }
+
+  /* ---- spawnable pixel props (v1.15.0): Claude's bookshelf + Moe's pool ---- */
+  function isPixelSwimming(now) {
+    if (!PIX.active || isClaude() || !S.pool) return false;
+    if (PIX.held || PIX.falling || PIX.sleeping || PIX.chatOpen || PIX.walking) return false;
+    if (PIX.nomUntil && now < PIX.nomUntil) return false;
+    if (PIX.annoyUntil && now < PIX.annoyUntil) return false;
+    if (PIX.headPatUntil && now < PIX.headPatUntil) return false;
+    return true;
+  }
+  function pixelPoolLine() { return pick(personaList('pixelPool', PIXEL_POOL_LINES)); }
+
+  /** Spawn / put away Claude's little bookshelf. When it appears she reaches
+      up to pull a new book, then settles down to read it. */
+  function pixelSetBookshelf(on) {
+    on = !!on;
+    S.bookshelf = on;
+    if (!PIX.active) { saveState(); return; }
+    const now = performance.now();
+    wake(false);
+    PIX.sleeping = false;
+    PIX.walking = false;
+    PIX.nomUntil = 0;
+    PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+    PIX.waveUntil = now + 1100;
+    stopPixelRead();
+    PIX.pullUntil = 0; PIX.pullStart = 0;
+    if (on) {
+      PIX.pullAt = now + 700;
+      pixelSay(pick(PIXEL_SHELF_LINES), { duration: 2300 });
+    } else {
+      PIX.pullAt = 0;
+      pixelSay(pick(PIXEL_SHELF_PACK_LINES), { duration: 2200 });
+    }
+    saveState();
+  }
+
+  /** Claude pulls a new book off her bookshelf: a 1.9 s reach / tug / hug
+      animation, a fresh cover colour for her hugged and reading book, a line
+      naming the book, and a reading break scheduled right afterwards. */
+  function startShelfPull(opts = {}) {
+    if (!PIX.active || !isClaude() || !S.bookshelf) return false;
+    if (PIX.held || PIX.falling || PIX.chatOpen || PIX.sleeping) return false;
+    const now = performance.now();
+    if (PIX.pullUntil && now < PIX.pullUntil) return false;
+    stopPixelRead();
+    PIX.nomUntil = 0; PIX.waveUntil = 0;
+    PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+    PIX.reactUntil = 0; PIX.reactFace = null;
+    const cur = Math.round(clamp(Number(S.book) || 0, 0, CLAUDE_BOOKS.length - 1));
+    let next = Math.floor(Math.random() * CLAUDE_BOOKS.length);
+    if (next === cur) next = (next + 1 + Math.floor(Math.random() * (CLAUDE_BOOKS.length - 1))) % CLAUDE_BOOKS.length;
+    S.book = next;
+    saveState();
+    PIX.pullStart = now;
+    PIX.pullUntil = now + 1900;
+    PIX.pullBook = next;
+    PIX.pullAt = now + 24000 + Math.random() * 16000;
+    PIX.readAt = PIX.pullUntil + 2200;   // settle down with the new book afterwards
+    if (window.desktop && typeof window.desktop.pixelHold === 'function') {
+      try { window.desktop.pixelHold(2400); } catch (e) { /* ignore */ }
+    }
+    if (opts.touch) {
+      if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+        try { window.desktop.pixelTouch(); } catch (e) { /* ignore */ }
+      }
+      S.lastAction = Date.now();
+      S.idleSince = Date.now();
+    }
+    pixelSay(bookPullLine(CLAUDE_BOOKS[next]), { duration: 2600 });
+    return true;
+  }
+
+  /** Spawn / drain Moe's little inflatable pool. While it is out she stays at
+      it (main's walker is held) and paddles around inside it. */
+  function pixelSetPool(on) {
+    on = !!on;
+    S.pool = on;
+    if (!PIX.active) { saveState(); return; }
+    const now = performance.now();
+    wake(false);
+    PIX.sleeping = false;
+    PIX.nomUntil = 0;
+    PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+    PIX.waveUntil = now + 1100;
+    if (on) {
+      PIX.walking = false;
+      PIX.poolHoldAt = now + 5000;
+      if (window.desktop && typeof window.desktop.pixelHold === 'function') {
+        try { window.desktop.pixelHold(7000); } catch (e) { /* ignore */ }
+      }
+      pixelSay(pick(PIXEL_POOL_SPAWN_LINES), { duration: 2300 });
+    } else {
+      PIX.poolHoldAt = 0;
+      pixelSay(pick(PIXEL_POOL_PACK_LINES), { duration: 2200 });
+    }
+    saveState();
   }
 
   /** Feeding her plankton in pixel mode: wakes her, plays the munching
@@ -4139,6 +4468,32 @@
       touch();
       return;
     }
+    if (act === 'bookshelf') {
+      if (!isClaude()) return;
+      pixelSetBookshelf(!S.bookshelf);
+      touch();
+      return;
+    }
+    if (act === 'book') {
+      if (!isClaude() || !S.bookshelf) return;
+      touch();
+      startShelfPull({ touch: true });
+      return;
+    }
+    if (act === 'pool') {
+      if (isClaude()) return;
+      pixelSetPool(!S.pool);
+      touch();
+      return;
+    }
+    if (act === 'swim') {
+      if (isClaude() || !S.pool) return;
+      wake(false);
+      PIX.sleeping = false; PIX.nomUntil = 0; PIX.waveUntil = now + 1000;
+      pixelSay(pixelPoolLine(), { duration: 2300 });
+      touch();
+      return;
+    }
     if (act === 'annoy') {
       // tap the taskbar right now: open something (default) or close the
       // foreground app/tab. A real misbehavior only when the toggle is on.
@@ -4163,6 +4518,7 @@
     PIX.waveUntil = 0;
     PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
     PIX.reactUntil = 0; PIX.reactFace = null;
+    if (PIX.pullUntil) { PIX.pullUntil = 0; PIX.pullStart = 0; if (S.bookshelf) PIX.pullAt = performance.now() + 18000 + Math.random() * 10000; }
     PIX.annoyStart = now;
     PIX.annoyUntil = now + 1900;
     if (window.desktop && typeof window.desktop.pixelHold === 'function') {
@@ -4193,8 +4549,15 @@
       return;
     }
     if (PIX.reading) {
-      if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pick(personaList('pixelRead', CLAUDE_LISTS.pixelRead)), { duration: 2200 });
+      if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pixelReadLine(), { duration: 2200 });
       PIX.sayTimer = setTimeout(pixelAmbientSay, 8000 + Math.random() * 6000);
+      return;
+    }
+    if (isPixelSwimming(performance.now())) {
+      if (!PIX.held && !PIX.falling && !PIX.chatOpen) {
+        pixelSay(Math.random() < 0.6 ? pixelPoolLine() : pickPixelLine(), { duration: 2200 });
+      }
+      PIX.sayTimer = setTimeout(pixelAmbientSay, 9000 + Math.random() * 7000);
       return;
     }
     if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pickPixelLine());
@@ -4209,12 +4572,21 @@
     const sleeping = PIX.sleeping && !held && !falling;
     const walking = PIX.walking && !held && !falling && !sleeping;
     const claude = isClaude();
+    const pulling = claude && !held && !falling && !sleeping && !PIX.chatOpen && !!PIX.pullUntil && now < PIX.pullUntil;
+    if (PIX.pullUntil && now >= PIX.pullUntil) { PIX.pullUntil = 0; PIX.pullStart = 0; }
+    if (!claude && PIX.pullUntil) { PIX.pullUntil = 0; PIX.pullStart = 0; }
+    // With her bookshelf out, Claude periodically reaches up, pulls a new book
+    // off the shelf, and settles down to read it.
+    if (claude && S.bookshelf && !pulling && !PIX.reading && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking &&
+        now >= (PIX.pullAt || 0) && now >= PIX.talkUntil && now >= PIX.headPatUntil) {
+      startShelfPull({ auto: true });
+    }
     // Claude occasionally sits down on her own for a reading break when idle,
     // and stands back up / stops reading as soon as anything else happens.
     if (claude) {
       if (PIX.reading && (held || falling || sleeping || PIX.chatOpen || now < PIX.headPatUntil || now >= PIX.readUntil)) {
         stopPixelRead();
-      } else if (!PIX.reading && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking &&
+      } else if (!PIX.reading && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking && !pulling &&
                  now >= PIX.readAt && now >= PIX.talkUntil && now >= PIX.headPatUntil) {
         startPixelRead({ auto: true });
       }
@@ -4224,6 +4596,18 @@
     const reading = claude && PIX.reading && !held && !falling && !sleeping;
     const annoying = !held && !falling && !sleeping && !PIX.chatOpen && !!PIX.annoyUntil && now < PIX.annoyUntil;
     if (S.mischief) pixelMischiefTick(now);
+    // With her pool out, Moe stays put and paddles around in it (main's walker
+    // is held so the whole little pool scene stays in one spot on the desktop).
+    if (!claude && S.pool) {
+      if (now >= (PIX.poolHoldAt || 0)) {
+        PIX.poolHoldAt = now + 5000;
+        if (!PIX.chatOpen && window.desktop && typeof window.desktop.pixelHold === 'function') {
+          try { window.desktop.pixelHold(7000); } catch (e) { /* ignore */ }
+        }
+      }
+    }
+    const swimming = !claude && S.pool && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking &&
+      !(PIX.nomUntil && now < PIX.nomUntil) && !annoying && !(PIX.headPatUntil && now < PIX.headPatUntil);
     const hanging = !claude && held && PIX.hang && !falling;
     const tailHanging = !claude && held && PIX.tailHang && !falling;
     const dangling = hanging || tailHanging;
@@ -4235,8 +4619,8 @@
     // while she is in the air she looks down and glances around; while reading
     // she looks down at her book and her eyes drift left/right across the lines
     const gazeH = pickedUp ? [0, -1, 0, 1][Math.floor(t / 420) % 4]
-      : (reading ? [0, 1, 0, -1][Math.floor((now - PIX.readStart) / 800) % 4] : 0);
-    PIX.flip = PIX.dir > 0;   // mirrored when heading right, so the tail trails behind her (away from the walking direction)
+      : (pulling ? -1 : (reading ? [0, 1, 0, -1][Math.floor((now - PIX.readStart) / 800) % 4] : 0));
+    PIX.flip = PIX.dir > 0 && !pulling;   // mirrored when heading right, so the tail trails behind her (away from the walking direction)
     PIX.hangPose = hanging;
     PIX.tailHangPose = tailHanging;
     if (el.pixelPet) el.pixelPet.classList.toggle('tail-hang', tailHanging);
@@ -4279,6 +4663,12 @@
       headPat: patting, headLeanX: PIX.headPatLeanX, headLeanY: PIX.headPatLeanY,
       headPatT: patting ? (now - PIX.headPatStart) : 0,
       read: reading, readT: reading ? (now - PIX.readStart) : 0,
+      shelf: claude && !!S.bookshelf,
+      pull: pulling ? Math.max(0, Math.round(now - PIX.pullStart)) : -1,
+      book: currentBook(),
+      pool: !claude && !!S.pool,
+      swim: swimming,
+      swimT: t,
       annoy: annoying ? Math.round(now - PIX.annoyStart) : -1,
       walk: walking, step,
       held: held, fall: falling, sleep: sleeping,
@@ -4291,14 +4681,14 @@
       gazeH,
       zz: sleeping ? Math.floor(t / 620) % 3 : 0,
       flip: PIX.flip,
-      armUp: (held || falling) ? (dangling ? null : 'both') : ((waving && !reading && !annoying) ? 'wave' : null),
+      armUp: (held || falling) ? (dangling ? null : 'both') : ((waving && !reading && !annoying && !pulling) ? 'wave' : null),
       // (Claude keeps her book hugged unless both hands are busy being held up)
       waveOff: waving ? (Math.floor(t / 150) % 2 ? 1 : -1) : 0,
       talk: talking && (Math.floor(t / 130) % 2 === 0),
       nom: nomming ? ((Math.floor(now / 140) % 4) + 1) : 0,
       blink: sleeping || now < PIX.blinkUntil,
       bob: sleeping ? ((t % 3200) > 2800 ? 1 : 0) : (walking ? (step % 2 === 1 ? 1 : 0) : ((t % 1900) > 1650 ? 1 : 0)),
-      tail: (held || falling) ? (hanging ? 1 : -2) : (sleeping ? 1 : (walking ? [0, -1, 0, 1][step] : (talking ? [1, 0, -1, 0][Math.floor(t / 190) % 4] : (Math.floor(t / 650) % 4) - 1))),
+      tail: (held || falling) ? (hanging ? 1 : -2) : (swimming ? [0, 1, 0, -1][Math.floor(t / 220) % 4] : (sleeping ? 1 : (walking ? [0, -1, 0, 1][step] : (talking ? [1, 0, -1, 0][Math.floor(t / 190) % 4] : (Math.floor(t / 650) % 4) - 1)))),
     };
     if (PIX.ctx) PIXEL_ART.draw(PIX.ctx, pose);
     // remember where the tail actually sits this frame (wag + body bob/lift), so
@@ -4343,6 +4733,9 @@
     PIX.readAt = PIX.startedAt + 11000 + Math.random() * 6000;
     PIX.annoyUntil = 0; PIX.annoyStart = 0;
     PIX.mischiefAt = PIX.startedAt + 22000 + Math.random() * 16000;
+    PIX.pullUntil = 0; PIX.pullStart = 0; PIX.pullBook = 0;
+    PIX.pullAt = PIX.startedAt + (S.bookshelf ? 5000 : 0);
+    PIX.poolHoldAt = 0;
     PIX.reactUntil = 0; PIX.reactFace = null;
     if (el.pixelBubble) el.pixelBubble.classList.remove('show');
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
@@ -4366,6 +4759,8 @@
     PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0; PIX.menuPoint = null;
     PIX.reading = false; PIX.readUntil = 0; PIX.readStart = 0; PIX.readAt = 0;
     PIX.annoyUntil = 0; PIX.annoyStart = 0;
+    PIX.pullUntil = 0; PIX.pullStart = 0; PIX.pullAt = 0;
+    PIX.poolHoldAt = 0;
     PIX.reactUntil = 0; PIX.reactFace = null;
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
@@ -4540,6 +4935,7 @@
       PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
       stopPixelRead();
       PIX.annoyUntil = 0; PIX.annoyStart = 0;
+      PIX.pullUntil = 0; PIX.pullStart = 0;
       PIX.reactUntil = 0; PIX.reactFace = null;
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       PIX.held = true; PIX.walking = false; PIX.falling = false;
@@ -4626,6 +5022,8 @@
             chatOpen: !!PIX.chatOpen,
             reading: !!PIX.reading,
             mischief: !!S.mischief,
+            bookshelf: !!S.bookshelf,
+            pool: !!S.pool,
             characters: CHARACTERS.map((c) => ({ id: c.id, name: c.title, emoji: c.emoji })),
             outfits: character().outfit ? OUTFITS.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji })) : [],
             personalities: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji })),
@@ -5035,6 +5433,12 @@
       pixelMischiefNow,
       getMischief: () => !!S.mischief,
       setMischief: (on) => applyMischief(on),
+      pixelBooks: CLAUDE_BOOKS.map((b) => ({ id: b.id, author: b.author, short: b.short })),
+      pixelPoolLines: PIXEL_POOL_SPAWN_LINES.concat(PIXEL_POOL_LINES, PIXEL_POOL_PACK_LINES),
+      pixelShelfLines: PIXEL_SHELF_LINES,
+      currentBook: () => currentBook().short,
+      pixelSetBookshelf, pixelSetPool,
+      pixelPullBook: () => startShelfPull({ touch: true }),
       headpatState: () => ({ active: performance.now() < HEADPAT.until, until: HEADPAT.until }),
       faceState: () => ({
         eyes: C.face.eyes, mouth: C.face.mouth, blush: C.face.blush, brows: C.face.brows,
@@ -5059,6 +5463,15 @@
         annoy: !!(PIX.annoyUntil && performance.now() < PIX.annoyUntil),
         annoyT: (PIX.annoyUntil && performance.now() < PIX.annoyUntil) ? Math.round(performance.now() - PIX.annoyStart) : 0,
         mischief: !!S.mischief,
+        shelf: !!S.bookshelf,
+        pull: !!(PIX.pullUntil && performance.now() < PIX.pullUntil),
+        pullT: (PIX.pullUntil && performance.now() < PIX.pullUntil) ? Math.round(performance.now() - PIX.pullStart) : 0,
+        book: currentBook().id, bookTitle: currentBook().short,
+        bookIdx: Math.round(clamp(Number(S.book) || 0, 0, CLAUDE_BOOKS.length - 1)),
+        pool: !!S.pool,
+        swim: isPixelSwimming(performance.now()),
+        swimT: isPixelSwimming(performance.now()) ? Math.round(performance.now() - PIX.startedAt) : 0,
+        prop: isClaude() ? (S.bookshelf ? 'bookshelf' : '') : (S.pool ? 'pool' : ''),
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
         bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
         bubbleText: el.pixelBubble ? el.pixelBubble.textContent : '',

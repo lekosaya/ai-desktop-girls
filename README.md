@@ -45,6 +45,15 @@ toggled any time from her pixel right-click menu (**Read her book 📖** / **Sto
 often she stops and taps the taskbar with a little pixel cursor-and-click-burst animation,
 and either opens an app or a browser tab — or closes the current foreground app/tab — to get your
 attention. It is off by default, rate-limited, and never closes her own window.
+**v1.15.0:** the pixel girls get **spawnable props** from their right-click menus. Claude can spawn
+a little wooden **bookshelf** and reach up to pull out a new book from a small library — several
+works by **Hegel** (*Phenomenology of Spirit*, *Science of Logic*, *Philosophy of Right*,
+*Encyclopaedia*, *Philosophy of History*) plus Goethe's *Faust*, Woolf's *To the Lighthouse*,
+Austen's *Pride and Prejudice*, Kant's *Critique of Pure Reason* and Plato's *The Republic*. Each
+book has its own cover colour, she announces the title, and then sits down to read it. Moe can
+spawn a little inflatable **pool** — she stays put and paddles around in the water with her tail
+wagging, drifting ripples, pink ring sides and a bobbing rubber duck. Each prop is shown only with
+its companion, stays out until you put it away, and is remembered between sessions.
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
@@ -59,6 +68,10 @@ attention. It is off by default, rate-limited, and never closes her own window.
 | Claude reading in pixel mode | Mischief — tapping the taskbar for attention |
 | --- | --- |
 | ![Claude reading in pixel mode](docs/screenshot-pixel-claude-reading.png) | ![Pixel mischief](docs/screenshot-pixel-mischief.png) |
+
+| Claude's spawnable bookshelf | Moe's spawnable paddling pool |
+| --- | --- |
+| ![Claude's pixel bookshelf](docs/screenshot-pixel-bookshelf.png) | ![Moe's pixel pool](docs/screenshot-pixel-pool.png) |
 
 | Floating on your desktop | Midnight theme | Pixel pet (walks the bottom of your desktop) |
 | --- | --- | --- |
@@ -113,7 +126,7 @@ whale icon in the system tray.
 | 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack, feed her plankton or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. For **Claude**, left-clicking her **head** gives her a headpat instead: her head tilts and leans toward your cursor with happy closed eyes, a blush, floating hearts and a special headpat line (her dock has no Plankton button, and saying "plankton" in chat gets a polite "I'm more of a tea-and-books girl — headpat instead!"). | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
 | 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
 | 🎭 **Personality menu** — in **Settings → Personality** pick which kind of *dere* Moe is: **Deredere** (the default: sweet, sunny, openly affectionate classic Moe), **Tsundere** (prickly outside, soft inside, "b-baka!"), **Kuudere** (cool, calm, deadpan and quietly caring), **Dandere** (shy, stammering, easily flustered), **Himedere** (a princess who expects praise and headpats) or **Yandere** (sweetly, comically obsessive). Her choice is remembered and switches her voice everywhere: offline chat replies, the dock buttons (pat/hug/boop/snack/plankton/play — for Claude plankton is replaced by headpat), idle murmurs, the greeting, pixel-pet babble/pickup/wake/sleep lines, plankton lines for Moe and headpat lines for Claude, and the AI system prompt when AI chat is on. **She also wears each dere's own resting facial expression and interaction reactions** (Tsundere's fake-annoyed "Hmph" pout with narrowed averted eyes and angled brows — including an annoyed glare when booped and a mega-blushing flustered pout for pats/hugs — Kuudere's cool half-lidded deadpan with no blush, Dandere's worried brows, huge blush and wavy mouth, Himedere's smug half-lidded eyes, arched brow and cat-smirk, Yandere's heart-highlight eyes and fang-y grin) in chat mode, while big emotional reactions (happy, loved, excited, wince, sleep) still show the shared expressions. On the pixel pet the **classic chibi pixel eyes always stay the same**; personality and reactions change her mouth and blush (plus her body motion), and smiling/closing her eyes for a headpat. Switching plays an in-character line so you hear the new voice straight away. | 🚪 **Close prompt** — clicking the ✕ in the title bar (or pressing Alt+F4 / the taskbar close button) asks whether to **leave Moe running in the background** (she hides in the system tray and keeps going) or to **close her completely**, with Cancel / `Esc` to back out. In pixel-pet mode Alt+F4 shows the same choice as a native dialog. |
-| 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks and plankton keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: she says one of her pickup lines when you lift her, her eyes look down and glance around while she's in the air, and when you drop her she floats back down to the bottom. Grab her **by her ahoge** (the loose strand on top of her head) and she instead dangles from it — the ahoge stretches, her body hangs below and sways, her legs dangle — with her own set of ahoge complaints. Grab her **by her whale tail** and she flips upside down instead: her tail is centred above her as the handle — a little longer than her normal tail and clearly visible from the fluke under the cursor down to her feet — and her whole body hangs below it feet-up, swinging from side to side like a pendulum while she protests with a handful of tail lines. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. **Right-click her** for a menu of every pixel interaction: boop her, feed her plankton (Moe: she munches with little teal specks drifting toward her mouth), chat, let her nap or wake her up, pick an outfit or personality, open the full panel, or hide her to the tray. Switch on **Settings → Annoy me for attention 😜** (or tick it in that menu) and she will also occasionally stop, tap the taskbar with a little cursor-click animation and open an app or browser tab — or close the current foreground app/tab — to get your attention (off by default; *Tap the taskbar now 👆* in that menu triggers it immediately). Only the sprite itself catches the mouse — the space around her is click-through. When **Claude** is the active companion the pixel pet is drawn as her own orange-haired sprite (amber eyes, cream & orange dress, black bow + orange asterisk flower, hugging her book, with wave poses); her tail/ahoge grabs are disabled since she has neither, so she is simply picked up and set down with her own pickup lines. Her pixel menu swaps *Feed plankton* for *Headpat her*, and **left-clicking her head** (rather than her body) gives her a headpat: her whole body (book, dress, hair and head together) leans toward the cursor, her eyes close happily, she blushes with tiny floating pixel hearts and says a headpat line; double-clicking her head still opens the mini chat, and clicking her body still boops her. There is no plankton eating or nom pose for Claude. |
+| 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks and plankton keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: she says one of her pickup lines when you lift her, her eyes look down and glance around while she's in the air, and when you drop her she floats back down to the bottom. Grab her **by her ahoge** (the loose strand on top of her head) and she instead dangles from it — the ahoge stretches, her body hangs below and sways, her legs dangle — with her own set of ahoge complaints. Grab her **by her whale tail** and she flips upside down instead: her tail is centred above her as the handle — a little longer than her normal tail and clearly visible from the fluke under the cursor down to her feet — and her whole body hangs below it feet-up, swinging from side to side like a pendulum while she protests with a handful of tail lines. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. **Right-click her** for a menu of every pixel interaction: boop her, feed her plankton (Moe: she munches with little teal specks drifting toward her mouth), chat, let her nap or wake her up, pick an outfit or personality, open the full panel, or hide her to the tray. Switch on **Settings → Annoy me for attention 😜** (or tick it in that menu) and she will also occasionally stop, tap the taskbar with a little cursor-click animation and open an app or browser tab — or close the current foreground app/tab — to get your attention (off by default; *Tap the taskbar now 👆* in that menu triggers it immediately). With Claude you can also *Spawn bookshelf 📚* — a little wooden shelf beside her that she reaches up to and pulls new books from (Hegel, Goethe, Woolf, Austen, Kant, Plato…), each with its own cover colour and title line before she sits down to read it. With Moe you can *Spawn pool 🏊* — an inflatable paddling pool she stays in and swims around, with ripples, her tail wagging and a rubber duck (props stay out until put away and are remembered between sessions). Only the sprite itself catches the mouse — the space around her is click-through. When **Claude** is the active companion the pixel pet is drawn as her own orange-haired sprite (amber eyes, cream & orange dress, black bow + orange asterisk flower, hugging her book, with wave poses); her tail/ahoge grabs are disabled since she has neither, so she is simply picked up and set down with her own pickup lines. Her pixel menu swaps *Feed plankton* for *Headpat her*, and **left-clicking her head** (rather than her body) gives her a headpat: her whole body (book, dress, hair and head together) leans toward the cursor, her eyes close happily, she blushes with tiny floating pixel hearts and says a headpat line; double-clicking her head still opens the mini chat, and clicking her body still boops her. There is no plankton eating or nom pose for Claude. |
 | 🧥 **Outfit menu** — in **Settings → Outfit** dress Moe up: **Classic Maid** (the default navy dress, white apron and frilly headdress), **Cozy Winter** (a warm cream duffle jacket with fluffy fur trim and wooden toggles, coral scarf and a big blue pompom beanie that covers her ahoge), **Summer Breeze** (a wide straw sun hat with a sky-blue ribbon and a white & sky-blue sundress — the hat hides her ahoge too) or **Magical Girl** (a pink starry dress with a golden star tiara and wing clips, a big back bow, a pink brooch bow and a star wand that waves with her arm). Switching outfits swaps just her clothes — hair, fin ears, tail and expressions stay — plays an outfit line, is remembered in your local save and is mentioned to the AI chat model. The **pixel pet wears the chosen outfit too** (mini beanie + coat, sun hat + sundress, magical dress + wand); **right-click the pixel pet** to pick her outfit (and personality) right there from the pixel menu. The outfit picker is Moe-only: Claude wears her signature cream & orange dress in every mode. | 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. |
 | ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (the active companion's persona prompt — including the personality you picked — your name and recent chat history go along with them) and shown in her speech bubble. Switching between Moe and Claude swaps the system prompt too, so the model answers as Claude when she is on screen. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
 
@@ -157,6 +170,8 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | Headpat (Claude) | Left-click her **head** in panel/compact mode or on the pixel pet, or say "pat" / "headpat" in chat; pixel right-click → *Headpat her* | `P` / `K` |
 | Read her book (Claude, pixel) | Right-click the pixel pet → *Read her book 📖* / *Stop reading 📖* (she also sits down to read on her own when idle; a click or drag stands her back up) | – |
 | Annoy me for attention (pixel) | Settings → **Annoy me for attention 😜**, or right-click the pixel pet → checkbox / *Tap the taskbar now 👆* | – |
+| Spawn bookshelf (Claude, pixel) | Right-click the pixel pet → *Spawn bookshelf 📚* / *Put bookshelf away 📚*; *Pull a new book 📖* pulls one immediately | – |
+| Spawn pool (Moe, pixel) | Right-click the pixel pet → *Spawn pool 🏊* / *Drain pool 🏊*; *Go for a swim 🏊* makes her splash and say a pool line | – |
 | Focus timer on/off | Focus button (right-click to change length) | `F` |
 | Chat | "💬 Chat" button or tray menu | – |
 | Compact ↔ full panel | `◀` / `Esc` | `C` |
@@ -322,6 +337,34 @@ dist/                    Build output (git-ignored; created by the build script)
   `mischiefHistory` (it never opens or closes real windows), and `pixelState()` reports `annoy`,
   `annoyT` and `mischief`; the pixel menu also gains the checkbox **Annoy me for attention 😜** and
   **Tap the taskbar now 👆** (`act: 'annoy'`, opens something immediately).
+* **Pixel props — spawnable bookshelf & pool (v1.15.0):** per-companion props from the pixel menu,
+  persisted as `S.bookshelf` / `S.pool` (plus `S.book`, the index of Claude's current book) and
+  mirrored to the menu payload (`bookshelf`, `pool`).
+  - **Claude's bookshelf:** `CLAUDE_BOOKS` lists ten books (five Hegel works, *Faust*, *To the
+    Lighthouse*, *Pride and Prejudice*, *Critique of Pure Reason*, *The Republic*) with short title,
+    author and cover palette (`book`, `bookLt`, `bookDk`, `pageLine`). `pixelSetBookshelf(on)`
+    toggles `S.bookshelf`; `startShelfPull()` picks a different book, sets a 1.9 s pull window
+    (`PIX.pullUntil`/`PIX.pullStart`, `pixelState().pull`/`pullT`), says a title line
+    (`bookPullLine`), and schedules a reading break right afterwards. `PIXEL_ART` draws the wooden
+    shelf (`drawClaudeShelf`, 9 × 25 art px on the left with coloured spines and a little gold
+    star), shifts Claude 2 px right (`tx`) to make room, and plays `drawShelfPull` (reach → tug a
+    tiny book out with sparkles → hug it in with a heart). Her hugged and open books use
+    `currentBook()`'s cover palette, and reading / ambient lines (`pixelReadLine`) sometimes name
+    the book. With the shelf out she repeats the pull every 24–40 s and reads the book she picked.
+    Menu items: **Spawn bookshelf 📚** / **Put bookshelf away 📚**, and **Pull a new book 📖**
+    (`act: 'bookshelf'` / `'book'`).
+  - **Moe's pool:** `pixelSetPool(on)` toggles `S.pool`; while it is on, the renderer keeps main's
+    walker held (`pixelHold` every 5 s) so the scene stays in one spot, and `isPixelSwimming()` is
+    true whenever she is not held, falling, sleeping, chatting, walking, nomming or busy with a
+    headpat or mischief. `PIXEL_ART` draws the inflatable pool behind her (`drawPoolBack`), sits her
+    lower in the water without legs while paddling both arms and wagging her tail above the surface,
+    then overlays the front water with drifting ripple highlights, inflatable pink ring sides and a
+    bobbing rubber duck (`drawPoolFront`). Pool lines (`PIXEL_POOL_LINES`, with the spawn / pack
+    lines, exposed together as `pixelPoolLines`) are used for the spawn / swim / ambient chatter.
+    Menu items: **Spawn pool 🏊**
+    / **Drain pool 🏊**, and **Go for a swim 🏊** (`act: 'pool'` / `'swim'`).
+  - `pixelState()` adds `shelf`, `pull`, `pullT`, `book`, `bookTitle`, `bookIdx`, `pool`, `swim`,
+    `swimT` and `prop` (`'bookshelf'` / `'pool'` / `''`).
 * **Personalities** – `PERSONALITIES` in `app.js` lists the six dere types (id, name, emoji, blurb
   and the paragraph used for the optional AI chat system prompt). They apply to both companions:
   for Claude, every pack line is run through `localizeCharacter()`, her deredere pools are
@@ -601,16 +644,22 @@ The script:
    end-to-end, invokes the Claude-only *Read her book 📖* item (her sitting reading pose draws the
    open book pages, the canvas animates over time as the page turns, the reading line shows in her
    bubble, the menu flips to *Stop reading 📖*, and a click stands her back up to the *Read her
-   book* label), switches back to Moe through the same submenu, turns on *Annoy me for attention*
+   book* label) and spawns her bookshelf from the *Spawn bookshelf 📚* menu item (wooden shelf
+   pixels drawn, she shifts over, pulls out a different book from the ten-book library with a pull
+   animation and a title line, the menu offers *Put bookshelf away* + *Pull a new book*, and putting
+   it away clears the persisted flag), switches back to Moe through the same submenu, turns on *Annoy me for attention*
    (the setting and localStorage save, the right-click menu shows the checked item, her pixel
    taskbar-tap animation draws with a mischief line in her bubble, main's simulated open action is
-   recorded, and turning it off blocks further mischief), naps in place when the nap timer fires and wakes on click with a wake-up
+   recorded, and turning it off blocks further mischief), spawns Moe's pool from *Spawn pool 🏊*
+   (water/pink-ring/duck pixels drawn, she stays put and paddles — animation frames differ, a pool
+   line shows, the menu offers *Go for a swim* + *Drain pool*, and draining clears the persisted
+   flag), naps in place when the nap timer fires and wakes on click with a wake-up
    line, and that double-clicking her opens the mini chat box above her — window grown upward around
    her, input focused, a message sent and answered in the box without leaving pixel mode — and
    closes back to the exact pet window; the panel is restored afterwards), toggles the night theme,
    checks the Settings AI buttons aren't clipped, exercises the ✕ close prompt (tray vs quit options,
    Cancel / ✕ / Esc, Alt+F4 routing, the background option hiding to the tray and showing again),
-   hides/shows to the tray and verifies all 25 checks, saving captures to `docs/`.
+   hides/shows to the tray and verifies all 27 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 

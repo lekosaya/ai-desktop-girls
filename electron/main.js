@@ -486,8 +486,14 @@ function openPixelMenu(payload) {
       ? [
           { label: 'Headpat her 🤚', click: () => send('headpat') },
           { label: st.reading ? 'Stop reading 📖' : 'Read her book 📖', click: () => send('read') },
+          { label: st.bookshelf ? 'Put bookshelf away 📚' : 'Spawn bookshelf 📚', click: () => send('bookshelf') },
+          ...(st.bookshelf ? [{ label: 'Pull a new book 📖', click: () => send('book') }] : []),
         ]
-      : [{ label: 'Feed plankton 🦐', click: () => send('feed') }]),
+      : [
+          { label: 'Feed plankton 🦐', click: () => send('feed') },
+          { label: st.pool ? 'Drain pool 🏊' : 'Spawn pool 🏊', click: () => send('pool') },
+          ...(st.pool ? [{ label: 'Go for a swim 🏊', click: () => send('swim') }] : []),
+        ]),
     { label: st.chatOpen ? 'Close chat 💬' : 'Chat with ' + charName + ' 💬', click: () => send('chat') },
     { label: st.sleeping ? 'Wake her up ☀️' : 'Let her nap 💤', click: () => send('sleep') },
     {
@@ -518,6 +524,8 @@ function openPixelMenu(payload) {
     chatOpen: !!st.chatOpen,
     reading: !!st.reading,
     mischief: !!st.mischief,
+    bookshelf: !!st.bookshelf,
+    pool: !!st.pool,
     character: st.character || '',
     outfit: st.outfit || '',
     personality: st.personality || '',
@@ -2379,6 +2387,67 @@ async function runSmoke() {
       await wait(240);
       return true;
     })()`), ((lastPixelMenu && lastPixelMenu.labels) || []).find((l) => /Read her book/i.test(l)) || '');
+    // ---- Claude's spawnable bookshelf: spawn it from her pixel menu, watch
+    // her reach up and pull out a brand-new book (Hegel & friends), check the
+    // new cover colour + title line and put the shelf away again
+    const shelfBookBefore = await js(`window.Moe.pixelState().book`);
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    const shelfTpl = (lastPixelMenu && lastPixelMenu.template) || [];
+    const shelfMenuItem = shelfTpl.find((i) => /Spawn bookshelf/i.test(i.label || ''));
+    pxRead.bookshelf = { hasSpawnItem: !!shelfMenuItem, bookBefore: shelfBookBefore };
+    if (shelfMenuItem && typeof shelfMenuItem.click === 'function') shelfMenuItem.click();
+    await sleep(2950);
+    pxRead.bookshelf.state = await js(`(() => {
+      const S = window.Moe.state;
+      const s = window.Moe.pixelState();
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      const books = window.Moe.pixelBooks || [];
+      const cv = document.querySelector('#pixelCanvas');
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let wood = 0;
+      const shelfCols = [[185, 119, 72], [138, 82, 46], [221, 176, 124], [207, 148, 96], [143, 90, 52]];
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 200) continue;
+        if (shelfCols.some((c) => d[i] === c[0] && d[i + 1] === c[1] && d[i + 2] === c[2])) wood++;
+      }
+      const book = books.find((b) => b.id === s.book) || {};
+      return {
+        shelf: s.shelf, storedShelf: stored.bookshelf === true, prop: s.prop,
+        pull: s.pull, pullT: s.pullT, book: s.book, bookTitle: s.bookTitle,
+        changed: s.book !== ${JSON.stringify(shelfBookBefore)}, bookKnown: !!book.id,
+        bubble: s.bubbleText,
+        lineOk: s.bubble === true && (s.bubbleText.includes(s.bookTitle) || s.bubbleText.includes(book.author || '')),
+        wood: wood, books: books.length, hegel: books.filter((b) => b.author === 'Hegel').length,
+        reading: s.reading, held: s.held, pixel: document.body.classList.contains('pixel'),
+      };
+    })()`);
+    await capture('24-pixel-claude-bookshelf.png');
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    pxRead.bookshelf.putLabel = ((lastPixelMenu && lastPixelMenu.labels) || []).find((l) => /Put bookshelf away/i.test(l)) || '';
+    pxRead.bookshelf.pullLabel = ((lastPixelMenu && lastPixelMenu.labels) || []).find((l) => /Pull a new book/i.test(l)) || '';
+    const shelfTpl2 = (lastPixelMenu && lastPixelMenu.template) || [];
+    const shelfOffItem = shelfTpl2.find((i) => /Put bookshelf away/i.test(i.label || ''));
+    if (shelfOffItem && typeof shelfOffItem.click === 'function') shelfOffItem.click();
+    await sleep(380);
+    pxRead.bookshelf.off = await js(`(() => {
+      const s = window.Moe.pixelState();
+      return {
+        shelf: s.shelf, stored: JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}').bookshelf === true,
+        prop: s.prop, pull: s.pull, reading: s.reading, character: s.character,
+      };
+    })()`);
     await sleep(120);
     await js(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2440,6 +2509,71 @@ async function runSmoke() {
       await wait(140);
       const s = window.Moe.pixelState();
       return { mischief: s.mischief, stored: JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}').mischief, blocked: window.Moe.pixelMischiefNow('open') };
+    })()`);
+    // ---- Moe's spawnable pool: spawn it from her pixel menu, she sits in the
+    // water paddling with ripples + a rubber duck, then drain it again
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    const poolTpl = (lastPixelMenu && lastPixelMenu.template) || [];
+    const poolMenuItem = poolTpl.find((i) => /Spawn pool/i.test(i.label || ''));
+    pxMenu.pool = { hasSpawnItem: !!poolMenuItem };
+    if (poolMenuItem && typeof poolMenuItem.click === 'function') poolMenuItem.click();
+    await sleep(620);
+    pxMenu.pool.state = await js(`(() => {
+      const S = window.Moe.state;
+      const s = window.Moe.pixelState();
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      const cv = document.querySelector('#pixelCanvas');
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let water = 0, pink = 0, yellow = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
+        if (a < 200) continue;
+        if (r === 111 && g === 211 && b === 242) water++;
+        if (r === 255 && g === 157 && b === 179) pink++;
+        if (r === 255 && g === 224 && b === 102) yellow++;
+      }
+      return {
+        pool: s.pool, storedPool: stored.pool === true, prop: s.prop, character: s.character,
+        swim: s.swim, swimT: s.swimT, bubble: s.bubbleText,
+        lineOk: s.bubble === true && (window.Moe.pixelPoolLines || []).includes(s.bubbleText),
+        water: water, pink: pink, yellow: yellow, pixel: document.body.classList.contains('pixel'),
+        walking: s.walking, held: s.held,
+      };
+    })()`);
+    await capture('25-pixel-moe-pool.png');
+    pxMenu.pool.anim = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      const frames = new Set();
+      for (let i = 0; i < 8; i++) { frames.add(cv.toDataURL()); await wait(150); }
+      const s = window.Moe.pixelState();
+      return { distinct: frames.size, stillSwimming: s.swim === true && s.walking === false };
+    })()`);
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    pxMenu.pool.swimLabel = ((lastPixelMenu && lastPixelMenu.labels) || []).find((l) => /Go for a swim/i.test(l)) || '';
+    pxMenu.pool.drainLabel = ((lastPixelMenu && lastPixelMenu.labels) || []).find((l) => /Drain pool/i.test(l)) || '';
+    const poolTpl2 = (lastPixelMenu && lastPixelMenu.template) || [];
+    const poolOffItem = poolTpl2.find((i) => /Drain pool/i.test(i.label || ''));
+    if (poolOffItem && typeof poolOffItem.click === 'function') poolOffItem.click();
+    await sleep(420);
+    pxMenu.pool.off = await js(`(() => {
+      const s = window.Moe.pixelState();
+      return {
+        pool: s.pool, stored: JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}').pool === true,
+        prop: s.prop, swim: s.swim, character: s.character,
+      };
     })()`);
     pxMenu.backMoe = pxBackMoe;
 

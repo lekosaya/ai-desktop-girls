@@ -737,30 +737,60 @@
           </g>
         </g>
 
-        <!-- long white shirt sleeves bent up so both hands hold the overall
-             straps at the sides of the bib, keeping the tie and G patch visible -->
-        <g id="geminiArmL" fill="none" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M150 314 C 120 332 102 366 120 396 C 136 422 166 382 176 348" stroke="#2b3a63" stroke-width="42"/>
-          <path d="M150 314 C 120 332 102 366 120 396 C 136 422 166 382 176 348" stroke="#fdfeff" stroke-width="34"/>
-          <path d="M126 338 C 116 358 114 378 124 394" stroke="#d3deee" stroke-width="2.6" opacity="0.85"/>
-          <path d="M108 372 C 114 390 126 402 140 406" stroke="#d3deee" stroke-width="2.4" opacity="0.8"/>
+        <!-- shorter, softly tapered white shirt sleeves bent up so both hands
+             hold the overall straps at the sides of the bib, keeping the tie
+             and G patch visible. Hand-drawn limb silhouettes (instead of thick
+             tubes) give her a more natural, human arm shape. -->
+        <g id="geminiArmL" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M168 304
+                   C 157 298 145 301 137 312
+                   C 125 330 119 350 121 368
+                   C 123 384 133 396 144 393
+                   C 156 389 173 367 188 348
+                   L 176 329
+                   C 167 338 158 349 150 357
+                   C 145 361 140 361 139 356
+                   C 141 342 148 324 160 312
+                   C 163 308 166 305 168 304 Z"
+                fill="#fdfeff" stroke="#2b3a63" stroke-width="3.6"/>
+          <!-- soft sleeve folds near the shoulder and elbow -->
+          <path d="M133 344 C 128 354 126 364 129 374" fill="none" stroke="#d3deee" stroke-width="2.4"/>
+          <path d="M139 364 C 144 369 151 369 157 363" fill="none" stroke="#d3deee" stroke-width="2.2"/>
+          <!-- buttoned cuff around the wrist -->
+          <g transform="translate(183 336) rotate(54)">
+            <rect x="-13" y="-6" width="26" height="12" rx="6" fill="#fdfeff" stroke="#2b3a63" stroke-width="3.2"/>
+            <path d="M-5 -5 L -5 5" fill="none" stroke="#d3deee" stroke-width="2"/>
+            <circle cx="6" cy="0" r="2.4" fill="#ffd86b" stroke="#2b3a63" stroke-width="1.4"/>
+          </g>
         </g>
-        <g id="geminiArmR" transform="translate(420 0) scale(-1 1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M150 314 C 120 332 102 366 120 396 C 136 422 166 382 176 348" stroke="#2b3a63" stroke-width="42"/>
-          <path d="M150 314 C 120 332 102 366 120 396 C 136 422 166 382 176 348" stroke="#fdfeff" stroke-width="34"/>
-          <path d="M126 338 C 116 358 114 378 124 394" stroke="#d3deee" stroke-width="2.6" opacity="0.85"/>
-          <path d="M108 372 C 114 390 126 402 140 406" stroke="#d3deee" stroke-width="2.4" opacity="0.8"/>
+        <g id="geminiArmR" transform="translate(420 0) scale(-1 1)" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M168 304
+                   C 157 298 145 301 137 312
+                   C 125 330 119 350 121 368
+                   C 123 384 133 396 144 393
+                   C 156 389 173 367 188 348
+                   L 176 329
+                   C 167 338 158 349 150 357
+                   C 145 361 140 361 139 356
+                   C 141 342 148 324 160 312
+                   C 163 308 166 305 168 304 Z"
+                fill="#fdfeff" stroke="#2b3a63" stroke-width="3.6"/>
+          <path d="M133 344 C 128 354 126 364 129 374" fill="none" stroke="#d3deee" stroke-width="2.4"/>
+          <path d="M139 364 C 144 369 151 369 157 363" fill="none" stroke="#d3deee" stroke-width="2.2"/>
+          <g transform="translate(183 336) rotate(54)">
+            <rect x="-13" y="-6" width="26" height="12" rx="6" fill="#fdfeff" stroke="#2b3a63" stroke-width="3.2"/>
+            <path d="M-5 -5 L -5 5" fill="none" stroke="#d3deee" stroke-width="2"/>
+            <circle cx="6" cy="0" r="2.4" fill="#ffd86b" stroke="#2b3a63" stroke-width="1.4"/>
+          </g>
         </g>
-        <!-- buttoned cuffs + hands gripping the straps near her chest -->
+        <!-- hands gripping the straps near her chest -->
         <g id="geminiHandL" class="hand">
-          <ellipse cx="181" cy="339" rx="15" ry="9" fill="#fdfeff" stroke="#2b3a63" stroke-width="3.2"/>
-          <ellipse cx="186" cy="325" rx="11.5" ry="11.5" fill="#ffe9dc" stroke="#2b3a63" stroke-width="3.2"/>
-          <path d="M180 321 C 183 318 189 318 192 321" fill="none" stroke="#ffd6c6" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+          <ellipse cx="186" cy="324" rx="11" ry="11" fill="#ffe9dc" stroke="#2b3a63" stroke-width="3.2"/>
+          <path d="M180 320 C 183 317 189 317 192 320" fill="none" stroke="#ffd6c6" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
         </g>
         <g id="geminiHandR" transform="translate(420 0) scale(-1 1)">
-          <ellipse cx="181" cy="339" rx="15" ry="9" fill="#fdfeff" stroke="#2b3a63" stroke-width="3.2"/>
-          <ellipse cx="186" cy="325" rx="11.5" ry="11.5" fill="#ffe9dc" stroke="#2b3a63" stroke-width="3.2"/>
-          <path d="M180 321 C 183 318 189 318 192 321" fill="none" stroke="#ffd6c6" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+          <ellipse cx="186" cy="324" rx="11" ry="11" fill="#ffe9dc" stroke="#2b3a63" stroke-width="3.2"/>
+          <path d="M180 320 C 183 317 189 317 192 320" fill="none" stroke="#ffd6c6" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
         </g>
       </g>
 
@@ -1580,7 +1610,7 @@
       </div>
     </div>
     <div class="modal-foot">
-      <span class="modal-note" id="modalNote">v1.18.0 · made with 💙 · offline by default — nothing leaves this device</span>
+      <span class="modal-note" id="modalNote">v1.18.1 · made with 💙 · offline by default — nothing leaves this device</span>
       <button class="primary-btn" id="btnSettingsDone">Done</button>
     </div>
   </div>

@@ -81,9 +81,13 @@ function newPixelState() {
     charId: 'moe', buddy: false, ready: false,
     shelfX: null,          // world-anchored x of Claude's bookshelf (window x where she pulls)
     pullAt: 0,             // next walk-to-shelf + pull time
-    walkGoal: '',          // '' | 'shelf' | 'duo' (main-driven walk destination)
+    telescopeX: null,      // world-anchored x of Gemini's telescope (window x where she looks)
+    telescopeAt: 0,        // next walk-to-telescope + stargaze time
+    telescopeUntilMain: 0, // while a stargazing animation is playing
+    telescopeNear: false,
+    walkGoal: '',          // '' | 'shelf' | 'telescope' | 'duo' (main-driven walk destination)
     pullUntilMain: 0,      // while a pull animation is playing
-    props: { pool: false, bookshelf: false },
+    props: { pool: false, bookshelf: false, telescope: false },
     surface: null,         // window she stands on: { hwnd, fake, left, top, right, bottom, title, cls } | null (desktop ground)
     dropToken: 0,          // invalidates an in-flight drop lookup when she is picked up again
   };
@@ -99,6 +103,8 @@ const primaryPet = {
 let buddyPet = null;       // { buddy: true, win, state, id, ready } when both are spawned
 let shelfWin = null;       // click-through overlay that keeps Claude's bookshelf in place
 let shelfOwner = null;
+let telescopeWin = null;   // click-through overlay that keeps Gemini's telescope in place
+let telescopeOwner = null;
 
 function petActive(pet) {
   if (!pet) return false;
@@ -578,6 +584,8 @@ function openPixelMenu(pet, payload) {
       : isGemini
         ? [
             { label: 'Headpat her 🤚', click: () => send('headpat') },
+            { label: st.telescope ? 'Put telescope away 🔭' : 'Spawn telescope 🔭', click: () => send('telescope') },
+            ...(st.telescope ? [{ label: 'Look at the stars 🔭', click: () => send('look') }] : []),
           ]
         : [
             { label: 'Feed plankton 🦐', click: () => send('feed') },
@@ -622,6 +630,7 @@ function openPixelMenu(pet, payload) {
     mischief: !!st.mischief,
     bookshelf: !!st.bookshelf,
     pool: !!st.pool,
+    telescope: !!st.telescope,
     character: st.character || '',
     outfit: st.outfit || '',
     personality: st.personality || '',
@@ -800,6 +809,7 @@ function setCompact(compact) {
     stopPixelLoop(primaryPet);
     dismissBuddy();
     closeShelfFor(null);
+    closeTelescopeFor(null);
     stopDuoChat(true);
     winState.pixel = false;
     stopWindowHelper();
@@ -1238,6 +1248,8 @@ function startPixelLoop(pet) {
   st.chatOpen = false;
   st.walkGoal = ''; st.pullAt = 0; st.pullUntilMain = 0;
   st.shelfX = null; st.shelfNear = false;
+  st.telescopeAt = 0; st.telescopeUntilMain = 0;
+  st.telescopeX = null; st.telescopeNear = false;
   st.surface = null; st.dropToken++;
   st.timer = setInterval(() => pixelTick(pet), 16);
 }
@@ -1327,6 +1339,71 @@ function requestShelfPull(pet) {
   return shelfPullJourney(pet);
 }
 
+// ---- Gemini's telescope walk + stargaze helpers (v1.19.0)
+function pixelUpdateTelescopeNear(pet) {
+  const st = pet.state;
+  const near = !!(telescopeWin && !telescopeWin.isDestroyed() && telescopeOwner === pet && st.telescopeX != null && !st.surface && Math.abs(st.x - st.telescopeX) <= 4);
+  if (near !== !!st.telescopeNear) {
+    st.telescopeNear = near;
+    petSend(pet, 'pixel-at-telescope', { on: near });
+  }
+}
+function petReachedTelescope(pet) {
+  const st = pet.state;
+  const now = Date.now();
+  if (!telescopeWin || telescopeWin.isDestroyed() || telescopeOwner !== pet || st.telescopeX == null || st.surface) return;
+  if (now < st.telescopeUntilMain) return;
+  const g = pixelGround(pet);
+  st.x = clampNum(Math.round(st.telescopeX), g.minX, g.maxX);
+  st.y = g.groundY;
+  st.walking = false;
+  st.walkGoal = '';
+  st.mode = 'idle';
+  st.vy = 0;
+  movePixelWin(pet, st.x, st.y);
+  pixelUpdateTelescopeNear(pet);
+  pixelNotifyWalk(pet);
+  petSend(pet, 'pixel-look');
+  st.telescopeUntilMain = now + 3300;
+  st.holdUntil = Math.max(st.holdUntil, now + 3600);
+  st.nextAt = Math.max(st.nextAt, now + 3600);
+  st.telescopeAt = now + 24000 + Math.random() * 16000;
+  st.sleepAt = now + PIXEL_NAP_MS;
+}
+function telescopeLookJourney(pet) {
+  const st = pet.state;
+  if (!telescopeWin || telescopeWin.isDestroyed() || telescopeOwner !== pet || st.telescopeX == null || st.surface) { st.walkGoal = ''; return false; }
+  const g = pixelGround(pet);
+  const tx = clampNum(Math.round(st.telescopeX), g.minX, g.maxX);
+  if (Math.abs(st.x - tx) <= 4) {
+    st.walkGoal = '';
+    petReachedTelescope(pet);
+    return true;
+  }
+  st.walkGoal = 'telescope';
+  st.sleeping = false;
+  st.sleepAt = Date.now() + PIXEL_NAP_MS;
+  st.dir = tx > st.x ? 1 : -1;
+  st.targetX = tx;
+  st.speed = 64;
+  st.mode = 'idle';
+  st.vy = 0;
+  st.walking = true;
+  pixelNotifyWalk(pet);
+  return true;
+}
+function requestTelescopeLook(pet) {
+  if (!pet || pet.id !== 'gemini' || !petActive(pet)) return false;
+  const st = pet.state;
+  const now = Date.now();
+  if (!telescopeWin || telescopeWin.isDestroyed() || telescopeOwner !== pet || st.telescopeX == null || st.surface) return false;
+  if (st.chatOpen || st.mode !== 'idle' || now < st.telescopeUntilMain) return false;
+  st.telescopeAt = 0;
+  st.sleeping = false;
+  st.sleepAt = now + PIXEL_NAP_MS;
+  return telescopeLookJourney(pet);
+}
+
 function pixelTick(pet) {
   if (!petActive(pet)) { stopPixelLoop(pet); return; }
   const st = pet.state;
@@ -1347,6 +1424,7 @@ function pixelTick(pet) {
       st.nextAt = now + 900 + Math.random() * 1400;
       movePixelWin(pet, st.x, st.y);
       pixelUpdateShelfNear(pet);
+      pixelUpdateTelescopeNear(pet);
       pixelNotifyWalk(pet);
       petSend(pet, 'pixel-land');
       if (!pet.buddy) saveWinState();
@@ -1361,6 +1439,7 @@ function pixelTick(pet) {
     st.y = Math.min(groundY, st.y + Math.max(2, 240 * dt));
     movePixelWin(pet, st.x, st.y);
     pixelUpdateShelfNear(pet);
+    pixelUpdateTelescopeNear(pet);
     return;
   }
   if (st.sleeping) return;
@@ -1395,6 +1474,14 @@ function pixelTick(pet) {
           return;
         }
         st.walkGoal = '';
+      } else if (st.walkGoal === 'telescope') {
+        if (telescopeWin && !telescopeWin.isDestroyed() && telescopeOwner === pet) {
+          movePixelWin(pet, st.x, st.y);
+          pixelUpdateTelescopeNear(pet);
+          petReachedTelescope(pet);
+          return;
+        }
+        st.walkGoal = '';
       } else if (st.walkGoal === 'duo') {
         st.walkGoal = '';
       }
@@ -1403,10 +1490,12 @@ function pixelTick(pet) {
     }
     movePixelWin(pet, st.x, st.y);
     pixelUpdateShelfNear(pet);
+    pixelUpdateTelescopeNear(pet);
     return;
   }
   if (now < st.holdUntil) return;
   const shelfReady = pet.id === 'claude' && !st.surface && shelfWin && !shelfWin.isDestroyed() && shelfOwner === pet && st.shelfX != null;
+  const telescopeReady = pet.id === 'gemini' && !st.surface && telescopeWin && !telescopeWin.isDestroyed() && telescopeOwner === pet && st.telescopeX != null;
 
   // Claude's bookshelf routine: when it is time for a new book she walks to the
   // shelf (which stays put where it was spawned) and then pulls one out.
@@ -1415,16 +1504,30 @@ function pixelTick(pet) {
     shelfPullJourney(pet);
     return;
   }
-  // resume a walk to the shelf if a bubble/hold interrupted it
+  // Gemini's telescope routine: periodically walk over and stargaze.
+  if (telescopeReady && st.telescopeAt && now >= st.telescopeAt && !DUO.active && now >= st.telescopeUntilMain) {
+    st.telescopeAt = 0;
+    telescopeLookJourney(pet);
+    return;
+  }
+  // resume a walk to the shelf / telescope if a bubble/hold interrupted it
   if (st.walkGoal === 'shelf' && shelfReady && now >= st.pullUntilMain) {
     shelfPullJourney(pet);
     return;
   }
+  if (st.walkGoal === 'telescope' && telescopeReady && now >= st.telescopeUntilMain) {
+    telescopeLookJourney(pet);
+    return;
+  }
   if (now < st.nextAt) return;
-  // don't wander off just before it is time to fetch a new book — wait for the
-  // shelf timer instead (otherwise a fresh stroll can postpone the pull)
+  // don't wander off just before it is time to fetch a new book / stargaze —
+  // wait for the prop timer instead (otherwise a fresh stroll can postpone it)
   if (shelfReady && st.pullAt && !DUO.active && st.pullAt > now && st.pullAt - now < 1200) {
     st.nextAt = st.pullAt;
+    return;
+  }
+  if (telescopeReady && st.telescopeAt && !DUO.active && st.telescopeAt > now && st.telescopeAt - now < 1200) {
+    st.nextAt = st.telescopeAt;
     return;
   }
 
@@ -1485,6 +1588,7 @@ function setPixel(on) {
     stopPixelLoop(primaryPet);
     dismissBuddy();
     closeShelfFor(null);
+    closeTelescopeFor(null);
     stopDuoChat(true);
     stopWindowHelper();
     if (wasChat) restorePixelBounds(primaryPet);
@@ -1677,7 +1781,8 @@ function openShelfFor(pet) {
   if (petActive(pet)) pixelUpdateShelfNear(pet);
 }
 function keepPetAboveShelf() {
-  if (!shelfWin || shelfWin.isDestroyed()) return;
+  const overlays = [shelfWin, telescopeWin].filter((w) => w && !w.isDestroyed());
+  if (!overlays.length) return;
   try {
     if (buddyPet && buddyPet.win && !buddyPet.win.isDestroyed()) buddyPet.win.moveTop();
     if (win && !win.isDestroyed() && winState.pixel) win.moveTop();
@@ -1695,6 +1800,63 @@ function closeShelfFor(pet) {
   if (shelfWin && !shelfWin.isDestroyed()) { try { shelfWin.destroy(); } catch (e) { /* ignore */ } }
   shelfWin = null;
   shelfOwner = null;
+}
+
+// ---- world-anchored telescope overlay (v1.19.0)
+function openTelescopeFor(pet) {
+  if (!pet || pet.id !== 'gemini' || !petActive(pet)) return;
+  const st = pet.state;
+  if (st.telescopeX == null) {
+    const g = desktopGround(pet);
+    st.telescopeX = clampNum(Math.round(st.x), g.minX, g.maxX);
+  }
+  st.props.telescope = true;
+  if (telescopeWin && !telescopeWin.isDestroyed()) {
+    telescopeOwner = pet;
+    pixelUpdateTelescopeNear(pet);
+    return;
+  }
+  const g = desktopGround(pet);
+  telescopeOwner = pet;
+  telescopeWin = new BrowserWindow({
+    x: Math.round(st.telescopeX), y: g.groundY, width: SIZES.pixel.width, height: SIZES.pixel.height,
+    frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
+    resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    skipTaskbar: true, show: false, focusable: false, alwaysOnTop: true,
+    roundedCorners: false, thickFrame: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: false,
+      backgroundThrottling: false, spellcheck: false,
+    },
+  });
+  telescopeWin.setMenuBarVisibility(false);
+  watchSmokeConsole(telescopeWin.webContents, 'telescope');
+  if (winState.alwaysOnTop) telescopeWin.setAlwaysOnTop(true, 'floating');
+  telescopeWin.setIgnoreMouseEvents(true);
+  telescopeWin.loadFile(path.join(ROOT, 'index.html'), { query: { prop: 'telescope' } });
+  telescopeWin.webContents.on('did-finish-load', () => {
+    if (telescopeWin && !telescopeWin.isDestroyed()) telescopeWin.showInactive();
+    keepPetAboveShelf();
+  });
+  telescopeWin.on('closed', () => { telescopeWin = null; telescopeOwner = null; });
+  st.telescopeAt = Date.now() + 2400;
+  st.telescopeUntilMain = 0;
+  if (petActive(pet)) pixelUpdateTelescopeNear(pet);
+}
+function closeTelescopeFor(pet) {
+  if (pet && telescopeOwner !== pet) return;
+  if (telescopeOwner) {
+    const st = telescopeOwner.state;
+    st.telescopeX = null; st.telescopeAt = 0; st.walkGoal = '';
+    st.props.telescope = false; st.telescopeNear = false;
+    st.walking = false;
+    pixelNotifyWalk(telescopeOwner);
+    petSend(telescopeOwner, 'pixel-at-telescope', { on: false });
+  }
+  if (telescopeWin && !telescopeWin.isDestroyed()) { try { telescopeWin.destroy(); } catch (e) { /* ignore */ } }
+  telescopeWin = null;
+  telescopeOwner = null;
 }
 
 // ---- second companion (duo pixel mode)
@@ -1740,6 +1902,7 @@ function inviteBuddy(requested) {
     if (buddyPet === pet) { stopPixelLoop(pet); buddyPet = null; }
     stopDuoChat(true);
     closeShelfFor(pet);
+    closeTelescopeFor(pet);
   });
   bwin.webContents.on('will-navigate', (e) => e.preventDefault());
   bwin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -1751,6 +1914,7 @@ function dismissBuddy() {
   if (!pet) return;
   stopDuoChat(true);
   closeShelfFor(pet);
+  closeTelescopeFor(pet);
   stopPixelLoop(pet);
   buddyPet = null;
   try { if (pet.win && !pet.win.isDestroyed()) pet.win.destroy(); } catch (e) { /* ignore */ }
@@ -2051,6 +2215,7 @@ function createWindow() {
   win.on('hide', () => {
     dismissBuddy();
     closeShelfFor(null);
+    closeTelescopeFor(null);
     stopDuoChat(true);
     if (!SMOKE) stopWindowHelper();
     refreshTray();
@@ -2205,6 +2370,7 @@ ipcMain.on('moe:pixel-props', (e, st) => {
   const a = st && typeof st === 'object' ? st : {};
   if (a.pool !== undefined) pet.state.props.pool = !!a.pool;
   if (a.bookshelf !== undefined) pet.state.props.bookshelf = !!a.bookshelf;
+  if (a.telescope !== undefined) pet.state.props.telescope = !!a.telescope;
 });
 ipcMain.on('moe:pixel-shelf', (e, on) => {
   const pet = petOfEvent(e);
@@ -2220,6 +2386,21 @@ ipcMain.on('moe:pixel-shelf', (e, on) => {
 ipcMain.on('moe:pixel-pull-book', (e) => {
   const pet = petOfEvent(e);
   if (petActive(pet)) requestShelfPull(pet);
+});
+ipcMain.on('moe:pixel-telescope', (e, on) => {
+  const pet = petOfEvent(e);
+  if (!petActive(pet)) return;
+  if (on) {
+    if (pet.id === 'gemini') openTelescopeFor(pet);
+  } else {
+    closeTelescopeFor(pet);
+    pet.state.props.telescope = false;
+    petSend(pet, 'pixel-at-telescope', { on: false });
+  }
+});
+ipcMain.on('moe:pixel-telescope-look', (e) => {
+  const pet = petOfEvent(e);
+  if (petActive(pet)) requestTelescopeLook(pet);
 });
 ipcMain.on('moe:pixel-leave', (e) => {
   const pet = petOfEvent(e);
@@ -3713,6 +3894,7 @@ async function runSmoke() {
     pxGeminiMenu.hasRead = pxGeminiMenu.labels.some((l) => /read her book/i.test(l));
     pxGeminiMenu.hasBookshelf = pxGeminiMenu.labels.some((l) => /bookshelf/i.test(l));
     pxGeminiMenu.hasPool = pxGeminiMenu.labels.some((l) => /pool/i.test(l));
+    pxGeminiMenu.hasTelescope = pxGeminiMenu.labels.some((l) => /telescope/i.test(l));
     pxGeminiMenu.characterChecked = (pxGeminiMenu.characterItems.find((i) => i.checked) || {}).label || '';
     pxGeminiMenu.characterCount = pxGeminiMenu.characterItems.length;
     pxGeminiMenu.personaCount = pxGeminiMenu.personaItems.length;
@@ -3733,6 +3915,118 @@ async function runSmoke() {
     })()`);
     await capture('19b-pixel-gemini-headpat.png');
     await sleep(300);
+    // --- Gemini's spawnable telescope: spawn it from her pixel menu, let her
+    //     walk over and stargaze (stars + star-line), check the world-anchored
+    //     overlay stays put when she walks away, then put it away again
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    const telTpl = (lastPixelMenu && lastPixelMenu.template) || [];
+    const telSpawnItem = telTpl.find((i) => /Spawn telescope/i.test(i.label || ''));
+    const pxTelescope = { hasSpawnItem: !!telSpawnItem };
+    if (telSpawnItem && typeof telSpawnItem.click === 'function') telSpawnItem.click();
+    await sleep(3700);
+    pxTelescope.state = await js(`(() => {
+      const S = window.Moe.state;
+      const s = window.Moe.pixelState();
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      const cv = document.querySelector('#pixelCanvas');
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let silver = 0, blue = 0, gold = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 200) continue;
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        if (r > 215 && g > 220 && b > 230) silver++;
+        if (b > 160 && r < 120 && g < 160) blue++;
+        if (r > 230 && g > 190 && b < 140) gold++;
+      }
+      return {
+        telescope: s.telescope, storedTelescope: stored.telescope === true, prop: s.prop,
+        look: s.look, lookT: s.lookT, atTelescope: s.atTelescope,
+        telescopeDraw: s.telescopeDraw, lookAt: s.lookAt,
+        bubble: s.bubble, bubbleText: s.bubbleText,
+        lineOk: s.bubble === true && ((window.Moe.pixelTelescopeLookLines || []).includes(s.bubbleText) || (window.Moe.pixelTelescopeSpawnLines || []).includes(s.bubbleText)),
+        silver, blue, gold,
+        walking: s.walking, held: s.held, character: s.character,
+        pixel: document.body.classList.contains('pixel'),
+      };
+    })()`);
+    pxTelescope.window = {
+      exists: !!(telescopeWin && !telescopeWin.isDestroyed()),
+      visible: !!(telescopeWin && !telescopeWin.isDestroyed() && telescopeWin.isVisible()),
+      bounds: telescopeWin && !telescopeWin.isDestroyed() ? telescopeWin.getBounds() : null,
+      owner: telescopeOwner ? telescopeOwner.id : '',
+      telescopeX: primaryPet.state.telescopeX,
+      petX: PIXEL.x,
+      propPixels: telescopeWin && !telescopeWin.isDestroyed() ? await telescopeWin.webContents.executeJavaScript(`(() => {
+        const cv = document.querySelector('#pixelCanvas');
+        const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 200) continue;
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          if ((r > 210 && g > 220 && b > 230) || (b > 150 && r < 140) || (r > 230 && g > 180 && b < 150)) n++;
+        }
+        return n;
+      })()`, true) : 0,
+    };
+    await capture('18c-pixel-gemini-telescope.png');
+    // let her finish looking, then walk her away: the telescope overlay must
+    // stay fixed in place and only the overlay (not her canvas) draws it
+    await sleep(3100);
+    const waTel = screen.getDisplayMatching({ x: Math.round(PIXEL.x), y: Math.round(PIXEL.y), width: SIZES.pixel.width, height: SIZES.pixel.height }).workArea;
+    const telRoomRight = waTel.x + waTel.width - SIZES.pixel.width - PIXEL.x;
+    const telRoomLeft = PIXEL.x - waTel.x;
+    const telDirAway = telRoomRight >= 160 ? 1 : -1;
+    const telDistAway = Math.min(150, telDirAway > 0 ? telRoomRight : telRoomLeft);
+    await js(`window.desktop.pixelWalk(${telDirAway}, ${telDistAway}, 150); true`);
+    await sleep(1150);
+    pxTelescope.away = await js(`(() => {
+      const s = window.Moe.pixelState();
+      const cv = document.querySelector('#pixelCanvas');
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let gold = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 200) continue;
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        if (r > 230 && g > 190 && b < 140) gold++;
+      }
+      return {
+        atTelescope: s.atTelescope, look: s.look, prop: s.prop, telescope: s.telescope,
+        gold, walking: s.walking, character: s.character,
+      };
+    })()`);
+    pxTelescope.awayBounds = telescopeWin && !telescopeWin.isDestroyed() ? telescopeWin.getBounds() : null;
+    pxTelescope.awayPet = { x: PIXEL.x, walking: PIXEL.walking, targetX: PIXEL.targetX, telescopeX: PIXEL.telescopeX };
+    pxTelescope.fixed = !!(pxTelescope.window.bounds && pxTelescope.awayBounds &&
+      pxTelescope.window.bounds.x === pxTelescope.awayBounds.x && pxTelescope.window.bounds.y === pxTelescope.awayBounds.y);
+    await sleep(380);
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    pxTelescope.putLabel = ((lastPixelMenu && lastPixelMenu.labels) || []).find((l) => /Put telescope away/i.test(l)) || '';
+    pxTelescope.lookLabel = ((lastPixelMenu && lastPixelMenu.labels) || []).find((l) => /Look at the stars/i.test(l)) || '';
+    const telTpl2 = (lastPixelMenu && lastPixelMenu.template) || [];
+    const telOffItem = telTpl2.find((i) => /Put telescope away/i.test(i.label || ''));
+    if (telOffItem && typeof telOffItem.click === 'function') telOffItem.click();
+    await sleep(430);
+    pxTelescope.off = await js(`(() => {
+      const s = window.Moe.pixelState();
+      return {
+        telescope: s.telescope, stored: JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}').telescope === true,
+        prop: s.prop, look: s.look, atTelescope: s.atTelescope, character: s.character,
+      };
+    })()`);
+    pxTelescope.off.windowGone = !telescopeWin && !telescopeOwner && PIXEL.telescopeX === null;
+    pxMenu.geminiTelescope = pxTelescope;
     // back to Claude for the reading + bookshelf checks
     await js(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));

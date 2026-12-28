@@ -6,7 +6,7 @@
   'use strict';
 
   /* Query-string modes used by the Electron shell:
-     ?prop=shelf  -> tiny click-through overlay that draws only the bookshelf
+     ?prop=shelf|telescope -> tiny click-through overlay that draws only that prop
      ?buddy=moe|claude|gemini -> second pixel companion window (duo mode) */
   const QUERY = new URLSearchParams(location.search);
   const PROP_KIND = QUERY.get('prop') || '';
@@ -33,7 +33,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.18.5';
+  const APP_VERSION = '1.19.0';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -120,6 +120,7 @@
     mischief: false,
     bookshelf: false,
     pool: false,
+    telescope: false,
     book: 0,
     character: 'moe',
     personality: 'deredere',
@@ -163,6 +164,7 @@
     S.mischief = !!S.mischief;
     S.bookshelf = !!S.bookshelf;
     S.pool = !!S.pool;
+    S.telescope = !!S.telescope;
     S.book = Math.round(clamp(Number(S.book) || 0, 0, CLAUDE_BOOKS.length - 1));
     S.focusDur = [15, 25, 45, 60].includes(Number(S.focusDur)) ? Number(S.focusDur) : 25;
     S.character = CHARACTERS.some((c) => c.id === S.character) ? S.character : 'moe';
@@ -182,7 +184,7 @@
       name: S.name, theme: S.theme, size: S.size, sound: S.sound,
       alwaysOnTop: S.alwaysOnTop, startCompact: S.startCompact,
       mischief: !!S.mischief,
-      bookshelf: !!S.bookshelf, pool: !!S.pool, book: Math.round(Number(S.book) || 0),
+      bookshelf: !!S.bookshelf, pool: !!S.pool, telescope: !!S.telescope, book: Math.round(Number(S.book) || 0),
       character: (IS_BUDDY && PRIMARY_SAVED_CHAR) ? PRIMARY_SAVED_CHAR : S.character, personality: S.personality, outfit: S.outfit,
       bond: S.bond, fed: S.fed, energy: S.energy, focusDur: S.focusDur,
       messages: S.messages.slice(-40), lastSeen: Date.now(),
@@ -2751,6 +2753,7 @@
     if (now < PIX.talkUntil || now < PIX.waveUntil) return;
     if (PIX.headPatUntil && now < PIX.headPatUntil) return;
     if (PIX.pullUntil && now < PIX.pullUntil) return;
+    if (PIX.lookUntil && now < PIX.lookUntil) return;
     if (PIX.annoyUntil && now < PIX.annoyUntil) return;
     if (now < PIX.mischiefAt) return;
     PIX.mischiefAt = now + 34000 + Math.random() * 26000;
@@ -2780,6 +2783,7 @@
       syncPixelProps();
       PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = '';
       PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+      PIX.lookUntil = 0; PIX.lookStart = 0; PIX.atTelescope = false;
       if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     }
     if (opts.silent) return;
@@ -3170,6 +3174,18 @@
       PIX.atShelf = !!(arg && arg.on);
       return;
     }
+    if (cmd === 'pixel-look') {
+      // main walked Gemini to her telescope and asks for the stargazing animation
+      if (!isGemini() || !S.telescope) return;
+      PIX.atTelescope = true;
+      PIX.dir = 1;
+      startTelescopeLook({ auto: true });
+      return;
+    }
+    if (cmd === 'pixel-at-telescope') {
+      PIX.atTelescope = !!(arg && arg.on);
+      return;
+    }
     if (cmd === 'pixel-talk') {
       // duo mode: the other companion is saying a line to her
       const a = arg || {};
@@ -3380,6 +3396,40 @@
     'aww, draining the pool already? 💙',
     'pool\'s closed… that was refreshing! 🏊',
     'toweling off my tail~ 🐋',
+  ];
+  /* Gemini's spawnable telescope (v1.19.0): she sets it up wherever she is,
+     walks over to it to stargaze and reports what she sees. */
+  const PIXEL_TELESCOPE_SPAWN_LINES = [
+    'let me set up my telescope! 🔭✨',
+    'telescope deployed — the night sky is calling! ⭐',
+    'ooh, look up there! I brought my telescope! 🔭',
+    'tripod steady, lens ready — stargazing time! ✨',
+  ];
+  const PIXEL_TELESCOPE_PACK_LINES = [
+    'telescope tucked away for now~ 🔭',
+    'putting my telescope away — until the next starry night! ✨',
+    'got my stargazing notes safely tucked in! 💫',
+    'aww, done stargazing already? I\'ll keep it polished! 🔭',
+  ];
+  const PIXEL_TELESCOPE_LOOK_LINES = [
+    'ooh — I think I can see the Gemini twins from here! ✨',
+    'a shooting star! quick, make a wish! 🌠',
+    'the stars are so bright tonight… I want to count them all! ⭐',
+    'I found Orion\'s belt — three stars in a neat row! 🔭',
+    'that constellation looks like a little whale… hi, Moe! 💙',
+    'somewhere out there a new star is being born — I just know it! ✨',
+    'focusing the lens… aha! crystal clear! 👓⭐',
+    'the moon looks like a little cookie from up here! 🌙',
+    'I\'m charting a brand-new constellation: "the desk buddy"! ✨',
+    'so many stars… every one of them is a wish waiting to happen! 💫',
+    'is that a satellite or a very fast shooting star? 👀✨',
+    'I could look at the sky forever… but I\'m glad I get to share it with you! 💫',
+  ];
+  const PIXEL_TELESCOPE_IDLE_LINES = [
+    'my telescope is ready whenever we want to stargaze! 🔭✨',
+    'I wonder which constellations are out tonight… ⭐',
+    'the telescope says hi! 🔭💫',
+    'clear skies over the taskbar tonight! ✨',
   ];
   /* PIXEL-ART-BEGIN (self-contained: palette + draw(ctx, pose) on a 38x48 grid) */
   const PIXEL_ART = (() => {
@@ -4310,6 +4360,94 @@
       } else if (p.talk) { rect(g, 18, 27, 3, 2, GM.mouth); }
       else { pixelMouth(g, (rf && rf.mouth && !lookDown) ? rf.mouth : (lookDown ? 'open' : restingPixelMouth(pers)), GM.mouth); }
     }
+    /* ---- Gemini's spawnable telescope (v1.19.0) ---- */
+    // A little star-blue refractor on a slim tripod, angled up toward the
+    // night sky with gold trim, a pale-blue lens and a few four-point stars.
+    // Coordinates match the world-anchored ?prop=telescope overlay window so
+    // the copy drawn beside Gemini lines up pixel-for-pixel with it.
+    function drawGeminiTelescope(g) {
+      // tripod legs: 3px dark silhouettes with a pale metal core and gold feet
+      const leg = (x0, y0, x1, y1) => {
+        const steps = y1 - y0;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const x = Math.round(x0 + (x1 - x0) * u);
+          const y = y0 + i;
+          rect(g, x - 1, y, 3, 1, GM.out);
+          rect(g, x, y, 1, 1, '#9fb0d4');
+        }
+        rect(g, x1 - 1, y1, 3, 1, GM.gold);
+        rect(g, x1 - 1, y1, 3, 1, GM.out);
+        rect(g, x1, y1, 1, 1, GM.gold);
+      };
+      leg(29, 30, 22, 45);
+      leg(29, 30, 36, 45);
+      leg(29, 30, 29, 45);
+      // tripod hub + post + mount under the tube
+      box(g, 27, 28, 5, 3, GM.blueDk, GM.out);
+      rect(g, 28, 29, 3, 1, GM.blueLt);
+      rect(g, 29, 24, 2, 4, GM.out);
+      rect(g, 30, 25, 1, 3, '#9fb0d4');
+      box(g, 27, 21, 5, 4, GM.blueDk, GM.out);
+      rect(g, 28, 22, 3, 1, GM.blueLt);
+      // diagonal telescope tube (axis y = 47 - x): white barrel with blue bands
+      for (let x = 23; x <= 34; x++) {
+        const yc = 47 - x;
+        rect(g, x, yc - 4, 1, 9, GM.out);
+        const blue = (x === 27 || x === 28 || x === 32 || x === 33);
+        rect(g, x, yc - 3, 1, 7, blue ? (x >= 32 ? GM.blueDk : GM.blue) : GM.white);
+        if (blue) rect(g, x, yc - 3, 1, 2, GM.blueLt);
+        else if (x >= 24 && x <= 26) rect(g, x, yc - 3, 1, 1, GM.whiteSh);
+      }
+      // gold objective ring + big pale-blue lens at the sky end
+      rect(g, 35, 8, 1, 11, GM.out);
+      rect(g, 36, 7, 1, 13, GM.out);
+      rect(g, 37, 8, 1, 11, GM.out);
+      rect(g, 35, 9, 1, 9, GM.gold);
+      rect(g, 36, 8, 1, 11, GM.gold);
+      rect(g, 37, 9, 1, 9, GM.gold);
+      rect(g, 36, 10, 1, 7, GM.starLt);
+      rect(g, 36, 11, 1, 2, '#ffffff');
+      rect(g, 35, 11, 1, 2, GM.star);
+      // eyepiece on the left end (near Gemini's face)
+      box(g, 21, 22, 3, 5, GM.blueDk, GM.out);
+      rect(g, 22, 23, 1, 3, GM.starLt);
+      rect(g, 22, 23, 1, 1, '#ffffff');
+      rect(g, 21, 24, 1, 1, GM.gold);
+      // tiny gold star glints in the sky around it
+      rect(g, 31, 3, 1, 3, GM.gold);
+      rect(g, 30, 4, 3, 1, GM.gold);
+      rect(g, 31, 4, 1, 1, '#ffffff');
+      rect(g, 18, 6, 1, 1, GM.starLt);
+      rect(g, 19, 5, 1, 1, GM.starLt);
+      rect(g, 24, 9, 1, 1, GM.star);
+    }
+    function fourStar(g, x, y, c, big) {
+      rect(g, x, y - 2, 1, 5, c);
+      rect(g, x - 2, y, 5, 1, c);
+      rect(g, x - 1, y - 1, 3, 3, c);
+      rect(g, x - 1, y, big ? 3 : 1, 1, big ? '#ffffff' : c);
+    }
+    // twinkling stars + the odd shooting star while she is looking through
+    // the telescope (t = ms into the look)
+    function drawTelescopeSparkles(g, t) {
+      const pts = [
+        [5, 8, GM.gold], [13, 4, GM.starLt], [32, 3, GM.star],
+        [35, 18, GM.gold], [3, 16, GM.starLt], [18, 2, GM.gold],
+      ];
+      for (let i = 0; i < pts.length; i++) {
+        const on = Math.floor((t + i * 330) / 420) % 2 === 0;
+        if (on) fourStar(g, pts[i][0], pts[i][1], pts[i][2], (i % 3) === 0);
+      }
+      const cyc = t % 1900;
+      if (cyc < 560) {
+        const u = cyc / 560;
+        const sx = Math.round(4 + u * 28), sy = Math.round(1 + u * 9);
+        rect(g, sx, sy, 2, 1, GM.gold);
+        rect(g, sx - 2, sy - 1, 2, 1, GM.starLt);
+        rect(g, sx - 4, sy - 2, 1, 1, GM.star);
+      }
+    }
     function drawGemini(g, p) {
       const held = !!p.held, fall = !!p.fall;
       const up = held || fall;
@@ -4322,9 +4460,12 @@
       const walking = !!p.walk && !sleepy;
       const liftL = walking && step === 1 ? 1 : 0;
       const liftR = walking && step === 3 ? 1 : 0;
+      const telescope = !!p.telescope;
+      const tx = telescope ? -4 : 0;   // step left to stand beside her telescope
       g.clearRect(0, 0, W, g.canvas.height);
       g.save();
-      if (p.flip) { g.translate(W, 0); g.scale(-1, 1); }
+      if (p.flip) { g.translate(W + tx, 0); g.scale(-1, 1); }
+      else if (tx) g.translate(tx, 0);
       // ground shadow
       ellipse(g, 19, 46.6, (walking || sleepy) ? 9 : 8, 1.3, GM.shadow);
       // During a headpat her whole body leans toward the cursor together, so
@@ -4364,6 +4505,12 @@
         box(g, 24, 30, 2, 4, GM.white, GM.out);
         box(g, 25 + (p.waveOff || 0), 25, 3, 4, GM.skin, GM.out);
         rect(g, 24, 31, 2, 1, GM.whiteSh);
+      } else if (telescope) {
+        // right arm reaches up to steady the telescope eyepiece
+        box(g, 24, 26, 2, 5, GM.white, GM.out);
+        rect(g, 24, 27, 2, 1, GM.whiteSh);
+        box(g, 26, 22, 3, 3, GM.skin, GM.out);
+        rect(g, 26, 22, 3, 1, GM.white);       // little cuff at the wrist
       }
       // neck + head (drawn last so the head sits on the shoulders)
       rect(g, 18, 29, 2, 3, GM.skinSh);
@@ -4383,8 +4530,10 @@
         if ((p.zz || 0) >= 1) zGlyph(g, 32, 0, GM.white, GM.out);
       }
       g.restore();   // flip
+      if (telescope) drawGeminiTelescope(g);
       if (annoyT >= 0) drawMischiefOverlay(g, annoyT, GM.out, GM.gold);
       if (greetT >= 0) drawGreetOverlay(g, greetT, GM.gold, '#a9d4ff');
+      if (typeof p.lookT === 'number' && p.lookT >= 0) drawTelescopeSparkles(g, p.lookT);
     }
 
     /* ---- Moe's spawnable inflatable paddling pool (v1.15.0) ---- */
@@ -4586,6 +4735,7 @@
     function drawProp(g, kind) {
       g.clearRect(0, 0, W, H);
       if (kind === 'shelf') drawClaudeShelf(g);
+      else if (kind === 'telescope') drawGeminiTelescope(g);
     }
     return { W, H, draw, drawProp };
   })();
@@ -4613,6 +4763,7 @@
     annoyUntil: 0, annoyStart: 0, mischiefAt: 0,
     pullUntil: 0, pullStart: 0, pullAt: 0, pullBook: 0,
     poolHoldAt: 0,
+    lookUntil: 0, lookStart: 0, lookAt: 0, atTelescope: false,
     reactUntil: 0, reactFace: null,
     atShelf: false, duo: false, duoTalking: false,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
@@ -4914,6 +5065,7 @@
   ];
 
   function pickPixelLine() {
+    if (isGemini() && S.telescope && Math.random() < 0.45) return pick(PIXEL_TELESCOPE_IDLE_LINES);
     const pool = personaList('pixelIdle', PIXEL_LINES);
     if (!pool.length) return '';
     let i = Math.floor(Math.random() * pool.length);
@@ -5067,10 +5219,17 @@
     if (!window.desktop) return;
     try {
       if (typeof window.desktop.pixelPropState === 'function') {
-        window.desktop.pixelPropState({ pool: isMoe() && !!S.pool, bookshelf: isClaude() && !!S.bookshelf });
+        window.desktop.pixelPropState({
+          pool: isMoe() && !!S.pool,
+          bookshelf: isClaude() && !!S.bookshelf,
+          telescope: isGemini() && !!S.telescope,
+        });
       }
       if (typeof window.desktop.pixelShelf === 'function') {
         window.desktop.pixelShelf(isClaude() && !!S.bookshelf);
+      }
+      if (typeof window.desktop.pixelTelescope === 'function') {
+        window.desktop.pixelTelescope(isGemini() && !!S.telescope);
       }
     } catch (e) { /* ignore */ }
   }
@@ -5141,6 +5300,69 @@
       S.idleSince = Date.now();
     }
     pixelSay(bookPullLine(CLAUDE_BOOKS[next]), { duration: 2600 });
+    return true;
+  }
+
+  /** Spawn / put away Gemini's little telescope. Like the bookshelf it is a
+      world-anchored overlay window in main, so it stays put where it was
+      spawned; Gemini walks over to it to stargaze. */
+  function pixelSetTelescope(on) {
+    on = !!on;
+    S.telescope = on;
+    if (!PIX.active) { saveState(); return; }
+    const now = performance.now();
+    wake(false);
+    PIX.sleeping = false;
+    PIX.walking = false;
+    PIX.nomUntil = 0;
+    PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+    stopPixelRead();
+    stopPixelGreet();
+    PIX.waveUntil = now + 1100;
+    PIX.lookUntil = 0; PIX.lookStart = 0;
+    if (!on) PIX.atTelescope = false;
+    if (window.desktop && typeof window.desktop.pixelTelescope === 'function') {
+      try { window.desktop.pixelTelescope(on); } catch (e) { /* ignore */ }
+    }
+    if (on) {
+      // in the desktop app main schedules the walk-to-telescope + look itself;
+      // the browser preview keeps the local auto-look timer
+      PIX.lookAt = (window.desktop && window.desktop.isDesktop) ? 0 : now + 700;
+      pixelSay(pick(PIXEL_TELESCOPE_SPAWN_LINES), { duration: 2300 });
+    } else {
+      PIX.lookAt = 0;
+      pixelSay(pick(PIXEL_TELESCOPE_PACK_LINES), { duration: 2200 });
+    }
+    saveState();
+  }
+
+  /** Gemini looks through her telescope: a ~2.9 s stargazing animation with
+      shifting stars, a shooting star, a star-line and a scheduled next look. */
+  function startTelescopeLook(opts = {}) {
+    if (!PIX.active || !isGemini() || !S.telescope) return false;
+    if (PIX.held || PIX.falling || PIX.chatOpen || PIX.sleeping) return false;
+    const now = performance.now();
+    if (PIX.lookUntil && now < PIX.lookUntil) return false;
+    stopPixelRead();
+    PIX.nomUntil = 0; PIX.waveUntil = 0;
+    stopPixelGreet();
+    PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+    PIX.reactUntil = 0; PIX.reactFace = null;
+    PIX.atTelescope = true;
+    PIX.lookStart = now;
+    PIX.lookUntil = now + 2900;
+    PIX.lookAt = now + 24000 + Math.random() * 16000;
+    if (window.desktop && typeof window.desktop.pixelHold === 'function') {
+      try { window.desktop.pixelHold(3400); } catch (e) { /* ignore */ }
+    }
+    if (opts.touch) {
+      if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+        try { window.desktop.pixelTouch(); } catch (e) { /* ignore */ }
+      }
+      S.lastAction = Date.now();
+      S.idleSince = Date.now();
+    }
+    pixelSay(pick(PIXEL_TELESCOPE_LOOK_LINES), { duration: 2800 });
     return true;
   }
 
@@ -5354,6 +5576,23 @@
       }
       return;
     }
+    if (act === 'telescope') {
+      if (!isGemini()) return;
+      pixelSetTelescope(!S.telescope);
+      touch();
+      return;
+    }
+    if (act === 'look') {
+      if (!isGemini() || !S.telescope) return;
+      touch();
+      if (window.desktop && typeof window.desktop.pixelTelescopeLook === 'function') {
+        // main walks her to the telescope first, then sends `pixel-look`
+        try { window.desktop.pixelTelescopeLook(); } catch (e) { /* ignore */ }
+      } else {
+        startTelescopeLook({ touch: true });
+      }
+      return;
+    }
     if (act === 'pool') {
       if (!isMoe()) return;
       pixelSetPool(!S.pool);
@@ -5457,6 +5696,9 @@
     const pulling = claude && !held && !falling && !sleeping && !PIX.chatOpen && !!PIX.pullUntil && now < PIX.pullUntil;
     if (PIX.pullUntil && now >= PIX.pullUntil) { PIX.pullUntil = 0; PIX.pullStart = 0; }
     if (!claude && PIX.pullUntil) { PIX.pullUntil = 0; PIX.pullStart = 0; }
+    if (PIX.lookUntil && now >= PIX.lookUntil) { PIX.lookUntil = 0; PIX.lookStart = 0; }
+    if (!gemini && PIX.lookUntil) { PIX.lookUntil = 0; PIX.lookStart = 0; }
+    const looking = gemini && !held && !falling && !sleeping && !PIX.chatOpen && !!PIX.lookUntil && now < PIX.lookUntil;
     if (PIX.greetUntil && now >= PIX.greetUntil) stopPixelGreet();
     // With her bookshelf out, Claude periodically reaches up, pulls a new book
     // off the shelf, and settles down to read it. In the desktop app main owns
@@ -5466,6 +5708,12 @@
     if (!(window.desktop && window.desktop.isDesktop) && !PIX.duo && claude && S.bookshelf && !pulling && !PIX.reading && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking && !greetingNow &&
         now >= (PIX.pullAt || 0) && now >= PIX.talkUntil && now >= PIX.headPatUntil) {
       startShelfPull({ auto: true });
+    }
+    // Browser-preview timer for Gemini's telescope (main drives the walk and
+    // look timing in the desktop app).
+    if (!(window.desktop && window.desktop.isDesktop) && !PIX.duo && gemini && S.telescope && !looking && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking && !greetingNow &&
+        now >= (PIX.lookAt || 0) && now >= PIX.talkUntil && now >= PIX.headPatUntil) {
+      startTelescopeLook({ auto: true });
     }
     // Claude occasionally sits down on her own for a reading break when idle,
     // and stands back up / stops reading as soon as anything else happens.
@@ -5511,7 +5759,8 @@
     // she looks down at her book and her eyes drift left/right across the lines
     const gazeH = pickedUp ? [0, -1, 0, 1][Math.floor(t / 420) % 4]
       : (pulling ? -1 : (reading ? [0, 1, 0, -1][Math.floor((now - PIX.readStart) / 800) % 4] : 0));
-    PIX.flip = PIX.dir > 0 && !pulling;   // mirrored when heading right, so the tail trails behind her (away from the walking direction)
+    const atTelescope = gemini && !!S.telescope && (looking || !!PIX.atTelescope);
+    PIX.flip = PIX.dir > 0 && !pulling && !atTelescope;   // mirrored when heading right, so the tail trails behind her (away from the walking direction)
     PIX.hangPose = hanging;
     PIX.tailHangPose = tailHanging;
     if (el.pixelPet) el.pixelPet.classList.toggle('tail-hang', tailHanging);
@@ -5557,6 +5806,8 @@
       shelf: claude && !!S.bookshelf && (pulling || !!PIX.atShelf),
       pull: pulling ? Math.max(0, Math.round(now - PIX.pullStart)) : -1,
       book: currentBook(),
+      telescope: atTelescope,
+      lookT: looking ? Math.max(0, Math.round(now - PIX.lookStart)) : -1,
       pool: moe && !!S.pool,
       swim: swimming,
       swimT: t,
@@ -5575,7 +5826,7 @@
       greetT,
       armUp: (held || falling) ? (dangling ? null : 'both')
         : (greeting ? ((greetT < 1100 || (greetT >= 1620 && greetT < 2200)) ? 'both' : 'wave')
-          : ((waving && !reading && !annoying && !pulling) ? 'wave' : null)),
+          : ((waving && !reading && !annoying && !pulling && !atTelescope) ? 'wave' : null)),
       // (Claude keeps her book hugged unless both hands are busy being held up)
       waveOff: (greeting || waving) ? (Math.floor((greeting ? greetT : t) / 150) % 2 ? 1 : -1) : 0,
       talk: talking && (Math.floor(t / 130) % 2 === 0),
@@ -5942,6 +6193,7 @@
             mischief: !!S.mischief,
             bookshelf: !!S.bookshelf,
             pool: !!S.pool,
+            telescope: !!S.telescope,
             characters: CHARACTERS.map((c) => ({ id: c.id, name: c.title, emoji: c.emoji })),
             outfits: character().outfit ? OUTFITS.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji })) : [],
             personalities: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji })),
@@ -6392,13 +6644,24 @@
       pixelBooks: CLAUDE_BOOKS.map((b) => ({ id: b.id, author: b.author, short: b.short })),
       pixelPoolLines: PIXEL_POOL_SPAWN_LINES.concat(PIXEL_POOL_LINES, PIXEL_POOL_PACK_LINES),
       pixelShelfLines: PIXEL_SHELF_LINES,
+      pixelTelescopeLines: PIXEL_TELESCOPE_SPAWN_LINES.concat(PIXEL_TELESCOPE_LOOK_LINES, PIXEL_TELESCOPE_PACK_LINES, PIXEL_TELESCOPE_IDLE_LINES),
+      pixelTelescopeLookLines: PIXEL_TELESCOPE_LOOK_LINES,
+      pixelTelescopeSpawnLines: PIXEL_TELESCOPE_SPAWN_LINES,
+      pixelTelescopePackLines: PIXEL_TELESCOPE_PACK_LINES,
       currentBook: () => currentBook().short,
-      pixelSetBookshelf, pixelSetPool,
+      pixelSetBookshelf, pixelSetPool, pixelSetTelescope,
       pixelPullBook: () => {
         if (window.desktop && typeof window.desktop.pixelPullBook === 'function') {
           try { window.desktop.pixelPullBook(); } catch (e) { /* ignore */ }
         } else {
           startShelfPull({ touch: true });
+        }
+      },
+      pixelTelescopeLook: () => {
+        if (window.desktop && typeof window.desktop.pixelTelescopeLook === 'function') {
+          try { window.desktop.pixelTelescopeLook(); } catch (e) { /* ignore */ }
+        } else {
+          startTelescopeLook({ touch: true });
         }
       },
       isBuddy: IS_BUDDY,
@@ -6435,8 +6698,15 @@
         pool: !!S.pool,
         swim: isPixelSwimming(performance.now()),
         swimT: isPixelSwimming(performance.now()) ? Math.round(performance.now() - PIX.startedAt) : 0,
-        prop: isClaude() ? (S.bookshelf ? 'bookshelf' : '') : (isMoe() && S.pool ? 'pool' : ''),
+        telescope: !!S.telescope,
+        look: !!(PIX.lookUntil && performance.now() < PIX.lookUntil),
+        lookT: (PIX.lookUntil && performance.now() < PIX.lookUntil) ? Math.round(performance.now() - PIX.lookStart) : 0,
+        lookAt: PIX.lookAt || 0,
+        atTelescope: !!PIX.atTelescope,
+        prop: isClaude() ? (S.bookshelf ? 'bookshelf' : '')
+          : (isMoe() && S.pool ? 'pool' : (isGemini() && S.telescope ? 'telescope' : '')),
         atShelf: !!PIX.atShelf, shelfDraw: !!(isClaude() && S.bookshelf && (PIX.pullUntil && performance.now() < PIX.pullUntil || PIX.atShelf)),
+        telescopeDraw: !!(isGemini() && S.telescope && ((PIX.lookUntil && performance.now() < PIX.lookUntil) || PIX.atTelescope)),
         duo: !!PIX.duo, duoTalking: !!PIX.duoTalking, buddy: IS_BUDDY,
         launchWave: !!(PIX.active && PIX.launchWaveUntil && performance.now() < PIX.launchWaveUntil && !PIX.held && !PIX.falling),
         greeting: !!(PIX.active && PIX.greetUntil && performance.now() < PIX.greetUntil && !PIX.held && !PIX.falling),

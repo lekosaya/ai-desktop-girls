@@ -21,8 +21,10 @@ contextBridge.exposeInMainWorld('desktop', {
   /** Pixel pet mode: tiny pixel-art Moe walking along the bottom of the desktop. */
   setPixel: (on) => ipcRenderer.send('moe:set-pixel', !!on),
   pixelShelf: (on) => ipcRenderer.send('moe:pixel-shelf', !!on),
+  pixelTelescope: (on) => ipcRenderer.send('moe:pixel-telescope', !!on),
   pixelPropState: (st) => ipcRenderer.send('moe:pixel-props', st && typeof st === 'object' ? st : {}),
   pixelPullBook: () => ipcRenderer.send('moe:pixel-pull-book'),
+  pixelTelescopeLook: () => ipcRenderer.send('moe:pixel-telescope-look'),
   pixelLeave: () => ipcRenderer.send('moe:pixel-leave'),
   pixelHold: (ms) => ipcRenderer.send('moe:pixel-hold', ms),
   pixelHoldClear: () => ipcRenderer.send('moe:pixel-hold-clear'),

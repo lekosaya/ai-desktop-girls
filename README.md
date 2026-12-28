@@ -17,7 +17,7 @@ talk through whichever companion is active using your own API key.
 
 **[Download the latest release](https://github.com/lekosaya/ai-desktop-girls/releases/latest)** —
 no installer, no admin rights and no dependencies to install. Grab
-`DeepSeek-Moe-v1.18.5-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
+`DeepSeek-Moe-v1.19.0-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
 double-click **`DeepSeek Moe.exe`**.
 
 1. Windows may show *"Windows protected your PC"* the first time because the app isn't code-signed —
@@ -115,6 +115,14 @@ hidden behind the bob — her arms visibly connect to her shoulders/body.
 **v1.18.5:** her front hair locks layer over the sleeves again (as before), and the sleeves now
 use **one uniform width for the whole arm** — from the shoulder base that connects to her body
 all the way to the buttoned cuffs — instead of starting narrow and widening lower down.
+**v1.19.0:** Gemini gets her own spawnable prop — a little **brass-and-blue star telescope** on a
+tripod, fitting her constellation theme. Right-click her in pixel mode → *Spawn telescope 🔭* and
+it appears in place on your taskbar; she walks over to it, leans in to the eyepiece and stargazes
+for a few seconds while little stars twinkle around the lens and a shooting star crosses the sky,
+with her own telescope lines. Like Claude's bookshelf it **stays fixed where it was spawned**
+(click-through overlay window), she wanders back to it every so often for another look, and you
+can ask her to *Look at the stars 🔭* or *Put telescope away 🔭* from her menu. The telescope is
+remembered between sessions.
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
@@ -142,9 +150,9 @@ all the way to the buttoned cuffs — instead of starting narrow and widening lo
 | --- | --- | --- |
 | ![Gemini — full panel](docs/screenshot-character-gemini.png) | ![Gemini — pixel pet](docs/screenshot-pixel-gemini.png) | ![Gemini — pixel headpat](docs/screenshot-pixel-gemini-headpat.png) |
 
-| Gemini startup greeting | Moe and Gemini chatting in pixel mode |
-| --- | --- |
-| ![Gemini startup greeting](docs/screenshot-pixel-gemini-greeting.png) | ![Moe and Gemini duo pixel chat](docs/screenshot-pixel-duo-gemini.png) |
+| Gemini startup greeting | Moe and Gemini chatting in pixel mode | Gemini stargazing at her telescope |
+| --- | --- | --- |
+| ![Gemini startup greeting](docs/screenshot-pixel-gemini-greeting.png) | ![Moe and Gemini duo pixel chat](docs/screenshot-pixel-duo-gemini.png) | ![Gemini's pixel telescope](docs/screenshot-pixel-gemini-telescope.png) |
 
 | Floating on your desktop | Midnight theme | Pixel pet (walks the bottom of your desktop) |
 | --- | --- | --- |
@@ -252,6 +260,7 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | Annoy me for attention (pixel) | Settings → **Annoy me for attention 😜**, or right-click the pixel pet → checkbox / *Tap the taskbar now 👆* | – |
 | Spawn bookshelf (Claude, pixel) | Right-click the pixel pet → *Spawn bookshelf 📚* / *Put bookshelf away 📚*; *Pull a new book 📖* walks her to the shelf and pulls one immediately | – |
 | Spawn pool (Moe, pixel) | Right-click the pixel pet → *Spawn pool 🏊* / *Drain pool 🏊*; *Go for a swim 🏊* makes her splash and say a pool line | – |
+| Spawn telescope (Gemini, pixel) | Right-click the pixel pet → *Spawn telescope 🔭* / *Put telescope away 🔭*; *Look at the stars 🔭* walks her to it and starts a stargazing look | – |
 | Pixel duo — invite / send home | Right-click the pixel pet → *Invite Claude/Gemini/Moe to pixel mode 🐾*, then *Send Claude/Gemini/Moe home 🏠* to dismiss the guest | – |
 | Pixel duo — chat | Right-click → *Chat with Claude/Gemini/Moe 👋*; when both are spawned they also chat on their own every ~38–60 s | – |
 | Stand on a window (pixel) | Drag the pixel pet onto the top edge / tab of an open window and drop her there; she rides along when it moves and hops down when it closes or you drop her on open desktop | – |
@@ -444,9 +453,10 @@ dist/                    Build output (git-ignored; created by the build script)
   `mischiefHistory` (it never opens or closes real windows), and `pixelState()` reports `annoy`,
   `annoyT` and `mischief`; the pixel menu also gains the checkbox **Annoy me for attention 😜** and
   **Tap the taskbar now 👆** (`act: 'annoy'`, opens something immediately).
-* **Pixel props — spawnable bookshelf & pool (v1.15.0):** per-companion props from the pixel menu,
-  persisted as `S.bookshelf` / `S.pool` (plus `S.book`, the index of Claude's current book) and
-  mirrored to the menu payload (`bookshelf`, `pool`).
+* **Pixel props — spawnable bookshelf, pool & telescope (v1.15.0 → v1.19.0):** per-companion props
+  from the pixel menu, persisted as `S.bookshelf` / `S.pool` / `S.telescope` (plus `S.book`, the
+  index of Claude's current book) and mirrored to the menu payload (`bookshelf`, `pool`,
+  `telescope`).
   - **Claude's bookshelf:** `CLAUDE_BOOKS` lists ten books (five Hegel works, *Faust*, *To the
     Lighthouse*, *Pride and Prejudice*, *Critique of Pure Reason*, *The Republic*) with short title,
     author and cover palette (`book`, `bookLt`, `bookDk`, `pageLine`). `pixelSetBookshelf(on)`
@@ -470,8 +480,22 @@ dist/                    Build output (git-ignored; created by the build script)
     lines, exposed together as `pixelPoolLines`) are used for the spawn / swim / ambient chatter.
     Menu items: **Spawn pool 🏊**
     / **Drain pool 🏊**, and **Go for a swim 🏊** (`act: 'pool'` / `'swim'`).
+  - **Gemini's telescope (v1.19.0):** `pixelSetTelescope(on)` toggles `S.telescope` and
+    `startTelescopeLook()` plays a ~2.9 s stargazing window (`PIX.lookUntil`/`lookStart`,
+    `pixelState().look`/`lookT`). `PIXEL_ART.drawGeminiTelescope` draws the star-blue refractor
+    on a tripod (x = 29), shifts Gemini 4 px left and swaps her right arm up to the eyepiece while
+    `pose.telescope` is set, and `drawTelescopeSparkles` adds twinkling stars + a periodic
+    shooting star. Main opens a second click-through overlay (`telescopeWin`,
+    `index.html?prop=telescope`) at `state.telescopeX`; she walks to it at 64 px/s
+    (`telescopeLookJourney`, `walkGoal: 'telescope'`), gets `pixel-look` (`petReachedTelescope`),
+    and repeats every 24–40 s. Menu items: **Spawn telescope 🔭** / **Put telescope away 🔭** and
+    **Look at the stars 🔭** (`act: 'telescope'` / `'look'`, `moe:pixel-telescope-look`).
+    Line pools: `PIXEL_TELESCOPE_SPAWN_LINES`, `PIXEL_TELESCOPE_PACK_LINES`,
+    `PIXEL_TELESCOPE_LOOK_LINES`, `PIXEL_TELESCOPE_IDLE_LINES` (exposed through
+    `window.Moe.pixelTelescope*Lines` for smoke tests).
   - `pixelState()` adds `shelf`, `pull`, `pullT`, `book`, `bookTitle`, `bookIdx`, `pool`, `swim`,
-    `swimT` and `prop` (`'bookshelf'` / `'pool'` / `''`).
+    `swimT`, `telescope`, `look`, `lookT`, `lookAt`, `atTelescope`, `telescopeDraw` and `prop`
+    (`'bookshelf'` / `'pool'` / `'telescope'` / `''`).
 * **World-anchored bookshelf & pixel duo (v1.16.0):**
   - **Fixed bookshelf:** the shelf is no longer painted into Claude's pet canvas while she is away.
     Instead main opens a click-through transparent overlay window (`shelfWin`, 144 × 236,
@@ -841,7 +865,11 @@ The script:
    end-to-end; switches the pixel pet to **Gemini** through the Companion submenu (her silver, blue
    and dark-glasses pixel palette, `gemini` outfit and `GEMINI_PACK` switch bubble), checks her
    menu has Headpat her and no Feed/Outfit/Read/Bookshelf/Pool items and all three companions,
-   invokes Headpat her with `GEMINI_LISTS.pixelHeadpat` and then switches back to Claude; invokes
+   invokes Headpat her with `GEMINI_LISTS.pixelHeadpat`, spawns her telescope from the menu
+   (the click-through overlay appears at her position with the telescope pixels, she walks to it
+   and stargazes with stars + a look line, the overlay stays fixed when she walks away, the menu
+   flips to *Put telescope away* + *Look at the stars*, and putting it away closes the overlay and
+   clears the flag), and then switches back to Claude; invokes
    the Claude-only *Read her book 📖* item (her sitting reading pose draws the
    open book pages, the canvas animates over time as the page turns, the reading line shows in her
    bubble, the menu flips to *Stop reading 📖*, and a click stands her back up to the *Read her
@@ -879,14 +907,14 @@ The script:
    `launchAtStartup`), toggles the night theme,
    checks the Settings AI buttons aren't clipped, exercises the ✕ close prompt (tray vs quit options,
    Cancel / ✕ / Esc, Alt+F4 routing, the background option hiding to the tray and showing again),
-   hides/shows to the tray and verifies all 35 checks, saving captures to `docs/`.
+   hides/shows to the tray and verifies all 36 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 
 ### Sharing the portable build with a friend
 
 The easiest way to share is the GitHub **Release** (see the **Download & run** section above):
-the `DeepSeek-Moe-v1.18.5-win32-x64.zip` asset can be downloaded directly from the latest
+the `DeepSeek-Moe-v1.19.0-win32-x64.zip` asset can be downloaded directly from the latest
 release page. Or copy the whole `dist\DeepSeek Moe-win32-x64` folder — Windows 10/11 64-bit, no
 installer, no admin rights and no dependencies to install. The friend extracts it anywhere and runs
 `DeepSeek Moe.exe`; `README.txt` next to the exe has the same quick-start notes:

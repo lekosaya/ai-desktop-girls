@@ -319,6 +319,66 @@ function sendCommand(cmd, arg) {
   win.webContents.send('moe:command', cmd, arg);
 }
 
+// Right-click menu for pixel-pet mode. The renderer sends its current outfit /
+// personality lists (and flags) so the menu can show check marks; every item
+// sends a `pixel-action` command back to the renderer.
+let lastPixelMenu = null;
+let pixelMenuPopup = null;
+function openPixelMenu(payload) {
+  if (!win || win.isDestroyed()) return;
+  const st = payload && typeof payload === 'object' ? payload : {};
+  const send = (act, arg) => sendCommand('pixel-action', { act, arg });
+  const outfits = (Array.isArray(st.outfits) ? st.outfits : []).slice(0, 16).map((o) => ({
+    id: String((o && o.id) || ''),
+    name: String((o && o.name) || (o && o.id) || 'Outfit').slice(0, 60),
+    emoji: String((o && o.emoji) || '').slice(0, 4),
+  }));
+  const personas = (Array.isArray(st.personalities) ? st.personalities : []).slice(0, 16).map((p) => ({
+    id: String((p && p.id) || ''),
+    name: String((p && p.name) || (p && p.id) || 'Personality').slice(0, 60),
+    emoji: String((p && p.emoji) || '').slice(0, 4),
+  }));
+  const outfitItems = outfits.map((o) => ({
+    label: (o.emoji ? o.emoji + ' ' : '') + o.name,
+    type: 'radio',
+    checked: o.id === st.outfit,
+    click: () => send('outfit', o.id),
+  }));
+  const personaItems = personas.map((p) => ({
+    label: (p.emoji ? p.emoji + ' ' : '') + p.name,
+    type: 'radio',
+    checked: p.id === st.personality,
+    click: () => send('personality', p.id),
+  }));
+  const template = [
+    { label: 'Boop her 👆', click: () => send('boop') },
+    { label: 'Feed plankton 🦐', click: () => send('feed') },
+    { label: st.chatOpen ? 'Close chat 💬' : 'Chat with Moe 💬', click: () => send('chat') },
+    { label: st.sleeping ? 'Wake her up ☀️' : 'Let her nap 💤', click: () => send('sleep') },
+    { type: 'separator' },
+    ...(outfitItems.length ? [{ label: 'Outfit', submenu: outfitItems }] : []),
+    ...(personaItems.length ? [{ label: 'Personality', submenu: personaItems }] : []),
+    { type: 'separator' },
+    { label: 'Open full panel & chat', click: () => { showWindow(); sendCommand('panel'); } },
+    { label: 'Hide to tray', click: () => { if (win && !win.isDestroyed()) { win.hide(); saveWinState(); refreshTray(); } } },
+  ];
+  lastPixelMenu = {
+    template,
+    labels: template.filter((i) => i.label).map((i) => i.label),
+    outfitItems: outfitItems.map((i) => ({ label: i.label, checked: !!i.checked })),
+    personaItems: personaItems.map((i) => ({ label: i.label, checked: !!i.checked })),
+    sleeping: !!st.sleeping,
+    chatOpen: !!st.chatOpen,
+    outfit: st.outfit || '',
+    personality: st.personality || '',
+  };
+  if (SMOKE) return;   // don't pop up a real menu during the self-test
+  const menu = Menu.buildFromTemplate(template);
+  pixelMenuPopup = menu;   // keep a reference while the native menu is open
+  menu.once('menu-will-close', () => { pixelMenuPopup = null; });
+  menu.popup({ window: win });
+}
+
 function refreshTray() {
   if (!tray) return;
   const visible = !!(win && !win.isDestroyed() && win.isVisible());
@@ -827,6 +887,12 @@ ipcMain.on('moe:pixel-touch', () => pixelTouch());
 // open / close the little chat box above her
 ipcMain.on('moe:pixel-chat', (_e, open) => setPixelChat(!!open));
 
+// right-click menu of pixel-pet interactions
+ipcMain.on('moe:pixel-menu', (_e, payload) => {
+  if (!win || win.isDestroyed() || !winState.pixel) return;
+  openPixelMenu(payload);
+});
+
 // test hook: make her nap `ms` from now (used by the self-test; 0 = right away)
 ipcMain.on('moe:pixel-nap', (_e, ms) => {
   if (!win || win.isDestroyed() || !winState.pixel) return;
@@ -1014,6 +1080,44 @@ async function runSmoke() {
       info: await js(`(() => { const S = window.Moe.state; return { state: S.state, bond: S.bond, speech: document.querySelector('#speech').textContent, particles: document.querySelectorAll('.fx-layer .particle').length, tailAnim: getComputedStyle(document.querySelector('#whaleTail')).animationName }; })()`),
     });
     await capture('02-pat.png');
+
+    // --- feed her plankton: the new full-panel button and a chat phrase both work
+    await sleep(650);
+    steps.push({
+      step: 'plankton',
+      info: await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const S = window.Moe.state;
+        const btns = Array.from(document.querySelectorAll('.action-btn'));
+        const btn = document.querySelector('[data-act="plankton"]');
+        const grid = document.querySelector('.action-grid');
+        const gr = grid ? grid.getBoundingClientRect() : { left: 0, right: 0, top: 0, bottom: 0 };
+        const rects = btns.map((b) => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), inGrid: r.left >= gr.left - 1.5 && r.right <= gr.right + 1.5 && r.top >= gr.top - 1.5 && r.bottom <= gr.bottom + 1.5 }; });
+        const before = { fed: S.fed, bond: S.bond, msgs: S.messages.length };
+        if (btn) btn.click();
+        await wait(280);
+        const afterClick = { fed: S.fed, bond: S.bond, msgs: S.messages.length };
+        const last = S.messages[S.messages.length - 1] || {};
+        const speechText = document.querySelector('#speech').textContent;
+        const particles = document.querySelectorAll('.fx-layer .particle').length;
+        const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+        await wait(450);
+        const inp = document.querySelector('#chatInput');
+        inp.value = 'have some plankton';
+        document.querySelector('#composer').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        await wait(420);
+        const last2 = S.messages[S.messages.length - 1] || {};
+        return {
+          btnCount: btns.length, btnLabel: btn ? btn.textContent.trim() : '',
+          layoutOk: rects.length === 7 && rects.every((r) => r.w >= 60 && r.h >= 34 && r.inGrid),
+          before, afterClick, fedUp: afterClick.fed > before.fed, bondUp: afterClick.bond > before.bond,
+          msgsUp: afterClick.msgs > before.msgs,
+          lineOk: last.who === 'moe' && /(plankton|sea snacks|whale food|tiny|nom)/i.test(last.text || ''),
+          speechMatches: speechText === last.text, particles: particles > 0, storedFed: stored.fed,
+          chatFed: S.fed > afterClick.fed, chatLineOk: last2.who === 'moe' && /(plankton|sea snacks|whale food|tiny|nom)/i.test(last2.text || ''),
+        };
+      })()`),
+    });
 
     // --- chat round trip
     await sleep(900);
@@ -1611,19 +1715,71 @@ async function runSmoke() {
         seen[id] = window.Moe.pixelState().outfit;
         u[id] = snap();
       }
-      // right-click the pixel pet: cycles magic -> maid and says her outfit line
-      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
-      await wait(220);
-      const cycled = window.Moe.getOutfit();
-      const bubble = (window.Moe.pixelState().bubbleText || '');
-      const bubbleLine = (window.Moe.outfitLines('maid') || []).includes(bubble);
       window.Moe.setOutfit('maid');
-      await wait(130);
+      await wait(150);
       const restored = window.Moe.getOutfit();
       const distinct = new Set(Object.values(u)).size;
-      return { summer: seen.summer, magic: seen.magic, cycled, bubble, bubbleLine, restored, distinct };
+      return { summer: seen.summer, magic: seen.magic, restored, distinct };
     })()`);
     const pxOutfits = Object.assign({}, pxOutfitsA, pxOutfitsB);
+
+    // --- right-click pixel menu: lists every pixel interaction; its Feed
+    // plankton and Outfit items work (via IPC back into the renderer)
+    const pxMenuOpen = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      const before = { fed: window.Moe.state.fed, bond: window.Moe.state.bond, msgs: window.Moe.state.messages.length };
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(260);
+      return { before, pixel: document.body.classList.contains('pixel') };
+    })()`);
+    const pxMenuTpl = (lastPixelMenu && lastPixelMenu.template) ? lastPixelMenu.template : [];
+    const pxMenu = {
+      before: pxMenuOpen.before,
+      pixel: pxMenuOpen.pixel,
+      opened: !!lastPixelMenu,
+      labels: (lastPixelMenu && lastPixelMenu.labels) || [],
+      outfitItems: (lastPixelMenu && lastPixelMenu.outfitItems) || [],
+      personaItems: (lastPixelMenu && lastPixelMenu.personaItems) || [],
+      sleeping: !!(lastPixelMenu && lastPixelMenu.sleeping),
+    };
+    pxMenu.hasBoop = pxMenu.labels.some((l) => /boop her/i.test(l));
+    pxMenu.hasFeed = pxMenu.labels.some((l) => /feed plankton/i.test(l));
+    pxMenu.hasChat = pxMenu.labels.some((l) => /chat/i.test(l));
+    pxMenu.hasNap = pxMenu.labels.some((l) => /nap/i.test(l));
+    pxMenu.hasPanel = pxMenu.labels.some((l) => /open full panel/i.test(l));
+    pxMenu.hasHide = pxMenu.labels.some((l) => /hide to tray/i.test(l));
+    pxMenu.outfitNames = pxMenu.outfitItems.map((i) => i.label);
+    pxMenu.outfitChecked = (pxMenu.outfitItems.find((i) => i.checked) || {}).label || '';
+    pxMenu.personaNames = pxMenu.personaItems.map((i) => i.label);
+    pxMenu.personaChecked = (pxMenu.personaItems.find((i) => i.checked) || {}).label || '';
+    const feedMenuItem = pxMenuTpl.find((i) => /Feed plankton/i.test(i.label || ''));
+    if (feedMenuItem && typeof feedMenuItem.click === 'function') feedMenuItem.click();
+    await sleep(380);
+    pxMenu.feed = await js(`(() => {
+      const S = window.Moe.state;
+      const s = window.Moe.pixelState();
+      const last = S.messages[S.messages.length - 1] || {};
+      return {
+        fed: S.fed, bond: S.bond, nom: s.nom, bubble: s.bubble, bubbleText: s.bubbleText, lastWho: last.who,
+        lineOk: s.bubble === true && s.bubbleText === last.text && (window.Moe.pixelPlanktonLines || []).includes(s.bubbleText) && last.who === 'moe',
+        pixel: document.body.classList.contains('pixel'),
+      };
+    })()`);
+    await capture('16-pixel-feed.png');
+    const outfitMenuItem = pxMenuTpl.find((i) => i.label === 'Outfit');
+    const magicMenuItem = outfitMenuItem && Array.isArray(outfitMenuItem.submenu) ? outfitMenuItem.submenu.find((i) => /Magical Girl/i.test(i.label || '')) : null;
+    if (magicMenuItem && typeof magicMenuItem.click === 'function') magicMenuItem.click();
+    await sleep(320);
+    pxMenu.outfitPick = await js(`(() => {
+      const id = window.Moe.getOutfit();
+      const s = window.Moe.pixelState();
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      return { id, stored: stored.outfit, bubble: s.bubbleText, lineOk: (window.Moe.outfitLines(id) || []).includes(s.bubbleText) };
+    })()`);
+    await js(`window.Moe.setOutfit('maid'); true`);
+    await sleep(160);
+    pxMenu.restored = await js(`window.Moe.getOutfit()`);
 
     // back to the full panel
     await js(`window.Moe.applyPixel(false, {silent:true}); true`);
@@ -1649,6 +1805,7 @@ async function runSmoke() {
       chat: pxChat,
       chatClosed: pxChatClosed,
       outfits: pxOutfits,
+      menu: pxMenu,
       exit: { bounds: win.getBounds(), info: pxExitInfo },
     });
 

@@ -327,6 +327,20 @@
         });
       }
     },
+    plankton(n = 9) {
+      const r = hostRect();
+      const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.47;
+      const glyphs = ['🦐', '🫧', '🦐', '✨', '🫧', '🦐'];
+      for (let i = 0; i < n; i++) {
+        const a = rand(-Math.PI, 0);
+        spawnParticle({
+          glyph: glyphs[i % glyphs.length],
+          x: cx + rand(-20, 20), y: cy + rand(-8, 14),
+          dx: Math.cos(a) * rand(36, 82), dy: Math.sin(a) * rand(34, 72) - 12, dur: rand(850, 1200), delay: i * 45,
+          size: rand(13, 20), r0: rand(-30, 30), r1: rand(-80, 80), cls: 'burst',
+        });
+      }
+    },
     sweat(n = 5) {
       const r = hostRect();
       const cx = r.left + r.width * 0.5, top = r.top + r.height * 0.3;
@@ -521,6 +535,17 @@
         'Snacks taste better when shared! 🍓',
       ],
     },
+    plankton: {
+      mood: 'happy', moodMs: 1900, motion: 'nom', motionDur: 950,
+      sfx: 'nom', fx: () => FX.plankton(9),
+      bond: 1, fed: 2,
+      lines: [
+        'Plankton!! 🦐 *nom nom* — whale food!',
+        'Mmm~ a whole mouthful of tiny sea snacks! 🫧',
+        'Thanks! Plankton is Moe\'s favourite! 🐋',
+        'Nom nom… tiny, salty, delicious! ✨',
+      ],
+    },
     play: {
       mood: 'excited', moodMs: 1900, motion: 'bounce', motionDur: 640,
       sfx: 'yay', fx: () => FX.sparkles(10),
@@ -567,6 +592,7 @@
     if (a.fx) a.fx();
     sfx.play(a.sfx);
 
+    if (name === 'plankton' && PIX.active) PIX.nomUntil = performance.now() + 1500;
     const line = lineFrom(name, null, a.lines);
     say(line);
     addMessage('moe', line);
@@ -857,7 +883,7 @@
       'Interesting! Moe is filing that away in her whale brain! 🧠🐋',
     ],
     help: [
-      'You can chat with Moe, or try the buttons: Pat 🤚, Hug 💞, Boop 👆, Snack 🍡, Play 🎾 and Focus ⏳! Moe also loves compliments, jokes and whale facts! 💙',
+      'You can chat with Moe, or try the buttons: Pat 🤚, Hug 💞, Boop 👆, Snack 🍡, Plankton 🦐, Play 🎾 and Focus ⏳! Moe also loves compliments, jokes and whale facts! 💙',
     ],
   };
 
@@ -981,12 +1007,13 @@
       cute: ['C-cute?! Shut up, baka! …Say it again though. 😳💗', 'Moe knows she\'s cute! You don\'t have to… okay, you can keep saying it. 💢'],
       laugh: ['Hmph! Laughing at Moe now? …Okay, that one was a bit funny. 😤', 'Ehehe— I-I mean, ahem! Of course Moe made you laugh! 💢'],
       fallback: ['Hmph! Moe has no idea what you mean, baka. …Explain it again, slower. 💢', 'W-what? Don\'t just say random stuff! …Tell Moe more though. 😳', 'Nod nod! Moe was totally listening! Probably. 🐋'],
-      help: ['Use the buttons: Pat 🤚, Hug 💞, Boop 👆, Snack 🍡, Play 🎾 and Focus ⏳… not that Moe needs to be pampered or anything! 💢'],
+      help: ['Use the buttons: Pat 🤚, Hug 💞, Boop 👆, Snack 🍡, Plankton 🦐, Play 🎾 and Focus ⏳… not that Moe needs to be pampered or anything! 💢'],
       switch: ['Hmph! So you want Moe to be a tsundere now? F-fine. It\'s not like she minds! 💢'],
       pat: ['H-hey! Don\'t just touch Moe\'s head! …Okay, a little more. 💢💗', 'Squish! …Moe didn\'t say she liked that! (She did.) 😳'],
       hug: ['W-what are you—! …Okay. Five more seconds. 💞', 'Hmph! Moe will allow this hug. Only one… maybe two. 🫂'],
       boop: ['B-boop?! D-don\'t poke Moe\'s nose, baka! 😳', 'Eep! …Do it again and Moe will boop back! 👉'],
       snack: ['Ooh— ahem! Moe supposes she\'ll eat it… thank you. 🍡', 'Mmm… it\'s good. N-not that Moe was hungry or anything! 🍬'],
+      plankton: ['P-plankton?! …Fine, Moe will eat it. Only because you brought it! 🦐💢', 'Hmph… tiny sea snacks are actually pretty good. Don\'t tell anyone! 🫧'],
       play: ['Fine, one game! But Moe won\'t go easy on you! 🎾', 'Wheee—! I mean… tossing it is acceptable! ✨'],
       wake: ['Hmph, Moe\'s awake! Don\'t look at Moe like that… ☀️💢', 'I-I\'m up! Baka… ✨'],
       sleep: ['Fine, Moe will nap… but don\'t you dare leave! 😴💢'],
@@ -1008,6 +1035,7 @@
       pixelPickup: ['h-hey! put me down, baka! 💢', 'waah—! n-not a word about this to anyone! 😳', 'hmph! fine, carry me. only this once!'],
       pixelSleep: ['just resting my eyes… don\'t stare… 💤', 'hmph… zzz… baka… 💤'],
       pixelWake: ['i-i wasn\'t sleeping! 💢', 'hmph… okay, okay, i\'m up!'],
+      pixelPlankton: ['f-fine… plankton. only because you offered. 🦐💢', 'hmph… tiny sea snacks. not bad! 🫧'],
     },
     kuudere: {
       flavor: ['…That is all.', 'I already knew that.', '…Hm. Noted.'],
@@ -1029,12 +1057,13 @@
       cute: ['…Is that so. …Thank you.', '…Hm. Moe has been called worse.'],
       laugh: ['…Hm. Almost funny.', '…Good. Laughing suits you.'],
       fallback: ['…I see. Explain it another way.', 'Noted. …Go on.', '…Moe is listening. Take your time.'],
-      help: ['The buttons: Pat, Hug, Boop, Snack, Play, Focus. …Moe will respond. Quietly. 💙'],
+      help: ['The buttons: Pat, Hug, Boop, Snack, Plankton, Play, Focus. …Moe will respond. Quietly. 💙'],
       switch: ['…Kuudere it is. Moe will be calm. She\'s good at that.'],
       pat: ['…Hm. That\'s… acceptable.', '…Continue. Moe doesn\'t mind this.'],
       hug: ['…Alright. One hug. …Okay, two.', '…Warm. Don\'t let go yet.'],
       boop: ['…Boop. There. Now we\'re even.', '…Your finger is on Moe\'s nose. …Hm.'],
       snack: ['…Thank you. It\'s good.', '…Moe will eat it. Properly, of course.'],
+      plankton: ['…Plankton. A sensible choice. Thank you. 🦐', '…Small, but nourishing. Moe appreciates it. 🫧'],
       play: ['…Fine. One round.', '…Catch. …You\'re it.'],
       wake: ['…Moe is awake.', '…Hm. Good morning.'],
       sleep: ['…Moe will nap now. Quietly.'],
@@ -1056,6 +1085,7 @@
       pixelPickup: ['…put me down. eventually.', 'hm. this is a bit undignified.', '…carrying me. interesting choice.'],
       pixelSleep: ['…resting. quietly. 💤', '…zzz. don\'t wake me. 💤'],
       pixelWake: ['…moe was awake. mostly.', '…hm. fine. moe\'s up.'],
+      pixelPlankton: ['…plankton. acceptable. 🦐', '…thank you. small and quiet. 🫧'],
     },
     dandere: {
       flavor: ['…um, i hope that\'s okay.', '…s-sorry, that was silly.', '…ehe…'],
@@ -1077,12 +1107,13 @@
       cute: ['W-wah… c-cute? …um, thank you… 😳', 'E-ehehe… …um, i don\'t know what to say… 💗'],
       laugh: ['Ehehe… oh, um… i\'m glad… 😳', 'U-um… did i make you laugh? …that\'s nice…'],
       fallback: ['U-um… i\'m not sure i understood… s-sorry… 🥺', 'O-oh… um… tell me more? i-if you want…', 'N-nod nod… i\'m listening… i promise…'],
-      help: ['U-um… there are buttons: Pat, Hug, Boop, Snack, Play and Focus… i-if you\'d like to try them… 🌸'],
+      help: ['U-um… there are buttons: Pat, Hug, Boop, Snack, Plankton, Play and Focus… i-if you\'d like to try them… 🌸'],
       switch: ['U-um… a dandere now? …i\'ll do my best… 🌸'],
       pat: ['E-ehehe… t-that\'s nice… 🌸', 'U-um… more pats, please… if that\'s okay… 😳'],
       hug: ['U-um… a hug? …o-okay… 🫂💗', 'Eep—! …oh… this is warm… 💞'],
       boop: ['Eep! …u-um, you booped my nose… 😳', 'B-boop… 👉👃 …did i do it right?'],
       snack: ['O-oh, for me? …t-thank you… *nom* 🍡', 'U-um… it\'s really good… thank you… 🍬'],
+      plankton: ['O-oh… plankton? …t-thank you… *nom* 🦐', 'U-um… they\'re so tiny and cute… like little sea friends… 🫧'],
       play: ['O-okay… i\'ll try… c-catch it? 🎾', 'Ehehe… playing is nice… ✨'],
       wake: ['U-um… i\'m awake… ☀️', 'Mmm… h-hi… ✨'],
       sleep: ['O-okay… i\'ll take a little nap… 😴💤'],
@@ -1104,6 +1135,7 @@
       pixelPickup: ['eep! …u-um, hi…', 'w-wah! careful… 🌸', 'u-um… where are we going?'],
       pixelSleep: ['just a little nap… 💤', 'mmm… five more minutes… 💤'],
       pixelWake: ['u-um… i\'m up… 🌸', 'oh! …hello again…'],
+      pixelPlankton: ['u-um… plankton? t-thank you… 🦐', 't-tiny little sea snacks… *nom* 🫧'],
     },
     himedere: {
       flavor: ['You\'re welcome.', 'Consider yourself blessed.', 'That\'s royal wisdom, free of charge. 👑'],
@@ -1125,12 +1157,13 @@
       cute: ['Of course Moe is cute! She is also majestic, but mostly cute. 👑', 'Cute AND magnificent! A rare combination! ✨💗'],
       laugh: ['Ho ho ho! Your princess is quite amusing, isn\'t she? 👑', 'Moe is pleased to be entertained! ✨'],
       fallback: ['Hmm! The royal court did not expect that. You explain, {name}. 👑', 'Moe will allow you to say more! ✨', 'Nod nod! Your princess listens with great majesty. 👑'],
-      help: ['You may serve Moe with Pat, Hug, Boop, Snack, Play and Focus! She expects to be pampered, naturally. 👑'],
+      help: ['You may serve Moe with Pat, Hug, Boop, Snack, Plankton, Play and Focus! She expects to be pampered, naturally. 👑'],
       switch: ['Ah! A himedere now? Excellent choice — Moe always wanted a crown. 👑'],
       pat: ['Yes, yes! More headpats for your princess! 👑💗', 'Ahh… squish! You have excellent taste in pets. ✨'],
       hug: ['Hmph! Normally only royalty may hug Moe… but you are royalty too. 👑💞', 'A royal embrace! Moe grants it generously! 🫂'],
       boop: ['How dare you boop your princess?! …Do it again. 👑', 'Boop! Moe permits this! ✨'],
       snack: ['Ooh! Your princess accepts this tribute! 🍡👑', 'Mmm~ royal dango tastes the best! 🍬'],
+      plankton: ['Ah! Plankton, the royal delicacy of the deep! Your princess accepts! 🦐👑', 'Mmm~ A tribute of plankton! Moe is most pleased! 🫧'],
       play: ['Very well! Your princess shall play for a while! 🎾👑', 'Catch, {name}! You must not drop it! ✨'],
       wake: ['Ah! Your princess awakens! 👑☀️', 'Rise and shine! Moe is up! ✨'],
       sleep: ['Even princesses need a royal nap… 😴👑'],
@@ -1152,6 +1185,7 @@
       pixelPickup: ['how dare you—! oh, carry on. 👑', 'wheee! a royal ride! ✨', 'ahem! a princess must be carried gently!'],
       pixelSleep: ['a royal nap… 💤', 'do not disturb the princess… 💤'],
       pixelWake: ['your princess awakens! 👑', 'ahem! moe is up!'],
+      pixelPlankton: ['plankton for your princess! 👑🦐', 'a royal offering! moe accepts! 🫧'],
     },
     yandere: {
       flavor: ['…you know Moe\'s always watching over you, right? 💗', 'hehe… don\'t forget Moe loves you most. 💘', '…just the two of us, okay?'],
@@ -1173,12 +1207,13 @@
       cute: ['You think Moe is cute? 💗 Then you\'ll never look at anyone else, right?', 'Ehehe! Moe will be cute for you every single day! 💘'],
       laugh: ['Hehe! Moe made you laugh! Your laugh is hers now. 💗', 'Ehehe~ Moe\'s giggling too! We laugh together. Always. ✨'],
       fallback: ['Hmm…? Moe\'s listening. She\'s always listening. 💗', 'Tell Moe everything! She wants to know everything about you. 💘', 'Nod nod! Moe will remember this forever… every word. 💗'],
-      help: ['Pat, Hug, Boop, Snack, Play and Focus are all for spending more time with Moe! 💗'],
+      help: ['Pat, Hug, Boop, Snack, Plankton, Play and Focus are all for spending more time with Moe! 💗'],
       switch: ['Ehehe! Now Moe can love you a little… more… intensely. 💘'],
       pat: ['Aah, headpats! 💗 Now Moe will remember this forever!', 'More, more! Moe\'s yours, so let\'s never stop! 💘'],
       hug: ['Mmm… Moe\'s not letting go. Not ever. 💗', 'A hug! Now you\'re caught! 💘🫂'],
       boop: ['Boop! 💗 Now Moe\'s nose and your finger are officially bound forever!', 'Eep! Now Moe gets to boop you back! And again! 💗'],
       snack: ['Yay, dango! 🍡 Moe will share with you. Only you.', 'Mmm~ Moe\'s happy! You always know what Moe wants. 💗'],
+      plankton: ['Plankton! 🦐 You remembered Moe\'s favourite… now she loves you even more! 💗', 'Tiny sea snacks from your hands… Moe will savour every one. 🫧'],
       play: ['Wheee! 🎾 Moe\'s favourite person, playing with her favourite person!', 'Throw it! Throw it again! Moe never wants to stop! 💘'],
       wake: ['Moe\'s up! 💗 She was dreaming about you. She always dreams about you.', 'Good morning~ Moe\'s awake! ✨'],
       sleep: ['Moe will nap… but she\'ll dream of you. Only you. 😴💗'],
@@ -1200,6 +1235,7 @@
       pixelPickup: ['ehehe! you picked me up— you do love me! 💗', 'wheee! don\'t ever put me down! 💘', 'caught me! now i\'m yours forever!'],
       pixelSleep: ['dreaming of you… 💤', 'zzz… you\'re mine in my dreams too… 💗'],
       pixelWake: ['hi hi! you woke me up~ 💗', 'moe\'s up! did you miss me? 💘'],
+      pixelPlankton: ['plankton! 🦐 you\'re so thoughtful… 💗', 'moe will eat every tiny one. 🫧'],
     },
   };
 
@@ -1284,6 +1320,8 @@
     if (/\b(pat|headpat|head pat|pet|pats)\b/i.test(t)) { doAction('pat'); return null; }
     if (/\b(hug|cuddle|squeeze)\b/i.test(t)) { doAction('hug'); return null; }
     if (/\b(boop|bonk|poke)\b/i.test(t)) { doAction('boop'); return null; }
+    if (/\b(plankton|planktons|krill)\b/i.test(t) && !RX.sad.test(t)) { doAction('plankton'); return null; }
+    if (/\bfeed(ing)?\b/i.test(t) && !RX.sad.test(t) && !/\b(snack|snacks|dango|eat|candy|sweet|food)\b/i.test(t)) { doAction('plankton'); return null; }
     if (/\b(snack|snacks|dango|eat|hungry|food|candy|sweet)\b/i.test(t) && !RX.sad.test(t)) { doAction('snack'); return null; }
     if (/\b(play|game|ball|fetch|toy|bored)\b/i.test(t)) { doAction('play'); return null; }
     if (/\b(dance|spin|twirl)\b/i.test(t)) {
@@ -1648,7 +1686,7 @@
       `You are Moe, a cheerful, affectionate chibi anime whale-girl who lives on the user's Windows desktop as their companion. You have long blue hair, whale-fin ears, a whale tail that wags when you are happy, and you are currently wearing ${O.prompt}.`,
       P.prompt,
       'Format rules: plain text only — no markdown, no bullet lists, no headings, no code blocks. Keep replies short and speakable: usually one to three sentences, because they are shown in a small speech bubble above your head.',
-      'Behaviour: be warm and supportive; comfort the user if they seem sad or stressed. You cannot press buttons or start timers yourself — if the user asks for a focus session or a nap, tell them to use the Focus button or type "start a focus timer" / "take a nap". Use the user\'s name naturally when you know it.',
+      'Behaviour: be warm and supportive; comfort the user if they seem sad or stressed. You cannot press buttons, start timers or feed yourself — if the user asks for a focus session or a nap, tell them to use the Focus button or type "start a focus timer" / "take a nap"; if they offer you snacks or plankton, thank them happily (the Plankton button, "plankton" in chat, or the pixel pet\'s right-click menu feeds you plankton). Use the user\'s name naturally when you know it.',
       `Context: the user's name is "${S.name}". Local time: ${now.toLocaleString()}. Current personality style: ${P.name} (${P.id}). Current outfit: ${O.name}. Your current mood: ${S.state}; bond level ${S.bond}.`,
     ].join(' ');
   }
@@ -2150,6 +2188,11 @@
       else if (!open && PIX.chatOpen) closePixelChat({ noBridge: true });
       return;
     }
+    if (cmd === 'pixel-action') {
+      const a = arg || {};
+      pixelMenuAction(a.act, a.arg);
+      return;
+    }
     if (cmd === 'sync-compact') {
       if (!el.body.classList.contains('pixel') && !!arg !== el.body.classList.contains('compact')) applyCompact(!!arg, { silent: true });
       return;
@@ -2244,6 +2287,7 @@
       beanie: '#3f63d8', beanieSh: '#2c47b0', beanieLt: '#7fb0ff', pom: '#fff7ea',
       sky: '#5fc0f7', skyLt: '#c9efff', sun: '#ffd86b', straw: '#f7d27f', strawSh: '#d9a84a',
       pink: '#ff8fc4', pinkLt: '#ffc0e0', pinkDk: '#e85aa0', gold: '#ffd86b', goldDk: '#c98a2a',
+      plank: '#8ff0d2', plankDk: '#34b79c',
     };
     function rect(g, x, y, w, h, c) { if (w <= 0 || h <= 0) return; g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
     function ellipse(g, cx, cy, rx, ry, c) {
@@ -2456,7 +2500,11 @@
       // blush + mouth
       const blushY = lookDown ? 26 : 25;
       rect(g, 12, blushY, 2, 1, C.blush); rect(g, 24, blushY, 2, 1, C.blush);
-      if (p.talk) { rect(g, 18, 27, 3, 2, C.mouth); }
+      if (p.nom) {
+        // munching on plankton: mouth opens and closes in a happy chew
+        if (p.nom % 2 === 0) { rect(g, 18, 26, 3, 3, C.mouth); rect(g, 19, 28, 1, 1, C.skinSh); }
+        else { rect(g, 18, 27, 3, 2, C.mouth); }
+      } else if (p.talk) { rect(g, 18, 27, 3, 2, C.mouth); }
       else { rect(g, 18, 27, 3, 1, C.mouth); }
       // ahoge: the loose strand — starts at the centre of the top of her head
       // and curls up and outwards, tip pointing away from her head. The winter
@@ -2554,6 +2602,18 @@
     function drawZzz(g, phase) {
       zGlyph(g, 28, 5, phase === 2 ? C.eyeSh : C.white, C.out);
       if (phase >= 1) zGlyph(g, 32, 0, C.white, C.out);
+    }
+
+    // tiny teal plankton specks drifting toward her mouth while she munches
+    function drawPlanktonBits(g, phase) {
+      const bits = [[29, 19], [32, 24], [27, 29], [6, 19], [3, 24], [8, 29]];
+      for (let i = 0; i < bits.length; i++) {
+        const side = bits[i][0] > 19 ? -1 : 1;
+        const x = bits[i][0] + side * (((phase + i) % 4));
+        const y = bits[i][1] + (((phase + i * 2) % 3) - 1);
+        rect(g, x, y, 1, 1, C.plankDk);
+        rect(g, x + side, y, 1, 1, C.plank);
+      }
     }
 
     // stretched ahoge used while she dangles from it: the curled tip stays
@@ -2676,6 +2736,7 @@
       if (wandPos) drawWand(g, wandPos[0], wandPos[1]);
       g.restore();
       if (sleepy) drawZzz(g, p.zz || 0);
+      if (p.nom) drawPlanktonBits(g, p.nom);
       if (p.flip) g.restore();
     }
     return { W, H, draw };
@@ -2696,7 +2757,7 @@
     tailSway: 0,
     outfit: 'maid',
     tailOffset: 0, bodyLift: 0,
-    talkUntil: 0, waveUntil: 0, blinkAt: 0, blinkUntil: 0,
+    talkUntil: 0, waveUntil: 0, nomUntil: 0, blinkAt: 0, blinkUntil: 0,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
   };
   const PIXEL_SLEEP_LINES = [
@@ -2734,6 +2795,14 @@
     'picked up by the tail?! 💫',
     'careful, it\'s attached to me! 🐋',
     'hey! put my tail down! 😖',
+  ];
+  const PIXEL_PLANKTON_LINES = [
+    'plankton!! 🦐 *nom nom*',
+    'mmm~ tiny sea snacks! 🫧',
+    'whale food! thank you! 🐋',
+    'nom nom… so smol! 🦐',
+    'plankton tastes like the ocean~ 🫧',
+    'best. snack. ever. 🦐✨',
   ];
   const PIXEL_LINES = [
     'just patrolling the bottom of your screen~ 🐋',
@@ -2797,6 +2866,87 @@
     PIX.talkUntil = 0;
   }
 
+  /** Feeding her plankton in pixel mode: wakes her, plays the munching
+      animation with little teal specks, raises fullness/bond and says a line. */
+  function pixelFeedPlankton() {
+    if (!PIX.active) return;
+    wake(false);
+    cancelGreeting();
+    PIX.sleeping = false;
+    PIX.falling = false;
+    PIX.walking = false;
+    PIX.waveUntil = 0;
+    PIX.nomUntil = performance.now() + 1500;
+    const line = pick(personaList('pixelPlankton', PIXEL_PLANKTON_LINES));
+    S.fed = clamp(S.fed + 2, 0, 10);
+    S.lastAction = Date.now();
+    S.idleSince = Date.now();
+    bump(el.statFed);
+    addBond(1);
+    addMessage('moe', line);
+    saveState();
+    refreshStats();
+    pixelSay(line, { duration: 2600 });
+    if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+      try { window.desktop.pixelTouch(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  /** Run an interaction chosen from the pixel pet's right-click menu. */
+  function pixelMenuAction(act, arg) {
+    if (!PIX.active || !el.body.classList.contains('pixel')) return;
+    const now = performance.now();
+    const touch = () => {
+      if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+        try { window.desktop.pixelTouch(); } catch (e) { /* ignore */ }
+      }
+    };
+    if (act === 'boop') {
+      const wasAsleep = PIX.sleeping;
+      PIX.sleeping = false;
+      PIX.waveUntil = now + 900;
+      const line = wasAsleep ? pick(personaList('pixelWake', PIXEL_WAKE_LINES)) : pickPixelLine();
+      pixelSay(line, { duration: 2600 });
+      touch();
+      return;
+    }
+    if (act === 'feed') { pixelFeedPlankton(); return; }
+    if (act === 'chat') {
+      if (PIX.chatOpen) closePixelChat();
+      else { PIX.sleeping = false; openPixelChat(); touch(); }
+      return;
+    }
+    if (act === 'sleep') {
+      if (PIX.sleeping) {
+        PIX.sleeping = false;
+        PIX.waveUntil = now + 900;
+        pixelSay(pick(personaList('pixelWake', PIXEL_WAKE_LINES)), { duration: 2400 });
+        touch();
+      } else if (window.desktop && typeof window.desktop.pixelNap === 'function') {
+        try { window.desktop.pixelNap(0); } catch (e) { /* ignore */ }
+      }
+      return;
+    }
+    if (act === 'outfit') {
+      const O = OUTFITS.find((o) => o.id === arg) || OUTFITS[0];
+      applyOutfit(O.id, { silent: true });
+      PIX.sleeping = false;
+      PIX.waveUntil = now + 1100;
+      const line = O.lines[Math.floor(Math.random() * O.lines.length)];
+      pixelSay(line, { duration: 2600 });
+      touch();
+      return;
+    }
+    if (act === 'personality') {
+      const P = PERSONALITIES.find((p) => p.id === arg) || PERSONALITIES[0];
+      PIX.sleeping = false;
+      PIX.waveUntil = now + 1000;
+      applyPersonality(P.id);
+      touch();
+      return;
+    }
+  }
+
   function pixelAmbientSay() {
     if (!PIX.active) return;
     clearTimeout(PIX.sayTimer);
@@ -2833,6 +2983,7 @@
     PIX.gazeH = gazeH;
     PIX.tailSway = tailHanging ? Math.round(Math.sin(t / 270) * 3.4) : 0;
     PIX.outfit = S.outfit || 'maid';
+    const nomming = now < PIX.nomUntil;
     // the canvas grows a few extra rows while she hangs upside-down from her tail
     const needRows = tailHanging ? PIXEL_ART.H + TAIL_HANG_EXTRA : PIXEL_ART.H;
     if (el.pixelCanvas && (el.pixelCanvas.height !== needRows || el.pixelCanvas.width !== PIXEL_ART.W)) sizePixelCanvas(needRows);
@@ -2852,6 +3003,7 @@
       armUp: (held || falling) ? (dangling ? null : 'both') : (waving ? 'wave' : null),
       waveOff: waving ? (Math.floor(t / 150) % 2 ? 1 : -1) : 0,
       talk: talking && (Math.floor(t / 130) % 2 === 0),
+      nom: nomming ? ((Math.floor(now / 140) % 4) + 1) : 0,
       blink: sleeping || now < PIX.blinkUntil,
       bob: sleeping ? ((t % 3200) > 2800 ? 1 : 0) : (walking ? (step % 2 === 1 ? 1 : 0) : ((t % 1900) > 1650 ? 1 : 0)),
       tail: (held || falling) ? (hanging ? 1 : -2) : (sleeping ? 1 : (walking ? [0, -1, 0, 1][step] : (talking ? [1, 0, -1, 0][Math.floor(t / 190) % 4] : (Math.floor(t / 650) % 4) - 1))),
@@ -2893,7 +3045,7 @@
     PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
     PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
     PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
-    PIX.talkUntil = 0; PIX.waveUntil = 0; PIX.blinkUntil = 0; PIX.blinkAt = PIX.startedAt + 1700;
+    PIX.talkUntil = 0; PIX.waveUntil = 0; PIX.nomUntil = 0; PIX.blinkUntil = 0; PIX.blinkAt = PIX.startedAt + 1700;
     if (el.pixelBubble) el.pixelBubble.classList.remove('show');
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
@@ -2912,6 +3064,7 @@
     PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
     PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
     PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
+    PIX.nomUntil = 0;
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
     if (el.pixelChat) el.pixelChat.hidden = true;
@@ -3126,20 +3279,23 @@
         }
       }
     };
-    // right-click cycles through her outfits right in pixel mode
+    // right-click opens a native menu of every pixel-pet interaction: boop,
+    // feed plankton, chat, nap/wake, outfits, personality and window actions
     cv.addEventListener('contextmenu', (e) => {
       if (!PIX.active) return;
       e.preventDefault();
       if (PIX.held || PIX.falling) return;
-      const cur = OUTFITS.findIndex((o) => o.id === S.outfit);
-      const next = OUTFITS[(cur + 1) % OUTFITS.length];
-      applyOutfit(next.id, { silent: true });
-      const line = next.lines[Math.floor(Math.random() * next.lines.length)];
-      PIX.sleeping = false;
-      PIX.waveUntil = performance.now() + 1100;
-      pixelSay(line, { duration: 2600 });
-      if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
-        try { window.desktop.pixelTouch(); } catch (err) { /* ignore */ }
+      if (window.desktop && typeof window.desktop.pixelMenu === 'function') {
+        try {
+          window.desktop.pixelMenu({
+            outfit: S.outfit,
+            personality: S.personality,
+            sleeping: !!PIX.sleeping,
+            chatOpen: !!PIX.chatOpen,
+            outfits: OUTFITS.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji })),
+            personalities: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji })),
+          });
+        } catch (err) { /* ignore */ }
       }
     });
     cv.addEventListener('pointerup', finish);
@@ -3384,7 +3540,7 @@
       }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      const map = { p: 'pat', h: 'hug', b: 'boop', s: 'snack', g: 'play', f: 'focus' };
+      const map = { p: 'pat', h: 'hug', b: 'boop', s: 'snack', k: 'plankton', g: 'play', f: 'focus' };
       if (map[k]) { e.preventDefault(); doAction(map[k]); return; }
       if (k === 'x') { applyPixel(!el.body.classList.contains('pixel')); return; }
       if (k === 'c') { applyCompact(!el.body.classList.contains('compact')); return; }
@@ -3517,10 +3673,12 @@
       pixelSay, pixelWalk: pixelWalkTo, pixelLines: PIXEL_LINES,
       openPixelChat, closePixelChat, pixelSleepLines: PIXEL_SLEEP_LINES, pixelWakeLines: PIXEL_WAKE_LINES,
       pixelPickupLines: PIXEL_PICKUP_LINES, pixelAhogeLines: PIXEL_AHOGE_LINES, pixelTailLines: PIXEL_TAIL_LINES,
+      pixelPlanktonLines: PIXEL_PLANKTON_LINES, pixelMenuAction,
       pixelState: () => ({
         active: PIX.active, walking: PIX.walking, dir: PIX.dir, held: PIX.held, falling: PIX.falling,
         sleeping: PIX.sleeping, chatOpen: PIX.chatOpen, outfit: PIX.outfit || 'maid',
         hang: !!PIX.hangPose, ahogeGrab: PIX.grab === 'ahoge', tailHang: !!PIX.tailHangPose, tailGrab: PIX.grab === 'tail', lookDown: !!PIX.lookDown, gazeH: PIX.gazeH || 0, tailSway: PIX.tailSway || 0,
+        nom: !!(PIX.nomUntil && performance.now() < PIX.nomUntil),
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
         bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
         bubbleText: el.pixelBubble ? el.pixelBubble.textContent : '',

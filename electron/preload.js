@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('desktop', {
   pixelNap: (ms) => ipcRenderer.send('moe:pixel-nap', ms),
   pixelChat: (open) => ipcRenderer.send('moe:pixel-chat', !!open),
   setPixelInteractive: (on) => ipcRenderer.send('moe:pixel-interactive', !!on),
+  pixelMenu: (state) => ipcRenderer.send('moe:pixel-menu', state && typeof state === 'object' ? state : {}),
 
   /** Pin the companion above normal windows. */
   setAlwaysOnTop: (on) => ipcRenderer.send('moe:set-top', !!on),

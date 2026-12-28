@@ -340,13 +340,17 @@ html[data-character="claude"] .moe-svg { filter: drop-shadow(0 14px 18px rgba(15
 #char[data-character="claude"] .mouths ellipse[fill="#e2526e"] { fill: #d95b63; }
 #char[data-character="claude"] #blushLines { stroke: #ff9a7a; }
 
-/* Claude leans her head toward the cursor when she is given a headpat */
-#claudeHairFront {
+/* Claude's back hair (crown + long locks) turns with her head so the whole
+   head moves together when she follows the pointer; the swaying itself lives
+   on the inner .claude-hair-sway group so the two transforms compose. */
+#claudeHairBack {
   transform-origin: 210px 276px;
   transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
+/* Claude leans her whole head (face + front hair + back hair) toward the
+   cursor when she is given a headpat */
 #char[data-headpat="on"] #head,
-#char[data-headpat="on"] #claudeHairFront {
+#char[data-headpat="on"] #claudeHairBack {
   transform: translate(var(--pat-x, 0px), var(--pat-y, 0px)) rotate(var(--pat-r, 0deg)) !important;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
   transform-origin: 210px 276px;
@@ -549,7 +553,8 @@ html[data-character="claude"] .action-btn[data-act="plankton"] { display: none; 
   50% { transform: translateY(7px) rotate(-1deg) scale(1.02, 0.975); }
 }
 #char.motion-sleep .ahoge { animation-duration: 6s; }
-#char.motion-sleep #head { transform: rotate(-5deg) translateY(6px) !important; }
+#char.motion-sleep #head,
+#char.motion-sleep #claudeHairBack { transform: rotate(-5deg) translateY(6px) !important; }
 
 /* wave: the right arm lifts and wiggles */
 .arm-r { transform-box: view-box; transform-origin: 258px 318px; }

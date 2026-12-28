@@ -1384,6 +1384,17 @@ async function runSmoke() {
       await wait(100);
       document.querySelector('#btnSettingsDone').click();
       await wait(240);
+      // hard look right: face/front hair and back hair/crown turn as one head
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: window.innerWidth - 5, clientY: 120, bubbles: true }));
+      const headTf = document.querySelector('#head').style.transform;
+      const backTf = document.querySelector('#claudeHairBack').style.transform;
+      res.claude.headTrack = {
+        headTf, backTf,
+        same: !!headTf && headTf === backTf,
+        turned: /rotate\\(3\\.2deg\\)/.test(headTf),
+        swayOnInner: /hair-sway/.test(getComputedStyle(document.querySelector('#claudeHairBack > .claude-hair-sway')).animationName),
+        outerAnim: getComputedStyle(document.querySelector('#claudeHairBack')).animationName,
+      };
       // left-click her head in panel/compact mode: head leans toward the cursor, happy eyes + hearts, headpat line
       const face = document.querySelector('#faceBase').getBoundingClientRect();
       const hx = face.left + face.width * 0.35, hy = face.top + face.height * 0.12;

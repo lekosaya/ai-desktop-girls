@@ -24,7 +24,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.10.0';
+  const APP_VERSION = '1.10.1';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -183,6 +183,7 @@
       moeSvg: $('#moeSvg'),
       char: $('#char'),
       head: $('#head'),
+      claudeHairBack: $('#claudeHairBack'),
       irises: $$('.iris'),
       moodTag: $('#moodTag'),
       moodPill: $('#moodPill'),
@@ -532,12 +533,18 @@
     if (!r.width) return;
     const dx = clamp((pointer.x - (r.left + r.width / 2)) / (r.width * 0.75), -1, 1);
     const dy = clamp((pointer.y - (r.top + r.height * 0.42)) / (r.height * 0.75), -1, 1);
-    el.head.style.transform = `translate(${(dx * 5).toFixed(1)}px, ${(dy * 3.5).toFixed(1)}px) rotate(${(dx * 3.2).toFixed(1)}deg)`;
+    const headTf = `translate(${(dx * 5).toFixed(1)}px, ${(dy * 3.5).toFixed(1)}px) rotate(${(dx * 3.2).toFixed(1)}deg)`;
+    el.head.style.transform = headTf;
+    // Claude's back hair is a sibling of #head (drawn behind her body), so it
+    // needs the same transform — otherwise her face/front hair turn while the
+    // back of her head stays put, which looks detached at hard left/right.
+    if (el.claudeHairBack) el.claudeHairBack.style.transform = headTf;
     el.irises.forEach((ir) => { ir.style.transform = `translate(${(dx * 4).toFixed(1)}px, ${(dy * 3).toFixed(1)}px)`; });
   }
   function resetHead() {
     pointer.active = false;
     el.head.style.transform = '';
+    if (el.claudeHairBack) el.claudeHairBack.style.transform = '';
     el.irises.forEach((ir) => { ir.style.transform = ''; });
   }
 
@@ -3230,8 +3237,15 @@
       const liftR = walking && step === 3 ? 1 : 0;
       if (p.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); }
       g.clearRect(0, 0, W, g.canvas.height);
-      // ground shadow
+      // ground shadow stays anchored while the sprite leans
       ellipse(g, 19, 46.6, (walking || sleepy) ? 9 : 8, 1.3, CL.shadow);
+      // During a headpat her whole body (back hair, dress, arms, book, neck and
+      // head) leans toward the cursor together, so the neck stays natural.
+      const patting = !!p.headPat && !up && !sleepy;
+      const lx = patting ? Math.round(p.headLeanX || 0) : 0;
+      const ly = patting ? Math.min(0, Math.round(p.headLeanY || 0)) : 0;
+      g.save();
+      if (patting) g.translate(lx, ly);
       // long wavy back hair flowing behind her body
       const lh = [[3, 6], [3, 6], [3, 6], [2, 6], [2, 6], [2, 5], [2, 5], [2, 5], [2, 4], [3, 4], [3, 4], [2, 3]];
       shape(g, lh, 26, CL.hairDk, CL.out, { noTop: true });
@@ -3268,17 +3282,13 @@
           rect(g, 25, 34, 3, 1, CL.trim);
         }
       }
-      // neck + head (drawn last so the head sits on the shoulders). During a
-      // headpat her head shifts toward the cursor and leans into the hand.
-      const patting = !!p.headPat && !up && !sleepy;
-      const lx = patting ? Math.round(p.headLeanX || 0) : 0;
-      const ly = patting ? Math.round(p.headLeanY || 0) : 0;
-      rect(g, 18 + Math.round(lx / 2), 29 + Math.min(0, ly), 2, 3 + Math.max(0, -ly), CL.skinSh);
-      g.save();
-      if (patting) g.translate(lx, ly);
+      // neck + head (drawn last so the head sits on the shoulders). The whole
+      // body is already translated by the headpat lean above, so the neck and
+      // head stay naturally connected.
+      rect(g, 18, 29, 2, 3, CL.skinSh);
       claudeHead(g, p);
-      g.restore();
-      g.restore();
+      g.restore();   // body bob / sleep / held offset
+      g.restore();   // headpat body lean
       if (patting) {
         const t = p.headPatT || 0;
         const bobL = Math.floor((t % 750) / 250);
@@ -3778,8 +3788,10 @@
         const len = Math.hypot(dx, dy);
         if (len < 2.5) { dx = 0; dy = -1; } else { dx /= len; dy /= len; }
         const prog = clamp((now - PIX.headPatStart) / 140, 0, 1);
-        headLeanX = Math.round(dx * 3.4 * prog);
-        headLeanY = Math.round(dy * 2.3 * prog);
+        // The whole sprite leans (up to 2 art px sideways and 2 up; never down,
+        // so her feet stay inside the 38x48 canvas).
+        headLeanX = Math.round(dx * 2.4 * prog);
+        headLeanY = Math.min(0, Math.round(dy * 1.8 * prog));
         if (!headLeanX && !headLeanY && prog > 0.3) headLeanY = -1;
       }
     }

@@ -32,7 +32,13 @@ eyes — in both chat and pixel modes. Pixel mode now keeps the **classic chibi 
 every personality (only her mouth, blush and reactions vary there). Claude's chat headpat keeps her
 whole head — face, front hair and long back hair — leaning together (so her hair never detaches),
 with a hidden high-collar backing filling the gap behind her neck so it stays connected and never
-looks stretched between her arms and body.
+looks stretched between her arms and body. **v1.12.2–1.12.3** refined that headpat (mostly a tilt
+around her neck/collar pivot so her chin stays tucked in) and redrew her chat sleeves as one
+continuous puffed shape attached to her torso with integrated ruffled cuffs. **v1.13.0:** pixel
+Claude now **sits down and reads her book** — she settles onto the taskbar with an open orange
+hardcover spread across her lap, looks down at the pages, turns a page every couple of seconds and
+sometimes shares a quiet reading line. It happens on her own during quiet spells and can be
+toggled any time from her pixel right-click menu (**Read her book 📖** / **Stop reading 📖**).
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
@@ -43,6 +49,10 @@ looks stretched between her arms and body.
 | Tsundere pixel pet ("Hmph") | Yandere pixel Claude |
 | --- | --- |
 | ![Tsundere pixel pet](docs/screenshot-pixel-tsundere.png) | ![Yandere pixel Claude](docs/screenshot-pixel-claude-yandere.png) |
+
+| Claude reading in pixel mode |
+| --- |
+| ![Claude reading in pixel mode](docs/screenshot-pixel-claude-reading.png) |
 
 | Floating on your desktop | Midnight theme | Pixel pet (walks the bottom of your desktop) |
 | --- | --- | --- |
@@ -139,6 +149,7 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | Snack / Play | Dock buttons | `S` / `G` |
 | Feed plankton (Moe) | Dock button, or say "plankton" / "feed her" in chat | `K` |
 | Headpat (Claude) | Left-click her **head** in panel/compact mode or on the pixel pet, or say "pat" / "headpat" in chat; pixel right-click → *Headpat her* | `P` / `K` |
+| Read her book (Claude, pixel) | Right-click the pixel pet → *Read her book 📖* / *Stop reading 📖* (she also sits down to read on her own when idle; a click or drag stands her back up) | – |
 | Focus timer on/off | Focus button (right-click to change length) | `F` |
 | Chat | "💬 Chat" button or tray menu | – |
 | Compact ↔ full panel | `◀` / `Esc` | `C` |
@@ -269,6 +280,19 @@ dist/                    Build output (git-ignored; created by the build script)
   `headPatT`). `pixelState()` reports `headPat`, `headPatLeanX` and `headPatLeanY` (the whole-body
   lean offset).
   `PIXEL.outfit` reports `'claude'` and `pixelState()` includes `character`.
+  **Sitting & reading (v1.13.0):** when Claude is idle she occasionally sits down on the taskbar
+  for a reading break (`PIX.reading`, starting ~13–22 s after entering pixel mode and repeating
+  after quiet spells): her body lowers 3 px with no standing legs, her long side locks settle
+  around the sitting silhouette, an **open orange hardcover book** (`claudeOpenBook`) spreads
+  across her lap with cream pages, tiny text lines, dark orange cover edges and a spine crease,
+  her puffed cream sleeves and hands hold the page edges, her eyes look down and drift across the
+  lines (`gazeH` ±1 px) while she blinks and breathes, and every 2.4 s a little white page lifts
+  from the right page and flutters over the spine to the left (`readT`, 4-frame turn). While
+  reading she says `CLAUDE_LISTS.pixelRead` lines (exposed as `claudePixelReadLines`), does not
+  walk (main's `pixelHold` holds her in place for the reading duration), and any click, drag,
+  headpat, boop, chat, nap, menu action or companion switch stops reading and stands her back up.
+  `pixelState()` reports `reading`, `readT`, `readUntil` and `readAt`; her pixel right-click menu
+  gains **Read her book 📖** / **Stop reading 📖** (`act: 'read'` in `pixelMenuAction`).
 * **Personalities** – `PERSONALITIES` in `app.js` lists the six dere types (id, name, emoji, blurb
   and the paragraph used for the optional AI chat system prompt). They apply to both companions:
   for Claude, every pack line is run through `localizeCharacter()`, her deredere pools are
@@ -444,17 +468,18 @@ dist/                    Build output (git-ignored; created by the build script)
   the optional AI chat), so both the box and her bubble answer. Closing restores the exact 144 × 236
   pet window and click-through. Chatting pauses the stroll and the nap timer.
 * **Pixel right-click menu** – right-clicking the sprite sends `moe:pixel-menu` with her current
-  character, outfit, personality and the outfit/personality/companion options. Main builds a native
-  Electron `Menu` listing every pixel interaction — **Boop her**, **Feed plankton** (Moe) or
-  **Headpat her 🤚** (Claude), **Chat with Moe** / **Chat with Claude** (or Close chat), **Let her
-  nap** / **Wake her up**, an **Outfit** radio submenu (Moe only), a **Personality** radio
-  submenu, a **Companion** radio submenu (🐋 DeepSeek Moe / 🧡 Claude), **Open full panel & chat**
-  and **Hide to tray** — and each click sends a `pixel-action` message back to the renderer's
-  `pixelMenuAction(act, arg)` (boop / feed / headpat / chat / sleep / outfit / personality /
-  character), so menu choices behave exactly like the direct gestures. In `--smoke` mode the menu
-  isn't popped up; the self-test inspects the built template and invokes its click handlers
-  (including switching to Claude, exercising her Headpat her item, and switching back through the
-  Companion submenu).
+  character, outfit, personality, reading flag and the outfit/personality/companion options. Main
+  builds a native Electron `Menu` listing every pixel interaction — **Boop her**, **Feed plankton**
+  (Moe) or **Headpat her 🤚** + **Read her book 📖** / **Stop reading 📖** (Claude), **Chat with
+  Moe** / **Chat with Claude** (or Close chat), **Let her nap** / **Wake her up**, an **Outfit**
+  radio submenu (Moe only), a **Personality** radio submenu, a **Companion** radio submenu
+  (🐋 DeepSeek Moe / 🧡 Claude), **Open full panel & chat** and **Hide to tray** — and each click
+  sends a `pixel-action` message back to the renderer's `pixelMenuAction(act, arg)` (boop / feed /
+  headpat / read / chat / sleep / outfit / personality / character), so menu choices behave
+  exactly like the direct gestures. In `--smoke` mode the menu isn't popped up; the self-test
+  inspects the built template and invokes its click handlers (including switching to Claude,
+  exercising her Headpat her and Read her book items, and switching back through the Companion
+  submenu).
 * **Main process** – creates a frameless `transparent` `BrowserWindow`, keeps it above other windows
   (toggleable), remembers its position per mode (`window-state.json`), toggles between the pixel /
   compact / full sizes over IPC, and owns the tray icon/menu and the pixel walker/gravity loop. A
@@ -543,13 +568,16 @@ The script:
    nom pose, happy blush + hearts drawn, bubble shows one of her pixel headpat lines and bond
    rises),
    opens her menu to check it offers *Headpat her* instead of *Feed plankton* and invokes that item
-   end-to-end, and switches back to Moe through the same submenu, naps in place when the nap timer fires and wakes on click with a wake-up
+   end-to-end, invokes the Claude-only *Read her book 📖* item (her sitting reading pose draws the
+   open book pages, the canvas animates over time as the page turns, the reading line shows in her
+   bubble, the menu flips to *Stop reading 📖*, and a click stands her back up to the *Read her
+   book* label), and switches back to Moe through the same submenu, naps in place when the nap timer fires and wakes on click with a wake-up
    line, and that double-clicking her opens the mini chat box above her — window grown upward around
    her, input focused, a message sent and answered in the box without leaving pixel mode — and
    closes back to the exact pet window; the panel is restored afterwards), toggles the night theme,
    checks the Settings AI buttons aren't clipped, exercises the ✕ close prompt (tray vs quit options,
    Cancel / ✕ / Esc, Alt+F4 routing, the background option hiding to the tray and showing again),
-   hides/shows to the tray and verifies all 23 checks, saving captures to `docs/`.
+   hides/shows to the tray and verifies all 24 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 

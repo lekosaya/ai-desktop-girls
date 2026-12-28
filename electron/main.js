@@ -368,7 +368,10 @@ function openPixelMenu(payload) {
     ...(characterItems.length ? [{ label: 'Companion', submenu: characterItems }, { type: 'separator' }] : []),
     { label: 'Boop her 👆', click: () => send('boop') },
     ...(isClaude
-      ? [{ label: 'Headpat her 🤚', click: () => send('headpat') }]
+      ? [
+          { label: 'Headpat her 🤚', click: () => send('headpat') },
+          { label: st.reading ? 'Stop reading 📖' : 'Read her book 📖', click: () => send('read') },
+        ]
       : [{ label: 'Feed plankton 🦐', click: () => send('feed') }]),
     { label: st.chatOpen ? 'Close chat 💬' : 'Chat with ' + charName + ' 💬', click: () => send('chat') },
     { label: st.sleeping ? 'Wake her up ☀️' : 'Let her nap 💤', click: () => send('sleep') },
@@ -387,6 +390,7 @@ function openPixelMenu(payload) {
     personaItems: personaItems.map((i) => ({ label: i.label, checked: !!i.checked })),
     sleeping: !!st.sleeping,
     chatOpen: !!st.chatOpen,
+    reading: !!st.reading,
     character: st.character || '',
     outfit: st.outfit || '',
     personality: st.personality || '',
@@ -2146,6 +2150,87 @@ async function runSmoke() {
       };
     })()`);
     await sleep(300);
+    // Claude sits down and reads her book in pixel mode: right-click menu item
+    // starts the sitting + page-turning animation (and a click on her stops it)
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    const readMenuTpl = (lastPixelMenu && lastPixelMenu.template) || [];
+    const readMenuItem = readMenuTpl.find((i) => /Read her book/i.test(i.label || ''));
+    const pxRead = {
+      hasReadItem: !!readMenuItem,
+      labels: (lastPixelMenu && lastPixelMenu.labels) || [],
+    };
+    const readBondBefore = await js(`window.Moe.state.bond`);
+    if (readMenuItem && typeof readMenuItem.click === 'function') readMenuItem.click();
+    await sleep(520);
+    pxRead.state = await js(`(() => {
+      const S = window.Moe.state;
+      const s = window.Moe.pixelState();
+      return {
+        reading: s.reading, walking: s.walking, character: s.character, readT: s.readT,
+        bubble: s.bubble, bubbleText: s.bubbleText,
+        lineOk: s.bubble === true && (window.Moe.claudePixelReadLines || []).includes(s.bubbleText),
+        readAt: s.readAt, bondSame: S.bond === ${readBondBefore},
+        pixel: document.body.classList.contains('pixel'),
+      };
+    })()`);
+    await capture('22-pixel-claude-reading.png');
+    pxRead.stopLabel = (await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`), ((lastPixelMenu && lastPixelMenu.labels) || []).find((l) => /Stop reading/i.test(l)) || '');
+    // the open book is on her lap: cream page pixels show up below her waist
+    pxRead.pages = await js(`(() => {
+      const cv = document.querySelector('#pixelCanvas');
+      const g = cv.getContext('2d');
+      const d = g.getImageData(0, 0, cv.width, cv.height).data;
+      let cream = 0;
+      for (let y = 31; y <= 43; y++) for (let x = 7; x <= 31; x++) {
+        const i = (y * cv.width + x) * 4;
+        const r = d[i], gg = d[i + 1], b = d[i + 2], a = d[i + 3];
+        if (a > 200 && r > 235 && gg > 225 && b > 200) cream++;
+      }
+      return { cream, rows: [31, 43] };
+    })()`);
+    // page-turn animation frames differ over time (a little page lifts/turns)
+    pxRead.turning = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      const snap = () => cv.toDataURL();
+      const frames = new Set();
+      for (let i = 0; i < 14; i++) { frames.add(snap()); await wait(190); }
+      return { distinct: frames.size, stillReading: window.Moe.pixelState().reading };
+    })()`);
+    // a touch (single click) stops the reading pose again
+    await js(`(() => {
+      const cv = document.querySelector('#pixelCanvas');
+      const mk = (type) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 43, pointerType: 'mouse', screenX: 400, screenY: 300, clientX: 60, clientY: 200 });
+      cv.dispatchEvent(mk('pointerdown'));
+      cv.dispatchEvent(mk('pointerup'));
+      return true;
+    })()`);
+    await sleep(420);
+    pxRead.afterTouch = await js(`(() => {
+      const s = window.Moe.pixelState();
+      return { reading: s.reading, held: s.held, falling: s.falling, character: s.character };
+    })()`);
+    // and the menu offers "Read her book" again once she has stood back up
+    pxRead.toggleLabel = (await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`), ((lastPixelMenu && lastPixelMenu.labels) || []).find((l) => /Read her book/i.test(l)) || '');
+    await sleep(120);
     await js(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const cv = document.querySelector('#pixelCanvas');
@@ -2174,6 +2259,7 @@ async function runSmoke() {
     pxMenu.claudeHead = pxClaudeHead;
     pxMenu.claudeMenu = pxClaudeMenu;
     pxMenu.claudeMenuPat = pxClaudeMenuPat;
+    pxMenu.read = pxRead;
     pxMenu.backMoe = pxBackMoe;
 
     // back to the full panel

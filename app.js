@@ -24,7 +24,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.12.3';
+  const APP_VERSION = '1.13.0';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -2757,6 +2757,7 @@
     if (cmd === 'pixel-walk') {
       const a = arg || {};
       PIX.walking = !!a.walking;
+      if (a.walking) stopPixelRead();
       if (a.dir === -1 || a.dir === 1) PIX.dir = a.dir;
       return;
     }
@@ -2767,6 +2768,7 @@
       const was = PIX.sleeping;
       PIX.sleeping = sleeping;
       if (sleeping && !was) {
+        stopPixelRead();
         PIX.walking = false;
         hidePixelBubble();
         pixelSay(pick(personaList('pixelSleep', PIXEL_SLEEP_LINES)), { duration: 2200 });
@@ -3281,7 +3283,7 @@
       skin: '#fff0e4', skinSh: '#f3c8ae', blush: '#ff9db3',
       eye: '#6b2e12', eyeMid: '#e07a22', eyeSh: '#ffcb68', mouth: '#d95b63',
       ribbon: '#2f2a2c', gold: '#ffd86b', goldDk: '#8f4518',
-      book: '#e2702c', bookLt: '#f8a35b', bookDk: '#a84618',
+      book: '#e2702c', bookLt: '#f8a35b', bookDk: '#a84618', pageLine: '#d9b48e',
       shadow: 'rgba(70, 35, 18, 0.26)',
     };
     function claudeLeg(g, x, lift) {
@@ -3311,6 +3313,42 @@
       rect(g, 18, 35, 2, 2, CL.gold);                     // little asterisk emblem
       rect(g, 19, 36, 1, 1, CL.bookDk);
       rect(g, 19, 32, 2, 2, CL.cream);                    // cream ribbon bookmark
+    }
+    // open book spread across her lap while she sits and reads: orange cover,
+    // two cream pages with text lines, and a little page that lifts and turns
+    // from the right page to the left every couple of seconds
+    function claudeOpenBook(g, readT) {
+      const t = readT || 0;
+      const cyc = t % 2400;
+      const flip = cyc < 520 ? Math.floor(cyc / 130) : -1;   // 0..3 during a page turn
+      blob(g, [
+        [13, 25],
+        [11, 27],
+        [10, 28],
+        [9, 29], [9, 29], [9, 29], [9, 29], [9, 29], [9, 29], [9, 29],
+        [10, 28],
+        [12, 26],
+      ], 32, CL.book, CL.out);
+      // cream pages curling up to the spine, with a cream strip peeking at the top
+      rect(g, 11, 34, 8, 8, CL.white);
+      rect(g, 20, 34, 8, 8, CL.white);
+      rect(g, 12, 33, 7, 1, CL.white);
+      rect(g, 20, 33, 7, 1, CL.white);
+      rect(g, 12, 33, 3, 1, CL.whiteSh);
+      rect(g, 23, 33, 3, 1, CL.whiteSh);
+      rect(g, 19, 33, 1, 9, CL.bookDk);                    // spine crease
+      rect(g, 18, 34, 1, 8, CL.whiteSh);                   // page curl near the spine
+      rect(g, 20, 34, 1, 8, CL.whiteSh);
+      // tiny text lines on the pages
+      rect(g, 12, 36, 5, 1, CL.pageLine); rect(g, 12, 38, 4, 1, CL.pageLine); rect(g, 12, 40, 5, 1, CL.pageLine);
+      rect(g, 21, 36, 5, 1, CL.pageLine); rect(g, 21, 38, 5, 1, CL.pageLine); rect(g, 21, 40, 4, 1, CL.pageLine);
+      // little orange cover corners
+      rect(g, 10, 34, 1, 2, CL.bookDk); rect(g, 28, 34, 1, 2, CL.bookDk);
+      // turning page fluttering across the open spread from right to left
+      if (flip === 0) blob(g, [[24, 27], [23, 26], [23, 25]], 33, CL.white, CL.out);
+      else if (flip === 1) blob(g, [[20, 24], [20, 24], [20, 23], [19, 22]], 32, CL.white, CL.out);
+      else if (flip === 2) blob(g, [[15, 20], [16, 21], [17, 21], [18, 22]], 34, CL.white, CL.out);
+      else if (flip === 3) blob(g, [[12, 17], [12, 16], [13, 15]], 35, CL.white, CL.out);
     }
     function pixelHeart(g, x, y, c) {
       rect(g, x, y, 2, 1, c); rect(g, x + 3, y, 2, 1, c);
@@ -3346,7 +3384,7 @@
       // amber eyes: always the classic big chibi eyes (happy closed while
       // leaning into a headpat; blink / look down & around while picked up).
       // Personality expressions are chat-mode only.
-      const lookDown = !!p.lookDown && !p.blink;
+      const lookDown = (!!p.lookDown || !!p.read) && !p.blink;
       const gz = (!p.blink && p.gazeH) ? p.gazeH : 0;
       const ey = lookDown ? 21 : 20;
       const pers = p.personality || 'deredere';
@@ -3390,15 +3428,17 @@
       const held = !!p.held, fall = !!p.fall;
       const up = held || fall;
       const sleepy = !!p.sleep && !up;
+      const reading = !!p.read && !up && !sleepy;
       const bob = up ? 0 : (p.bob ? 1 : 0);
       const step = p.step || 0;
-      const walking = !!p.walk && !sleepy;
+      const walking = !!p.walk && !sleepy && !reading;
       const liftL = walking && step === 1 ? 1 : 0;
       const liftR = walking && step === 3 ? 1 : 0;
       if (p.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); }
       g.clearRect(0, 0, W, g.canvas.height);
-      // ground shadow stays anchored while the sprite leans
-      ellipse(g, 19, 46.6, (walking || sleepy) ? 9 : 8, 1.3, CL.shadow);
+      // ground shadow stays anchored while the sprite leans; wider while she
+      // sits down with her open book spread across her lap
+      ellipse(g, 19, 46.6, reading ? 11 : ((walking || sleepy) ? 9 : 8), 1.3, CL.shadow);
       // During a headpat her whole body (back hair, dress, arms, book, neck and
       // head) leans toward the cursor together, so the neck stays natural.
       const patting = !!p.headPat && !up && !sleepy;
@@ -3412,13 +3452,21 @@
       shape(g, lh, 26, CL.hairDk, CL.out, { noTop: true, mirror: true });
       rect(g, 3, 30, 1, 5, CL.hair); rect(g, 34, 30, 1, 5, CL.hair);
       g.save();
-      g.translate(0, (up ? -1 : bob) + (sleepy ? 4 : 0));
-      if (!sleepy) {
+      g.translate(0, (up ? -1 : bob) + (sleepy ? 4 : (reading ? 3 : 0)));
+      if (!sleepy && !reading) {
         claudeLeg(g, 14, liftL);
         claudeLeg(g, 22, liftR);
       }
       claudeDress(g);
-      if (p.armUp === 'both') {
+      if (reading) {
+        // sitting down with her open book across her lap, arms at its edges
+        claudeOpenBook(g, p.readT || 0);
+        box(g, 5, 34, 3, 4, CL.cream, CL.out);            // left puffed sleeve
+        box(g, 30, 34, 3, 4, CL.cream, CL.out);           // right puffed sleeve
+        rect(g, 6, 35, 2, 1, CL.trim); rect(g, 30, 35, 2, 1, CL.trim);
+        box(g, 6, 38, 2, 2, CL.skin, CL.out);             // left hand on the page edge
+        box(g, 30, 38, 2, 2, CL.skin, CL.out);            // right hand on the page edge
+      } else if (p.armUp === 'both') {
         // lifted: both arms up, book tucked away
         box(g, 11, 29, 2, 6, CL.cream, CL.out);
         box(g, 25, 29, 2, 6, CL.cream, CL.out);
@@ -3594,6 +3642,7 @@
     tailOffset: 0, bodyLift: 0,
     talkUntil: 0, waveUntil: 0, nomUntil: 0, blinkAt: 0, blinkUntil: 0,
     headPatUntil: 0, headPatStart: 0, headPatPoint: null, headPatLeanX: 0, headPatLeanY: 0, menuPoint: null,
+    reading: false, readUntil: 0, readStart: 0, readAt: 0,
     reactUntil: 0, reactFace: null,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
   };
@@ -3724,6 +3773,15 @@
       'that\'s my favourite chapter! 🧡',
       'mmh~ a headpat between pages! ✨',
     ],
+    pixelRead: [
+      'just one more chapter… 📖',
+      'shh… this is a good part! 📖',
+      '*flip*… oh, this page is lovely~ ✨',
+      'sitting down for a cozy chapter break~ 📖',
+      'mmh… *turns page* 🧡',
+      'my book and i are very busy right now~ 📖',
+      'a quiet little reading break~ ✨',
+    ],
   };
 
   function pickPixelLine() {
@@ -3769,12 +3827,56 @@
     PIX.talkUntil = 0;
   }
 
+  /** Claude sitting down on the taskbar with her open book in her lap.
+      The animation runs on its own when she is idle for a while, and can be
+      toggled from her pixel right-click menu. */
+  function stopPixelRead(opts = {}) {
+    if (!PIX.reading) return;
+    PIX.reading = false;
+    PIX.readUntil = 0;
+    PIX.readStart = 0;
+    if (!opts.noSchedule && PIX.active) {
+      PIX.readAt = performance.now() + 17000 + Math.random() * 16000;
+    }
+  }
+  function startPixelRead(opts = {}) {
+    if (!PIX.active || !isClaude() || PIX.reading) return false;
+    if (PIX.held || PIX.falling || PIX.chatOpen) return false;
+    const now = performance.now();
+    PIX.sleeping = false;
+    PIX.walking = false;
+    PIX.nomUntil = 0;
+    PIX.waveUntil = 0;
+    PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+    PIX.reactUntil = 0; PIX.reactFace = null;
+    PIX.reading = true;
+    PIX.readStart = now;
+    const dur = opts.duration || (opts.auto ? (7200 + Math.random() * 4200) : 9500);
+    PIX.readUntil = now + dur;
+    PIX.readAt = 0;
+    if (window.desktop && typeof window.desktop.pixelHold === 'function') {
+      try { window.desktop.pixelHold(dur + 700); } catch (e) { /* ignore */ }
+    }
+    if (opts.touch) {
+      if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+        try { window.desktop.pixelTouch(); } catch (e) { /* ignore */ }
+      }
+      S.lastAction = Date.now();
+      S.idleSince = Date.now();
+    }
+    if (opts.line !== false) {
+      pixelSay(pick(personaList('pixelRead', CLAUDE_LISTS.pixelRead)), { duration: 2400 });
+    }
+    return true;
+  }
+
   /** Feeding her plankton in pixel mode: wakes her, plays the munching
       animation with little teal specks, raises fullness/bond and says a line. */
   function pixelHeadpatAt(clientX, clientY, opts = {}) {
     if (!PIX.active) return;
     wake(false);
     cancelGreeting();
+    stopPixelRead();
     PIX.sleeping = false;
     PIX.falling = false;
     PIX.walking = false;
@@ -3809,6 +3911,7 @@
     if (isClaude()) { pixelHeadpatAt(); return; }
     wake(false);
     cancelGreeting();
+    stopPixelRead();
     PIX.sleeping = false;
     PIX.falling = false;
     PIX.walking = false;
@@ -3841,6 +3944,7 @@
     };
     if (act === 'boop') {
       const wasAsleep = PIX.sleeping;
+      stopPixelRead();
       PIX.sleeping = false;
       PIX.waveUntil = now + 900;
       pixelReact('boop', 1300);
@@ -3863,12 +3967,24 @@
       pixelHeadpatAt(pt && pt.x, pt && pt.y);
       return;
     }
+    if (act === 'read') {
+      if (!isClaude()) return;
+      if (PIX.held || PIX.falling) return;
+      if (PIX.reading) {
+        stopPixelRead();
+        touch();
+        return;
+      }
+      startPixelRead({ touch: true });
+      return;
+    }
     if (act === 'chat') {
       if (PIX.chatOpen) closePixelChat();
-      else { PIX.sleeping = false; openPixelChat(); touch(); }
+      else { stopPixelRead(); PIX.sleeping = false; openPixelChat(); touch(); }
       return;
     }
     if (act === 'sleep') {
+      stopPixelRead();
       if (PIX.sleeping) {
         PIX.sleeping = false;
         PIX.waveUntil = now + 900;
@@ -3881,6 +3997,7 @@
     }
     if (act === 'outfit') {
       if (isClaude()) return;
+      stopPixelRead();
       const O = OUTFITS.find((o) => o.id === arg) || OUTFITS[0];
       applyOutfit(O.id, { silent: true });
       PIX.sleeping = false;
@@ -3891,6 +4008,7 @@
       return;
     }
     if (act === 'personality') {
+      stopPixelRead();
       const P = PERSONALITIES.find((p) => p.id === arg) || PERSONALITIES[0];
       PIX.sleeping = false;
       PIX.waveUntil = now + 1000;
@@ -3900,6 +4018,7 @@
     }
     if (act === 'character') {
       if (!CHARACTERS.some((c) => c.id === arg)) return;
+      stopPixelRead();
       // applyCharacter handles the pixel bubble + wave when pixel mode is active
       applyCharacter(arg);
       touch();
@@ -3915,6 +4034,11 @@
       PIX.sayTimer = setTimeout(pixelAmbientSay, 8000 + Math.random() * 7000);
       return;
     }
+    if (PIX.reading) {
+      if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pick(personaList('pixelRead', CLAUDE_LISTS.pixelRead)), { duration: 2200 });
+      PIX.sayTimer = setTimeout(pixelAmbientSay, 8000 + Math.random() * 6000);
+      return;
+    }
     if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pickPixelLine());
     PIX.sayTimer = setTimeout(pixelAmbientSay, 13000 + Math.random() * 16000);
   }
@@ -3927,6 +4051,19 @@
     const sleeping = PIX.sleeping && !held && !falling;
     const walking = PIX.walking && !held && !falling && !sleeping;
     const claude = isClaude();
+    // Claude occasionally sits down on her own for a reading break when idle,
+    // and stands back up / stops reading as soon as anything else happens.
+    if (claude) {
+      if (PIX.reading && (held || falling || sleeping || PIX.chatOpen || now < PIX.headPatUntil || now >= PIX.readUntil)) {
+        stopPixelRead();
+      } else if (!PIX.reading && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking &&
+                 now >= PIX.readAt && now >= PIX.talkUntil && now >= PIX.headPatUntil) {
+        startPixelRead({ auto: true });
+      }
+    } else if (PIX.reading) {
+      stopPixelRead();
+    }
+    const reading = claude && PIX.reading && !held && !falling && !sleeping;
     const hanging = !claude && held && PIX.hang && !falling;
     const tailHanging = !claude && held && PIX.tailHang && !falling;
     const dangling = hanging || tailHanging;
@@ -3935,8 +4072,10 @@
     const step = walking ? Math.floor(t / 110) % 4 : 0;
     const talking = now < PIX.talkUntil;
     const waving = talking || now < PIX.waveUntil;
-    // while she is in the air she looks down and glances around
-    const gazeH = pickedUp ? [0, -1, 0, 1][Math.floor(t / 420) % 4] : 0;
+    // while she is in the air she looks down and glances around; while reading
+    // she looks down at her book and her eyes drift left/right across the lines
+    const gazeH = pickedUp ? [0, -1, 0, 1][Math.floor(t / 420) % 4]
+      : (reading ? [0, 1, 0, -1][Math.floor((now - PIX.readStart) / 800) % 4] : 0);
     PIX.flip = PIX.dir > 0;   // mirrored when heading right, so the tail trails behind her (away from the walking direction)
     PIX.hangPose = hanging;
     PIX.tailHangPose = tailHanging;
@@ -3979,6 +4118,7 @@
       face: (PIX.reactUntil && now < PIX.reactUntil) ? PIX.reactFace : null,
       headPat: patting, headLeanX: PIX.headPatLeanX, headLeanY: PIX.headPatLeanY,
       headPatT: patting ? (now - PIX.headPatStart) : 0,
+      read: reading, readT: reading ? (now - PIX.readStart) : 0,
       walk: walking, step,
       held: held, fall: falling, sleep: sleeping,
       hang: hanging,
@@ -3990,7 +4130,7 @@
       gazeH,
       zz: sleeping ? Math.floor(t / 620) % 3 : 0,
       flip: PIX.flip,
-      armUp: (held || falling) ? (dangling ? null : 'both') : (waving ? 'wave' : null),
+      armUp: (held || falling) ? (dangling ? null : 'both') : ((waving && !reading) ? 'wave' : null),
       // (Claude keeps her book hugged unless both hands are busy being held up)
       waveOff: waving ? (Math.floor(t / 150) % 2 ? 1 : -1) : 0,
       talk: talking && (Math.floor(t / 130) % 2 === 0),
@@ -4038,6 +4178,8 @@
     PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
     PIX.talkUntil = 0; PIX.waveUntil = 0; PIX.nomUntil = 0; PIX.blinkUntil = 0; PIX.blinkAt = PIX.startedAt + 1700;
     PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0; PIX.menuPoint = null;
+    PIX.reading = false; PIX.readUntil = 0; PIX.readStart = 0;
+    PIX.readAt = PIX.startedAt + 13000 + Math.random() * 9000;
     PIX.reactUntil = 0; PIX.reactFace = null;
     if (el.pixelBubble) el.pixelBubble.classList.remove('show');
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
@@ -4059,6 +4201,7 @@
     PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
     PIX.nomUntil = 0;
     PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0; PIX.menuPoint = null;
+    PIX.reading = false; PIX.readUntil = 0; PIX.readStart = 0; PIX.readAt = 0;
     PIX.reactUntil = 0; PIX.reactFace = null;
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
@@ -4136,6 +4279,7 @@
   function openPixelChat() {
     if (!PIX.active || !el.body.classList.contains('pixel') || !el.pixelChat) return;
     if (PIX.chatOpen) { if (el.pixelChatInput) el.pixelChatInput.focus(); return; }
+    stopPixelRead();
     PIX.chatOpen = true;
     PIX.sleeping = false;
     hidePixelBubble();
@@ -4230,6 +4374,7 @@
       PIX.hang = grab === 'ahoge';
       PIX.tailHang = false;   // flips once the drag actually starts (see pointermove)
       PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+      stopPixelRead();
       PIX.reactUntil = 0; PIX.reactFace = null;
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       PIX.held = true; PIX.walking = false; PIX.falling = false;
@@ -4314,6 +4459,7 @@
             personality: S.personality,
             sleeping: !!PIX.sleeping,
             chatOpen: !!PIX.chatOpen,
+            reading: !!PIX.reading,
             characters: CHARACTERS.map((c) => ({ id: c.id, name: c.title, emoji: c.emoji })),
             outfits: character().outfit ? OUTFITS.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji })) : [],
             personalities: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji })),
@@ -4713,6 +4859,7 @@
       pixelPickupLines: PIXEL_PICKUP_LINES, pixelAhogeLines: PIXEL_AHOGE_LINES, pixelTailLines: PIXEL_TAIL_LINES,
       pixelPlanktonLines: PIXEL_PLANKTON_LINES, pixelMenuAction,
       claudePixelHeadpatLines: CLAUDE_LISTS.pixelHeadpat,
+      claudePixelReadLines: CLAUDE_LISTS.pixelRead,
       headpatState: () => ({ active: performance.now() < HEADPAT.until, until: HEADPAT.until }),
       faceState: () => ({
         eyes: C.face.eyes, mouth: C.face.mouth, blush: C.face.blush, brows: C.face.brows,
@@ -4730,6 +4877,10 @@
         nom: !!(PIX.nomUntil && performance.now() < PIX.nomUntil),
         headPat: !!(PIX.headPatUntil && performance.now() < PIX.headPatUntil),
         headPatLeanX: PIX.headPatLeanX || 0, headPatLeanY: PIX.headPatLeanY || 0,
+        reading: !!PIX.reading,
+        readT: PIX.reading ? Math.round(performance.now() - PIX.readStart) : 0,
+        readUntil: PIX.readUntil || 0,
+        readAt: PIX.readAt || 0,
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
         bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
         bubbleText: el.pixelBubble ? el.pixelBubble.textContent : '',

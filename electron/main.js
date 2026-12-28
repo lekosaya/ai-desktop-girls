@@ -324,10 +324,17 @@ function sendCommand(cmd, arg) {
 // sends a `pixel-action` command back to the renderer.
 let lastPixelMenu = null;
 let pixelMenuPopup = null;
+let currentCharacter = { id: 'moe', name: 'Moe', title: 'DeepSeek Moe' };
 function openPixelMenu(payload) {
   if (!win || win.isDestroyed()) return;
   const st = payload && typeof payload === 'object' ? payload : {};
   const send = (act, arg) => sendCommand('pixel-action', { act, arg });
+  const charName = (st.name && String(st.name).slice(0, 40)) || currentCharacter.name || 'Moe';
+  const characters = (Array.isArray(st.characters) ? st.characters : []).slice(0, 8).map((c) => ({
+    id: String((c && c.id) || ''),
+    title: String((c && c.name) || (c && c.id) || 'Companion').slice(0, 60),
+    emoji: String((c && c.emoji) || '').slice(0, 4),
+  }));
   const outfits = (Array.isArray(st.outfits) ? st.outfits : []).slice(0, 16).map((o) => ({
     id: String((o && o.id) || ''),
     name: String((o && o.name) || (o && o.id) || 'Outfit').slice(0, 60),
@@ -338,6 +345,12 @@ function openPixelMenu(payload) {
     name: String((p && p.name) || (p && p.id) || 'Personality').slice(0, 60),
     emoji: String((p && p.emoji) || '').slice(0, 4),
   }));
+  const characterItems = characters.length ? characters.map((c) => ({
+    label: (c.emoji ? c.emoji + ' ' : '') + c.title,
+    type: 'radio',
+    checked: c.id === st.character,
+    click: () => send('character', c.id),
+  })) : [];
   const outfitItems = outfits.map((o) => ({
     label: (o.emoji ? o.emoji + ' ' : '') + o.name,
     type: 'radio',
@@ -351,9 +364,10 @@ function openPixelMenu(payload) {
     click: () => send('personality', p.id),
   }));
   const template = [
+    ...(characterItems.length ? [{ label: 'Companion', submenu: characterItems }, { type: 'separator' }] : []),
     { label: 'Boop her 👆', click: () => send('boop') },
     { label: 'Feed plankton 🦐', click: () => send('feed') },
-    { label: st.chatOpen ? 'Close chat 💬' : 'Chat with Moe 💬', click: () => send('chat') },
+    { label: st.chatOpen ? 'Close chat 💬' : 'Chat with ' + charName + ' 💬', click: () => send('chat') },
     { label: st.sleeping ? 'Wake her up ☀️' : 'Let her nap 💤', click: () => send('sleep') },
     { type: 'separator' },
     ...(outfitItems.length ? [{ label: 'Outfit', submenu: outfitItems }] : []),
@@ -365,10 +379,12 @@ function openPixelMenu(payload) {
   lastPixelMenu = {
     template,
     labels: template.filter((i) => i.label).map((i) => i.label),
+    characterItems: characterItems.map((i) => ({ label: i.label, checked: !!i.checked })),
     outfitItems: outfitItems.map((i) => ({ label: i.label, checked: !!i.checked })),
     personaItems: personaItems.map((i) => ({ label: i.label, checked: !!i.checked })),
     sleeping: !!st.sleeping,
     chatOpen: !!st.chatOpen,
+    character: st.character || '',
     outfit: st.outfit || '',
     personality: st.personality || '',
   };
@@ -382,8 +398,11 @@ function openPixelMenu(payload) {
 function refreshTray() {
   if (!tray) return;
   const visible = !!(win && !win.isDestroyed() && win.isVisible());
+  const cName = currentCharacter.name || 'Moe';
+  const cTitle = currentCharacter.title || APP_NAME;
+  try { tray.setToolTip(cTitle + ' — your chibi desktop companion'); } catch (e) { /* ignore */ }
   const menu = Menu.buildFromTemplate([
-    { label: visible ? 'Hide Moe' : 'Show Moe', click: toggleWindow },
+    { label: (visible ? 'Hide ' : 'Show ') + cName, click: toggleWindow },
     ...((winState.compact || winState.pixel) ? [{ label: 'Open full panel & chat', click: () => { showWindow(); sendCommand('panel'); } }] : []),
     { type: 'separator' },
     {
@@ -410,7 +429,7 @@ function refreshTray() {
     { label: 'Nap time', click: () => { showWindow(); sendCommand('nap'); } },
     { type: 'separator' },
     { label: 'Open data folder', click: () => { shell.openPath(app.getPath('userData')); } },
-    { label: 'Quit DeepSeek Moe', click: () => quitApp() },
+    { label: 'Quit ' + cTitle, click: () => quitApp() },
   ]);
   tray.setContextMenu(menu);
 }
@@ -421,7 +440,7 @@ function createTray() {
     if (image.isEmpty()) image = nativeImage.createFromPath(ICON_PNG);
     if (image.isEmpty()) return;
     tray = new Tray(image);
-    tray.setToolTip(APP_NAME + ' — your chibi desktop companion');
+    tray.setToolTip((currentCharacter.title || APP_NAME) + ' — your chibi desktop companion');
     tray.on('click', toggleWindow);
     tray.on('double-click', showWindow);
     refreshTray();
@@ -457,11 +476,13 @@ let closeAsking = false;
 function askClosePixelDialog() {
   if (!win || win.isDestroyed() || closeAsking) return;
   closeAsking = true;
+  const cName = currentCharacter.name || 'Moe';
+  const cTitle = currentCharacter.title || APP_NAME;
   dialog.showMessageBox(win, {
     type: 'question',
-    title: APP_NAME,
-    message: 'Close DeepSeek Moe?',
-    detail: 'Leave Moe running in the background, or close her completely?',
+    title: cTitle,
+    message: 'Close ' + cTitle + '?',
+    detail: 'Leave ' + cName + ' running in the background, or close her completely?',
     buttons: ['Leave running in the background', 'Close completely', 'Cancel'],
     defaultId: 0,
     cancelId: 2,
@@ -888,6 +909,14 @@ ipcMain.on('moe:pixel-touch', () => pixelTouch());
 ipcMain.on('moe:pixel-chat', (_e, open) => setPixelChat(!!open));
 
 // right-click menu of pixel-pet interactions
+ipcMain.on('moe:set-character', (_e, info) => {
+  if (!info || typeof info !== 'object') return;
+  const id = String(info.id || 'moe').slice(0, 24);
+  const name = String(info.name || (id === 'claude' ? 'Claude' : 'Moe')).slice(0, 40);
+  const title = String(info.title || (id === 'claude' ? 'Claude' : APP_NAME)).slice(0, 60);
+  currentCharacter = { id, name, title };
+  refreshTray();
+});
 ipcMain.on('moe:pixel-menu', (_e, payload) => {
   if (!win || win.isDestroyed() || !winState.pixel) return;
   openPixelMenu(payload);
@@ -1288,6 +1317,91 @@ async function runSmoke() {
       });
     })()`);
     steps.push({ step: 'outfits', info: Object.assign({}, outfitOpen, { winter: outfitWinter, summer: outfitSummer, magic: outfitMagic, restore: outfitRestore }) });
+
+    // --- companion switch: add Claude (orange-haired book lover) alongside Moe.
+    //     The Companion cards switch the vector character, labels, chat voice,
+    //     AI prompt and signature outfit instantly; switching back restores Moe.
+    const charOpen = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cs = (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).display : 'missing'; };
+      document.querySelector('#btnSettings').click();
+      await wait(180);
+      const grid = document.querySelector('#setChar');
+      const btns = grid ? Array.from(grid.querySelectorAll('button[data-v]')) : [];
+      const act = grid ? grid.querySelector('button.active') : null;
+      const gr = grid ? grid.getBoundingClientRect() : null;
+      const cards = btns.map((b) => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), inGrid: r.left >= gr.left - 1.5 && r.right <= gr.right + 1.5 }; });
+      const res = {
+        modalOpen: !!document.querySelector('#settingsModal') && !document.querySelector('#settingsModal').hidden,
+        opts: btns.map((b) => b.dataset.v),
+        defaultActive: act ? act.dataset.v : '',
+        exposed: (window.Moe.characters || []).map((c) => c.id),
+        cards,
+        gridOk: cards.length === 2 && cards.every((c) => c.w >= 140 && c.h >= 54 && c.inGrid),
+      };
+      const claudeBtn = grid.querySelector('button[data-v="claude"]');
+      claudeBtn.click();
+      await wait(460);
+      const S = window.Moe.state;
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      const last = S.messages[S.messages.length - 1] || {};
+      const prompt = window.Moe.aiPrompt();
+      const iris = document.querySelector('.eyes .iris ellipse');
+      res.claude = {
+        id: window.Moe.getCharacter(), stored: stored.character, dataChar: document.querySelector('#char').dataset.character,
+        brand: document.querySelector('#brandName').textContent, title: document.title,
+        active: (document.querySelector('#setChar button.active') || {}).dataset.v,
+        button: claudeBtn.getAttribute('aria-pressed'),
+        hairBackShown: cs('#claudeHairBack') !== 'none', hairFrontShown: cs('#claudeHairFront') !== 'none', bodyShown: cs('#claudeBody') !== 'none',
+        moeHidden: cs('#hairBack') === 'none' && cs('#bodyG') === 'none' && cs('#hairFront') === 'none' && cs('#tailWrap') === 'none' && cs('#ahoge') === 'none' && cs('#earL') === 'none',
+        outfitHidden: document.querySelector('#setOutfit').hidden && document.querySelector('#outfitIntro').hidden && !document.querySelector('#claudeOutfitNote').hidden,
+        faceStroke: getComputedStyle(document.querySelector('#faceBase')).stroke,
+        irisFill: getComputedStyle(iris).fill,
+        chatPlaceholder: document.querySelector('#chatInput').placeholder,
+        pixelPlaceholder: document.querySelector('#pixelChatInput').placeholder,
+        pixelTitle: document.querySelector('#pixelChatTitle').textContent,
+        chipHi: document.querySelector('#chipHi').textContent,
+        lastWho: last.who, lastText: last.text,
+        lineOk: last.who === 'moe' && (window.Moe.claudeLines.charSwitch || []).includes(last.text),
+        promptOk: /You are Claude/.test(prompt) && /orange/i.test(prompt) && /book/i.test(prompt) && /Current outfit: signature Claude outfit/.test(prompt),
+      };
+      document.querySelector('[data-act="pat"]').click();
+      await wait(420);
+      const patLast = S.messages[S.messages.length - 1] || {};
+      res.claude.patLineOk = patLast.who === 'moe' && (window.Moe.claudeLines.pat || []).includes(patLast.text);
+      window.Moe.setPersonality('tsundere');
+      await wait(100);
+      const tsPrompt = window.Moe.aiPrompt();
+      res.claude.tsPrompt = /tsundere/i.test(tsPrompt) && /Claude/.test(tsPrompt) && !/\\bMoe\\b/.test(tsPrompt);
+      window.Moe.setPersonality('deredere');
+      await wait(100);
+      document.querySelector('#btnSettingsDone').click();
+      await wait(240);
+      return res;
+    })()`);
+    await capture('17-character-claude.png');
+    const charBack = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      document.querySelector('#btnSettings').click();
+      await wait(180);
+      document.querySelector('#setChar button[data-v="moe"]').click();
+      await wait(440);
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      const last = (window.Moe.state.messages.slice(-1)[0] || {}).text || '';
+      const res = {
+        id: window.Moe.getCharacter(), stored: stored.character, dataChar: document.querySelector('#char').dataset.character,
+        brand: document.querySelector('#brandName').textContent, title: document.title,
+        moeShown: getComputedStyle(document.querySelector('#hairBack')).display !== 'none' && getComputedStyle(document.querySelector('#bodyG')).display !== 'none' && getComputedStyle(document.querySelector('#tailWrap')).display !== 'none',
+        claudeHidden: getComputedStyle(document.querySelector('#claudeBody')).display === 'none' && getComputedStyle(document.querySelector('#claudeHairBack')).display === 'none' && getComputedStyle(document.querySelector('#claudeHairFront')).display === 'none',
+        outfitShown: !document.querySelector('#setOutfit').hidden && document.querySelector('#claudeOutfitNote').hidden,
+        lastText: last,
+        lastLineOk: /Moe is back|miss her|whale/i.test(last) && !/Claude|book/i.test(last),
+      };
+      document.querySelector('#btnSettingsDone').click();
+      await wait(200);
+      return res;
+    })()`);
+    steps.push({ step: 'character', info: Object.assign({}, charOpen, { back: charBack }) });
 
     // --- optional DeepSeek AI chat, exercised against a local mock endpoint
     //     (the self-test itself never touches the internet)
@@ -1739,6 +1853,7 @@ async function runSmoke() {
       pixel: pxMenuOpen.pixel,
       opened: !!lastPixelMenu,
       labels: (lastPixelMenu && lastPixelMenu.labels) || [],
+      characterItems: (lastPixelMenu && lastPixelMenu.characterItems) || [],
       outfitItems: (lastPixelMenu && lastPixelMenu.outfitItems) || [],
       personaItems: (lastPixelMenu && lastPixelMenu.personaItems) || [],
       sleeping: !!(lastPixelMenu && lastPixelMenu.sleeping),
@@ -1746,6 +1861,9 @@ async function runSmoke() {
     pxMenu.hasBoop = pxMenu.labels.some((l) => /boop her/i.test(l));
     pxMenu.hasFeed = pxMenu.labels.some((l) => /feed plankton/i.test(l));
     pxMenu.hasChat = pxMenu.labels.some((l) => /chat/i.test(l));
+    pxMenu.hasCompanion = pxMenu.labels.some((l) => /companion/i.test(l));
+    pxMenu.characterNames = pxMenu.characterItems.map((i) => i.label);
+    pxMenu.characterChecked = (pxMenu.characterItems.find((i) => i.checked) || {}).label || '';
     pxMenu.hasNap = pxMenu.labels.some((l) => /nap/i.test(l));
     pxMenu.hasPanel = pxMenu.labels.some((l) => /open full panel/i.test(l));
     pxMenu.hasHide = pxMenu.labels.some((l) => /hide to tray/i.test(l));
@@ -1780,6 +1898,102 @@ async function runSmoke() {
     await js(`window.Moe.setOutfit('maid'); true`);
     await sleep(160);
     pxMenu.restored = await js(`window.Moe.getOutfit()`);
+
+    // Companion submenu: switch the pixel pet to Claude right from the menu,
+    // then back to Moe. Claude has no whale tail/ahoge/outfits — her menu
+    // offers Boop / Feed / Chat with Claude / Nap / Personality / Companion.
+    const pxClaudeOpen = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return { pixel: document.body.classList.contains('pixel') };
+    })()`);
+    const claudeTpl = (lastPixelMenu && lastPixelMenu.template) || [];
+    const companionItem = claudeTpl.find((i) => /Companion/i.test(i.label || ''));
+    const claudeMenuItem = companionItem && Array.isArray(companionItem.submenu) ? companionItem.submenu.find((i) => /Claude/i.test(i.label || '')) : null;
+    if (claudeMenuItem && typeof claudeMenuItem.click === 'function') claudeMenuItem.click();
+    await sleep(520);
+    const pxClaude = await js(`(() => {
+      const S = window.Moe.state;
+      const s = window.Moe.pixelState();
+      const cv = document.querySelector('#pixelCanvas');
+      const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+      const g = c.getContext('2d'); g.drawImage(cv, 0, 0);
+      const data = g.getImageData(0, 0, cv.width, cv.height).data;
+      let orange = 0, blue = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], gg = data[i + 1], b = data[i + 2], a = data[i + 3];
+        if (a < 120) continue;
+        if (r > 170 && gg > 80 && gg < 190 && b < 120) orange++;
+        if (b > 170 && r < 140 && gg < 190) blue++;
+      }
+      return {
+        character: s.character, stateChar: window.Moe.getCharacter(), outfit: s.outfit, stored: (JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}')).character,
+        brand: document.querySelector('#brandName').textContent, pixelTitle: document.querySelector('#pixelCanvas').title,
+        bubble: s.bubble, bubbleText: s.bubbleText,
+        lineOk: s.bubble === true && (window.Moe.claudeLines.charSwitch || []).includes(s.bubbleText),
+        orange, blue, canvas: cv.width + 'x' + cv.height,
+      };
+    })()`);
+    await capture('18-pixel-claude.png');
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    const pxClaudeMenu = {
+      labels: (lastPixelMenu && lastPixelMenu.labels) || [],
+      characterItems: (lastPixelMenu && lastPixelMenu.characterItems) || [],
+      outfitItems: (lastPixelMenu && lastPixelMenu.outfitItems) || [],
+      personaItems: (lastPixelMenu && lastPixelMenu.personaItems) || [],
+    };
+    pxClaudeMenu.hasCompanion = pxClaudeMenu.labels.some((l) => /companion/i.test(l));
+    pxClaudeMenu.hasChatClaude = pxClaudeMenu.labels.some((l) => /chat with claude/i.test(l));
+    pxClaudeMenu.hasOutfit = pxClaudeMenu.labels.some((l) => /^outfit$/i.test(l));
+    pxClaudeMenu.characterChecked = (pxClaudeMenu.characterItems.find((i) => i.checked) || {}).label || '';
+    pxClaudeMenu.characterCount = pxClaudeMenu.characterItems.length;
+    pxClaudeMenu.personaCount = pxClaudeMenu.personaItems.length;
+    const claudeMenuTpl = (lastPixelMenu && lastPixelMenu.template) || [];
+    const feedClaudeItem = claudeMenuTpl.find((i) => /Feed plankton/i.test(i.label || ''));
+    if (feedClaudeItem && typeof feedClaudeItem.click === 'function') feedClaudeItem.click();
+    await sleep(380);
+    const pxClaudeFeed = await js(`(() => {
+      const S = window.Moe.state;
+      const s = window.Moe.pixelState();
+      const last = S.messages[S.messages.length - 1] || {};
+      return {
+        fed: S.fed, nom: s.nom, character: s.character, bubble: s.bubble, bubbleText: s.bubbleText,
+        lineOk: s.bubble === true && s.bubbleText === last.text && (window.Moe.claudePixelPlanktonLines || []).includes(s.bubbleText) && last.who === 'moe',
+      };
+    })()`);
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    const claudeTpl2 = (lastPixelMenu && lastPixelMenu.template) || [];
+    const companionItem2 = claudeTpl2.find((i) => /Companion/i.test(i.label || ''));
+    const moeMenuItem = companionItem2 && Array.isArray(companionItem2.submenu) ? companionItem2.submenu.find((i) => /DeepSeek Moe/i.test(i.label || '')) : null;
+    if (moeMenuItem && typeof moeMenuItem.click === 'function') moeMenuItem.click();
+    await sleep(500);
+    const pxBackMoe = await js(`(() => {
+      const S = window.Moe.state;
+      const s = window.Moe.pixelState();
+      return {
+        character: s.character, stateChar: window.Moe.getCharacter(), outfit: s.outfit, brand: document.querySelector('#brandName').textContent,
+        bubble: s.bubbleText, stored: (JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}')).character,
+        tailHang: s.tailHang, tailClass: document.querySelector('#pixelPet').classList.contains('tail-hang'),
+      };
+    })()`);
+    pxMenu.claude = pxClaude;
+    pxMenu.claudeMenu = pxClaudeMenu;
+    pxMenu.claudeFeed = pxClaudeFeed;
+    pxMenu.backMoe = pxBackMoe;
 
     // back to the full panel
     await js(`window.Moe.applyPixel(false, {silent:true}); true`);

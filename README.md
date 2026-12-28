@@ -2,18 +2,27 @@
 
 # DeepSeek Moe 🐋
 
-**A cute chibi DeepSeek anime girl who lives on your Windows desktop.**
+**A cute chibi anime companion who lives on your Windows desktop — now with two companions: Moe and Claude.**
 
 Moe is a desktop companion app (Electron, bundled into a self-contained portable exe): a tiny
 blue-haired whale girl in a maid outfit (complete with whale-fin ears and a swishing whale tail)
 who floats above your windows, reacts when you pat or feed her, chats with you offline, naps when
 she's sleepy and runs 25-minute focus sessions by your side. Her character, animations, sounds and
-icon are all original vector / synthesized assets — nothing is loaded from the internet. She is
-fully offline by default, with an **optional AI chat mode** you can switch on in Settings to let a
+icon are all original vector / synthesized assets — nothing is loaded from the internet. Fully
+offline by default, with an **optional AI chat mode** you can switch on in Settings to let a
 real model — DeepSeek, a free provider (OpenRouter, Google Gemini, Groq) or a local Ollama model —
-talk through her using your own API key.
+talk through whichever companion is active using your own API key.
+
+**New in v1.9.0:** switch her to **Claude**, a warm orange-haired book lover in a ruffled ivory
+dress with a big black ribbon bow and orange asterisk-flower ornament, who hugs an orange hardcover
+book. Both companions share every mode — full panel, compact pet and pixel pet — with their own
+voice, chat lines, AI persona and pixel sprite.
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
+
+| Claude — full panel | Claude — pixel pet mode |
+| --- | --- |
+| ![Claude — full panel](docs/screenshot-character-claude.png) | ![Claude — pixel pet](docs/screenshot-pixel-claude.png) |
 
 | Floating on your desktop | Midnight theme | Pixel pet (walks the bottom of your desktop) |
 | --- | --- | --- |
@@ -63,13 +72,14 @@ whale icon in the system tray.
 
 | | |
 | --- | --- |
-| 🐋 **Floating desktop pet** — frameless, transparent, draggable and always-on-top by default. Empty transparent areas are click-through, so she never gets in the way of your desktop. | 💬 **Offline chat** — a hand-written personality with ~20 intents: greetings, jokes, whale facts, compliments, motivation, comfort, time/date, and she remembers your name — all spoken in whichever personality you picked. |
+| 🧡 **Two companions** — in **Settings → Companion** (or the pixel pet's right-click **Companion** submenu) choose **🐋 DeepSeek Moe** (blue-haired whale maid with fin ears, ahoge and a swishing whale tail) or **🧡 Claude** (sunset-orange wavy hair with centre-parted bangs, amber eyes, a cream & orange ruffled Victorian-style dress with corset lacing, a black collar ribbon with orange asterisk brooch, a big black hair bow with a 12-petal orange asterisk flower, golden beads and tassels, and an orange hardcover book with a cream asterisk emblem). Switching is instant and remembered: it swaps the whole vector character, labels, placeholders, window/tray title, chat voice, AI persona, color theme and pixel sprite. Claude's signature look is fixed, so the Outfit menu is replaced by a note while she is selected (Moe's chosen outfit is kept). | 💬 **Offline chat** — a hand-written personality with ~20 intents: greetings, jokes, whale facts / bookish facts, compliments, motivation, comfort, time/date, and she remembers your name — all spoken in the active companion's voice and in whichever personality you picked. |
+| 🐋 **Floating desktop pet** — frameless, transparent, draggable and always-on-top by default. Empty transparent areas are click-through, so she never gets in the way of your desktop. | |
 | 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack, feed her plankton or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
 | 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
 | 🎭 **Personality menu** — in **Settings → Personality** pick which kind of *dere* Moe is: **Deredere** (the default: sweet, sunny, openly affectionate classic Moe), **Tsundere** (prickly outside, soft inside, "b-baka!"), **Kuudere** (cool, calm, deadpan and quietly caring), **Dandere** (shy, stammering, easily flustered), **Himedere** (a princess who expects praise and headpats) or **Yandere** (sweetly, comically obsessive). Her choice is remembered and switches her voice everywhere: offline chat replies, the dock buttons (pat/hug/boop/snack/plankton/play), idle murmurs, the greeting, pixel-pet babble/pickup/wake/sleep/plankton lines, and the AI system prompt when AI chat is on. Switching plays an in-character line so you hear the new voice straight away. | 🚪 **Close prompt** — clicking the ✕ in the title bar (or pressing Alt+F4 / the taskbar close button) asks whether to **leave Moe running in the background** (she hides in the system tray and keeps going) or to **close her completely**, with Cancel / `Esc` to back out. In pixel-pet mode Alt+F4 shows the same choice as a native dialog. |
-| 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks and plankton keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: she says one of her pickup lines when you lift her, her eyes look down and glance around while she's in the air, and when you drop her she floats back down to the bottom. Grab her **by her ahoge** (the loose strand on top of her head) and she instead dangles from it — the ahoge stretches, her body hangs below and sways, her legs dangle — with her own set of ahoge complaints. Grab her **by her whale tail** and she flips upside down instead: her tail is centred above her as the handle — a little longer than her normal tail and clearly visible from the fluke under the cursor down to her feet — and her whole body hangs below it feet-up, swinging from side to side like a pendulum while she protests with a handful of tail lines. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. **Right-click her** for a menu of every pixel interaction: boop her, feed her plankton (she munches with little teal specks drifting toward her mouth), chat, let her nap or wake her up, pick an outfit or personality, open the full panel, or hide her to the tray. Only the sprite itself catches the mouse — the space around her is click-through. |
-| 🧥 **Outfit menu** — in **Settings → Outfit** dress Moe up: **Classic Maid** (the default navy dress, white apron and frilly headdress), **Cozy Winter** (a warm cream duffle jacket with fluffy fur trim and wooden toggles, coral scarf and a big blue pompom beanie that covers her ahoge), **Summer Breeze** (a wide straw sun hat with a sky-blue ribbon and a white & sky-blue sundress — the hat hides her ahoge too) or **Magical Girl** (a pink starry dress with a golden star tiara and wing clips, a big back bow, a pink brooch bow and a star wand that waves with her arm). Switching outfits swaps just her clothes — hair, fin ears, tail and expressions stay — plays an outfit line, is remembered in your local save and is mentioned to the AI chat model. The **pixel pet wears the chosen outfit too** (mini beanie + coat, sun hat + sundress, magical dress + wand); **right-click the pixel pet** to pick her outfit (and personality) right there from the pixel menu. | 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. |
-| ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (Moe's persona prompt — including the personality you picked — your name and recent chat history go along with them) and shown in her speech bubble. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
+| 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks and plankton keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: she says one of her pickup lines when you lift her, her eyes look down and glance around while she's in the air, and when you drop her she floats back down to the bottom. Grab her **by her ahoge** (the loose strand on top of her head) and she instead dangles from it — the ahoge stretches, her body hangs below and sways, her legs dangle — with her own set of ahoge complaints. Grab her **by her whale tail** and she flips upside down instead: her tail is centred above her as the handle — a little longer than her normal tail and clearly visible from the fluke under the cursor down to her feet — and her whole body hangs below it feet-up, swinging from side to side like a pendulum while she protests with a handful of tail lines. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. **Right-click her** for a menu of every pixel interaction: boop her, feed her plankton (she munches with little teal specks drifting toward her mouth), chat, let her nap or wake her up, pick an outfit or personality, open the full panel, or hide her to the tray. Only the sprite itself catches the mouse — the space around her is click-through. When **Claude** is the active companion the pixel pet is drawn as her own orange-haired sprite (amber eyes, cream & orange dress, black bow + orange asterisk flower, hugging her book, with wave and munch poses); her tail/ahoge grabs are disabled since she has neither, so she is simply picked up and set down with her own pickup lines. |
+| 🧥 **Outfit menu** — in **Settings → Outfit** dress Moe up: **Classic Maid** (the default navy dress, white apron and frilly headdress), **Cozy Winter** (a warm cream duffle jacket with fluffy fur trim and wooden toggles, coral scarf and a big blue pompom beanie that covers her ahoge), **Summer Breeze** (a wide straw sun hat with a sky-blue ribbon and a white & sky-blue sundress — the hat hides her ahoge too) or **Magical Girl** (a pink starry dress with a golden star tiara and wing clips, a big back bow, a pink brooch bow and a star wand that waves with her arm). Switching outfits swaps just her clothes — hair, fin ears, tail and expressions stay — plays an outfit line, is remembered in your local save and is mentioned to the AI chat model. The **pixel pet wears the chosen outfit too** (mini beanie + coat, sun hat + sundress, magical dress + wand); **right-click the pixel pet** to pick her outfit (and personality) right there from the pixel menu. The outfit picker is Moe-only: Claude wears her signature cream & orange dress in every mode. | 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. |
+| ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (the active companion's persona prompt — including the personality you picked — your name and recent chat history go along with them) and shown in her speech bubble. Switching between Moe and Claude swaps the system prompt too, so the model answers as Claude when she is on screen. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
 
 ### Three modes
 
@@ -77,7 +87,7 @@ whale icon in the system tray.
   **💬 Chat** button. This is how she starts.
 * **Full panel** — a 1140 × 780 window with the character stage on the left and chat, quick replies and
   stats on the right. Press `Esc` or the `◀` button to fold back into compact mode.
-* **Pixel pet** — a tiny pixel-art Moe (a 144 × 236 transparent window, most of it speech-bubble space)
+* **Pixel pet** — a tiny pixel-art companion (a 144 × 236 transparent window, most of it speech-bubble space; Moe or Claude, whichever is active)
   who lives on the bottom edge of your desktop, just above the taskbar. She strolls left and right at
   random, pauses, turns around, blinks, wags her big whale tail (which trails behind her as she walks)
   and occasionally stops to say something in her little pixel speech bubble. Click her for a boop and
@@ -117,10 +127,12 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | Wake her up | Click anywhere | `W` |
 | Hide to tray | `✕` in the title bar → *Leave running in the background* | – |
 | Close completely | `✕` in the title bar → *Close completely*, or tray menu | `Alt+F4` opens the same prompt |
-| Quit | Tray menu → *Quit DeepSeek Moe* | – |
+| Quit | Tray menu → *Quit DeepSeek Moe* / *Quit Claude* | – |
+| Switch companion | Settings → **Companion**, or right-click the pixel pet → **Companion** | – |
 
 The tray menu also offers *Say something*, *Start a focus session*, *Nap time*, *Always on top*,
-*Compact mode* and *Pixel pet (walks on the desktop)*.
+*Compact mode* and *Pixel pet (walks on the desktop)*. Its labels and tooltip follow the active
+companion (DeepSeek Moe or Claude).
 
 ### Things to say to her
 
@@ -163,7 +175,8 @@ The **Model** field accepts any model name your provider offers; the **API base 
 OpenAI-compatible base URL. Free tiers are rate-limited and their model names change over time.
 
 With AI chat on, ordinary messages in the composer are sent to the configured provider (together with
-your name, her mood and the last ~16 chat messages) and the answer is what Moe says. Things like
+your name, her mood and the last ~16 chat messages) and the answer is what the active companion says
+(Moe, or Claude with her own book-loving persona). Things like
 `start a focus session`, `take a nap`, `pat`, `call me Alex`, the dock buttons, the tray, the timer
 and idle chatter all stay local and keep working without internet. Switching AI **Off** returns her to
 the built-in offline brain.
@@ -199,8 +212,35 @@ dist/                    Build output (git-ignored; created by the build script)
   keyframes drive breathing, swaying, blinking, ear twitches, the tail swish and one-shot motions (`bounce`, `sway`,
   `squish`, `wave`, `nom`, …); JavaScript swaps facial expressions, steers the head/eyes toward the
   cursor and spawns DOM particles (hearts, sparkles, notes, 💤).
+* **Companion characters** – two characters live in the same SVG: Moe (`class="char-moe"` parts:
+  back/front hair, fin ears, whale tail, body/outfits, ahoge, headdress, side bow) and Claude
+  (`class="char-claude"` parts: `#claudeHairBack`, `#claudeBody` with cape, ruffled ivory dress,
+  corset lacing, black collar bow with orange asterisk brooch and the orange hardcover book, and
+  `#claudeHairFront` with centre-parted wavy bangs, long side locks and `#claudeHairOrnament` — black
+  ribbon bow, golden beads/tassels and a 12-petal orange asterisk flower). `#char[data-character]`
+  in `styles.css` reveals one character and hides the other; `html[data-character="claude"]` swaps
+  the theme accents (face lines, iris gradient, blush, drop shadow). The shared face, eye and mouth
+  animation rig is reused. In `app.js`, `CHARACTERS` lists the two companions (name, title, emoji,
+  heart, prompt, blurb and whether they support Moe's outfits); `CLAUDE_PACK` and `CLAUDE_LISTS`
+  provide Claude's offline dialogue, and `localizeCharacter()` rewrites any remaining Moe-specific
+  mentions so personality packs, dock lines, AI prompts and pixel lines all speak as Claude.
+  `applyCharacter(id)` updates `#char`/`html` datasets, the Settings cards, titles, placeholders,
+  chat voice and the pixel sprite, persists `character` in `localStorage`, tells the main process
+  (`moe:set-character`) so the tray/tooltip/menus follow, and speaks a switch line (in the panel, or
+  as a pixel bubble). `resetAll` / *Reset* returns to Moe. Claude's look is fixed, so
+  `applyOutfit()` is a no-op while she is active and Settings shows a note instead of the outfit
+  cards; Moe's selected outfit is preserved.
+* **Pixel Claude** – `PIXEL_ART.draw()` checks `pose.character === 'claude'` and draws
+  `drawClaude()` instead: long dark-orange back hair, cream dress with orange trim and ruffled hem,
+  amber eyes, curtain bangs with an orange asterisk flower + black ribbon + gold bead, and her
+  orange book hugged in front (arms rise when held/waving, book stays). She reuses the same
+  walk/held/wave/blink/nap/nom/flip poses, but the ahoge and tail hit boxes are disabled in pixel
+  mode. `PIXEL.outfit` reports `'claude'` and `pixelState()` includes `character`.
 * **Personalities** – `PERSONALITIES` in `app.js` lists the six dere types (id, name, emoji, blurb
-  and the paragraph used for the optional AI chat system prompt). Deredere uses the built-in default
+  and the paragraph used for the optional AI chat system prompt). They apply to both companions:
+  for Claude, every pack line is run through `localizeCharacter()`, her deredere pools are
+  `CLAUDE_PACK` / `CLAUDE_LISTS`, and the AI prompt is rewritten to Claude's name, look and book
+  theme. Deredere uses the built-in default
   line pools (`REPLIES`, `ACTIONS[].lines`, `CMD_LINES`, `IDLE_LINES`, `PIXEL_LINES`); each other type
   has a `PERSONA_PACKS[id]` pack that overrides chat intents, command replies, action lines
   (`pat`/`hug`/`boop`/`snack`/`plankton`/`play`), idle chatter (`idle`) and pixel-pet lines (`pixelIdle`,
@@ -289,20 +329,24 @@ dist/                    Build output (git-ignored; created by the build script)
   the optional AI chat), so both the box and her bubble answer. Closing restores the exact 144 × 236
   pet window and click-through. Chatting pauses the stroll and the nap timer.
 * **Pixel right-click menu** – right-clicking the sprite sends `moe:pixel-menu` with her current
-  outfit, personality and the outfit/personality options. Main builds a native Electron `Menu`
-  listing every pixel interaction — **Boop her**, **Feed plankton**, **Chat with Moe** (or Close
-  chat), **Let her nap** / **Wake her up**, an **Outfit** radio submenu, a **Personality** radio
-  submenu, **Open full panel & chat** and **Hide to tray** — and each click sends a `pixel-action`
-  message back to the renderer's `pixelMenuAction(act, arg)` (boop / feed / chat / sleep / outfit /
-  personality), so menu choices behave exactly like the direct gestures. In `--smoke` mode the menu
-  isn't popped up; the self-test inspects the built template and invokes its click handlers.
+  character, outfit, personality and the outfit/personality/companion options. Main builds a native
+  Electron `Menu` listing every pixel interaction — **Boop her**, **Feed plankton**, **Chat with
+  Moe** / **Chat with Claude** (or Close chat), **Let her nap** / **Wake her up**, an **Outfit**
+  radio submenu (Moe only), a **Personality** radio submenu, a **Companion** radio submenu
+  (🐋 DeepSeek Moe / 🧡 Claude), **Open full panel & chat** and **Hide to tray** — and each click
+  sends a `pixel-action` message back to the renderer's `pixelMenuAction(act, arg)` (boop / feed /
+  chat / sleep / outfit / personality / character), so menu choices behave exactly like the direct
+  gestures. In `--smoke` mode the menu isn't popped up; the self-test inspects the built template
+  and invokes its click handlers (including switching to Claude and back through the Companion
+  submenu).
 * **Main process** – creates a frameless `transparent` `BrowserWindow`, keeps it above other windows
   (toggleable), remembers its position per mode (`window-state.json`), toggles between the pixel /
   compact / full sizes over IPC, and owns the tray icon/menu and the pixel walker/gravity loop. A
   second launch focuses the existing window. Closing the window (Alt+F4 / taskbar) is intercepted:
   the renderer is asked to open the same "background or close completely?" prompt as the title-bar ✕
   (in pixel-pet mode a native dialog asks instead, since the 144 × 236 window is too small for the
-  prompt). Choosing *Leave running in the background* hides the window to the tray; *Close
+  prompt). The main process keeps `currentCharacter` in sync via `moe:set-character`, so tray
+  labels, tooltip, the close dialog and the pixel menu all name the active companion and title. Choosing *Leave running in the background* hides the window to the tray; *Close
   completely* quits the app.
   It also owns the optional AI chat: `moe:ai-get / moe:ai-set / moe:ai-chat` IPC handlers read
   `ai-config.json` and POST to `<baseUrl>/chat/completions` with the stored key, so the key never
@@ -333,7 +377,12 @@ The script:
    renames `electron.exe` to `DeepSeek Moe.exe`;
 4. stamps the exe icon and version info with `rcedit`;
 5. launches the packaged app in self-test mode (`--smoke`): it pats Moe, chats, opens Settings to
-   check the Personality menu (six cards, Deredere selected by default, clicking Tsundere persists
+   check the new **Companion** picker (two cards, Moe selected by default; picking Claude swaps the
+   whole SVG character — Moe's hair/body/tail/ahoge hidden, Claude's hair/body shown — updates the
+   brand, title, placeholders and color theme, persists `character`, plays Claude's switch line,
+   answers pats from `CLAUDE_PACK`, hides the outfit cards with her note, and builds an AI prompt
+   that starts "You are Claude"; switching back restores Moe and her outfit grid), checks the
+   Personality menu (six cards, Deredere selected by default, clicking Tsundere persists
    the choice, plays a switch line, answers a greeting in tsundere voice and changes the AI prompt,
    a pat under Kuudere uses her line, then back to Deredere), checks the Outfit menu (four cards
    with Classic Maid selected by default; picking Cozy Winter, Summer Breeze and Magical Girl swaps
@@ -351,15 +400,18 @@ The script:
    tail handle while her body hangs upside down and sways, the window shifts so the fluke stays
    under the cursor, the bubble shows a compact tail line, and everything snaps back to 38 × 48
    after the drop), right-clicks her to check the pixel menu opens with all items, four outfits,
-   six personalities and the right radio checks, and exercises the menu's Feed plankton and
-   Outfit items end-to-end (nom + line + bubble + pixel mode still on, outfit changes/persists
-   with its line), naps in place when the nap timer fires and wakes on click with a wake-up
+   six personalities, both companions and the right radio checks, and exercises the menu's Feed
+   plankton and Outfit items end-to-end (nom + line + bubble + pixel mode still on, outfit
+   changes/persists with its line), then uses the Companion submenu to switch the pixel pet to
+   Claude (her sprite is redrawn in orange with the `claude` outfit, the switch line shows in her
+   bubble, her menu drops the Outfit submenu and says "Chat with Claude"), feeds Claude plankton,
+   and switches back to Moe through the same submenu, naps in place when the nap timer fires and wakes on click with a wake-up
    line, and that double-clicking her opens the mini chat box above her — window grown upward around
    her, input focused, a message sent and answered in the box without leaving pixel mode — and
    closes back to the exact pet window; the panel is restored afterwards), toggles the night theme,
    checks the Settings AI buttons aren't clipped, exercises the ✕ close prompt (tray vs quit options,
    Cancel / ✕ / Esc, Alt+F4 routing, the background option hiding to the tray and showing again),
-   hides/shows to the tray and verifies all 21 checks, saving captures to `docs/`.
+   hides/shows to the tray and verifies all 22 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 
@@ -384,10 +436,14 @@ The icon and all in-app art are edited in `assets/icon.svg` and the inline SVG a
 
 ---
 
-## Customising Moe
+## Customising the companions
 
+* **Companions** – add another character by giving its SVG groups `class="char-<id>"`, adding an
+  entry to `CHARACTERS` in `app.js`, a card to `#setChar` in Settings and a `draw<Id>()` branch in
+  `PIXEL_ART`; `#char[data-character]` and `applyCharacter()` handle the rest.
 * **Colours / themes** – CSS variables at the top of `styles.css` (`html[data-theme="day"]` and
-  `html[data-theme="night"]`). The character palette lives in the `<defs>` gradients of `index.html`.
+  `html[data-theme="night"]`). The character palettes live in the `<defs>` gradients of `index.html`
+  (`claudeHairGrad`, `claudeIrisGrad`, `claudeBookGrad`, …).
 * **Personality & dialogue** – the `REPLIES` and `IDLE_LINES` tables plus the `brain()` rules in
   `app.js`; add an entry and a regex to teach her new tricks. For DeepSeek AI mode, her persona and
   formatting rules live in `aiSystemPrompt()` in `app.js` (edit it to change how the model talks).
@@ -405,8 +461,11 @@ The icon and all in-app art are edited in `assets/icon.svg` and the inline SVG a
 ## Notes
 
 * Fan-made, non-commercial project. Moe is an original chibi character inspired by the supplied
-  reference illustration (blue hair, whale-fin ears, maid headdress, cyan bow); the artwork in this
-  repository was drawn from scratch as vectors. “DeepSeek” and its whale mascot belong to their
-  respective owners; this app is not affiliated with DeepSeek.
+  reference illustration (blue hair, whale-fin ears, maid headdress, cyan bow) and Claude is an
+  original chibi character inspired by a second supplied reference (sunset-orange wavy hair, amber
+  eyes, cream & orange ruffled dress, black ribbon bow with orange asterisk flower, orange book);
+  the artwork in this repository was drawn from scratch as vectors. “DeepSeek” and its whale mascot
+  belong to their respective owners, as does “Claude” / Anthropic; this app is not affiliated with
+  either.
 * Uses [Electron](https://www.electronjs.org/) (MIT). Electron's license files are included in the
   portable build.

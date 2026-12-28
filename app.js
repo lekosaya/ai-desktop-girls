@@ -23,6 +23,45 @@
     return arr[i];
   }
 
+  /* ------------------------------------------------------------- companions */
+  const APP_VERSION = '1.9.0';
+  const CHARACTERS = [
+    {
+      id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
+      blurb: 'Sweet blue-haired whale maid with a wagging tail, whale-fin ears and a maid headdress.',
+      prompt: 'You are Moe, a cheerful, affectionate chibi anime whale-girl who lives on the user\'s Windows desktop as their companion. You have long blue hair, whale-fin ears, a whale tail that wags when you are happy, and you love whales, the ocean, snacks and headpats.',
+      outfit: true,
+    },
+    {
+      id: 'claude', name: 'Claude', title: 'Claude', emoji: '🧡', heart: '🧡', storeEmoji: '🧡',
+      blurb: 'Warm orange-haired book lover in a cream dress with a black ribbon, an orange asterisk flower and her orange book.',
+      prompt: 'You are Claude, a warm, thoughtful and gently witty chibi anime girl who lives on the user\'s Windows desktop as their companion. You have long wavy sunset-orange hair, amber eyes, a cream-and-ivory ruffled dress with orange trim and corset lacing, a black ribbon with an orange asterisk-flower hair ornament and golden dangling tassels, and you always hug your favourite orange book against your chest. You love reading, writing, tea, quiet conversations and helping the user think things through; your motifs are orange, books, asterisks/stars and warm light. You are not a whale girl and you do not have a whale tail.',
+      outfit: false,
+    },
+  ];
+
+  function character() {
+    const id = (typeof S !== 'undefined' && S && S.character) || 'moe';
+    return CHARACTERS.find((c) => c.id === id) || CHARACTERS[0];
+  }
+  function charName() { return character().name; }
+  function charHeart() { return character().heart; }
+  function isClaude() { return character().id === 'claude'; }
+
+  /** Swap Moe-specific references in shared line packs when Claude is active. */
+  function localizeCharacter(text) {
+    const s = String(text == null ? '' : text);
+    if (!isClaude()) return s;
+    return s
+      .replace(/\bMoe\b/g, 'Claude')
+      .replace(/\bmoe\b/g, 'claude')
+      .replace(/whale girl/gi, 'bookish girl')
+      .replace(/whale/gi, 'book')
+      .replace(/🐋/g, '📖')
+      .replace(/💙/g, '🧡')
+      .replace(/🌊/g, '📚');
+  }
+
   /* ---------------------------------------------------------------- storage */
   const STORE_KEY = 'deepseek-moe:v1';
   const store = {
@@ -45,6 +84,7 @@
     sound: true,
     alwaysOnTop: true,
     startCompact: true,
+    character: 'moe',
     personality: 'deredere',
     outfit: 'maid',
     bond: 0,
@@ -84,6 +124,7 @@
     S.energy = clamp(Number(S.energy) || 0, 0, 10);
     S.name = String(S.name || 'friend').slice(0, 20);
     S.focusDur = [15, 25, 45, 60].includes(Number(S.focusDur)) ? Number(S.focusDur) : 25;
+    S.character = CHARACTERS.some((c) => c.id === S.character) ? S.character : 'moe';
     S.personality = PERSONALITIES.some((p) => p.id === S.personality) ? S.personality : 'deredere';
     S.outfit = OUTFITS.some((o) => o.id === S.outfit) ? S.outfit : 'maid';
     if (!Array.isArray(S.messages)) S.messages = [];
@@ -99,7 +140,7 @@
     store.write({
       name: S.name, theme: S.theme, size: S.size, sound: S.sound,
       alwaysOnTop: S.alwaysOnTop, startCompact: S.startCompact,
-      personality: S.personality, outfit: S.outfit,
+      character: S.character, personality: S.personality, outfit: S.outfit,
       bond: S.bond, fed: S.fed, energy: S.energy, focusDur: S.focusDur,
       messages: S.messages.slice(-40), lastSeen: Date.now(),
     });
@@ -160,6 +201,11 @@
       btnSettings: $('#btnSettings'), settingsModal: $('#settingsModal'),
       btnSettingsClose: $('#btnSettingsClose'), btnSettingsDone: $('#btnSettingsDone'),
       btnReset: $('#btnReset'), setName: $('#setName'), personaGrid: $('#setPersona'), outfitGrid: $('#setOutfit'),
+      charGrid: $('#setChar'), brandName: $('#brandName'), nameHint: $('#nameHint'), sizeHint: $('#sizeHint'),
+      personaHint: $('#personaHint'), outfitIntro: $('#outfitIntro'), claudeOutfitNote: $('#claudeOutfitNote'),
+      resetTitle: $('#resetTitle'), aiNote: $('#aiNote'), pixelChatTitle: $('#pixelChatTitle'),
+      bondIco: $('#bondIco'), closeTitle: $('#closeTitle'), closeText: $('#closeText'),
+      closeTraySub: $('#closeTraySub'), closeQuitSub: $('#closeQuitSub'), chipHi: $('#chipHi'),
       closeModal: $('#closeModal'), btnCloseX: $('#btnCloseX'), btnCloseTray: $('#btnCloseTray'),
       btnCloseQuit: $('#btnCloseQuit'), btnCloseCancel: $('#btnCloseCancel'),
       segTheme: $('#setTheme'), segSize: $('#setSize'), segSound: $('#setSound'),
@@ -675,7 +721,7 @@
     f.endAt = Date.now() + f.total;
     el.focusCard.hidden = false;
     el.focusLabel.textContent = 'Focus time';
-    el.focusHint.textContent = 'Moe is studying with you';
+    el.focusHint.textContent = charName() + ' is studying with you';
     el.focusTime.textContent = fmtTime(f.total);
     el.focusRing.style.strokeDashoffset = '0';
     el.focusRing.style.strokeDasharray = String(RING_C);
@@ -686,8 +732,8 @@
     applyState('focused');
     sfx.play('yay');
     playMotion('hop', 500);
-    say(`Focus time! ${S.focusDur} minutes — Moe will study with you! 📚`);
-    addMessage('moe', `Focus time! 📚 Let's do ${S.focusDur} minutes together, ${S.name}. Moe believes in you!`);
+    say(`Focus time! ${S.focusDur} minutes — ${charName()} will study with you! 📚`);
+    addMessage('moe', `Focus time! 📚 Let's do ${S.focusDur} minutes together, ${S.name}. ${charName()} believes in you!`);
     clearInterval(f.timer);
     f.timer = setInterval(focusTick, 500);
     refreshStats();
@@ -709,7 +755,7 @@
     el.focusTime.textContent = '00:00';
     el.focusRing.style.strokeDashoffset = String(RING_C);
     el.focusLabel.textContent = 'Session complete!';
-    el.focusHint.textContent = 'Moe is so proud of you 🎉';
+    el.focusHint.textContent = charName() + ' is so proud of you 🎉';
     el.btnFocusStop.textContent = '✓';
     el.actionBtns.forEach((b) => b.classList.remove('active'));
     sfx.play('chime');
@@ -717,8 +763,8 @@
     playMotion('bounce', 640);
     FX.sparkles(14);
     setTimeout(() => FX.hearts(6), 350);
-    say('Focus session complete! Moe is so proud of you! 🎉');
-    addMessage('moe', `Focus session complete! 🎉 You did it, ${S.name}! Moe is SO proud of you! 💙`);
+    say(`Focus session complete! ${charName()} is so proud of you! 🎉`);
+    addMessage('moe', `Focus session complete! 🎉 You did it, ${S.name}! ${charName()} is SO proud of you! ${charHeart()}`);
     addBond(3, true);
     S.energy = clamp(S.energy + 1, 0, 10);
     bump(el.statEnergy);
@@ -885,6 +931,10 @@
     help: [
       'You can chat with Moe, or try the buttons: Pat 🤚, Hug 💞, Boop 👆, Snack 🍡, Plankton 🦐, Play 🎾 and Focus ⏳! Moe also loves compliments, jokes and whale facts! 💙',
     ],
+    charSwitch: [
+      'Moe is back! 💙 Did you miss her? 🐋',
+      'Ehehe, your whale maid is here again! 💙✨',
+    ],
   };
 
   function moodWord() {
@@ -920,8 +970,8 @@
   const PERSONALITIES = [
     {
       id: 'deredere', name: 'Deredere', emoji: '💙',
-      blurb: 'Sweet, sunny and openly affectionate — the classic Moe.',
-      prompt: 'Your personality: sweet, playful, encouraging, a little silly, loves whales and the ocean. You sometimes refer to yourself as "Moe" in third person. Use at most one or two cute emoji or kaomoji per reply.',
+      blurb: 'Sweet, sunny and openly affectionate — the classic sweetheart.',
+      prompt: 'Your personality: sweet, playful, encouraging, a little silly, and openly affectionate. You sometimes refer to yourself in third person by your own name. Use at most one or two cute emoji or kaomoji per reply.',
     },
     {
       id: 'tsundere', name: 'Tsundere', emoji: '💢',
@@ -976,6 +1026,197 @@
     wakeUp: ['Mmm… Moe\'s awake! 💙'],
     hungry: ['Moe\'s tummy is rumbling… 🍡'],
     switch: ['Ehehe! Still your sweet Moe! 💙'],
+  };
+
+  /* ---- Claude's voice (default Deredere): her own chat replies, action lines,
+     command replies and personality-switch line. Non-deredere personalities
+     still colour her words; localizeCharacter() swaps Moe → Claude there. ---- */
+  const CLAUDE_PACK = {
+    charSwitch: [
+      'Claude here! 🧡 I brought my favourite book and a warm cup of tea. 📖',
+      'Oh, hello again! 🧡 Let\'s pick up where we left off. 📖',
+    ],
+    greet: [
+      'Hi hi, {name}! 🧡 I was just rereading a favourite page and thinking of you.',
+      'Hello, {name}! 📖 Ready for a cozy chapter together?',
+      'Oh, hi! ✨ I saved you a bookmark.',
+      'Heyyy {name}! 🧡 My day just got brighter.',
+      'Welcome back! I kept your place in the story. 📚',
+    ],
+    morning: [
+      'Good morning, {name}! ☀️ I hope your day is as bright and warm as fresh toast and a good book.',
+      'Morning, morning! 🌤️ Did you sleep well, {name}? I\'ll put the kettle on.',
+    ],
+    evening: [
+      'Good evening, {name}! 🌙 I\'ll keep the lamp on and stay right beside you.',
+      'Evening! ✨ Time to unwind — shall we read a few pages together?',
+    ],
+    night: [
+      'It\'s getting late, {name}… 🌙 One more page, then rest — promise?',
+      'Psst… it\'s late! 🌌 I\'ll stay up with you, but even bookworms need sleep.',
+    ],
+    howAreYou: [
+      'Claude is feeling {moodword} today! How about you, {name}?',
+      'Never better! I have a good book, warm tea and you! 🧡',
+      'Claude\'s doing wonderfully — ten out of ten chapters! 📖',
+      'Splendid! ✨ And even better now that you\'re here.',
+    ],
+    love: [
+      'Ehehe… I love you too, {name}. More than a shelf full of books. 🧡📖',
+      'Oh—! *hides face behind book* …say that again? 😳💗',
+      'Then I\'ll stay by your side, chapter after chapter, forever. 💞',
+      'My heart just skipped a page! 🧡✨',
+    ],
+    thanks: [
+      'You\'re very welcome, {name}! 🧡 I\'m always here for you.',
+      'No need to thank me — just save me a seat on the sofa later. 📖✨',
+      'Anytime! Helping you is my favourite chapter of the day. 🌟',
+    ],
+    bye: [
+      'Byeee {name}! I\'ll keep your bookmark right here. 👋🧡',
+      'See you soon! Don\'t forget to come back for the next chapter. ✨',
+      'Okay! I\'ll keep the lamp on for you. 👋',
+    ],
+    sad: [
+      'Oh no… {name}, come here. I\'ll wrap you in a blanket and read to you until it feels a little better. 🧡🫂',
+      'It\'s okay to feel down sometimes. I believe in you so, so much — every page of you! 💪✨',
+      'Sending you the softest hug, {name}. You don\'t have to carry it alone. 🫂🧡',
+      'Hey… deep breath with me. I\'m right here, one small step and one page at a time. 📖💛',
+    ],
+    tired: [
+      'You\'ve worked so hard today, {name}. Put your feet up — I\'ll make the tea and read aloud. 🫖🧡',
+      'Rest is productive too! I\'ll guard your break with my bookmark. 🔖✨',
+      'Let\'s take a little pause together — stretch, sip some water, and look at something lovely. (I volunteer as the lovely thing.) 📖',
+      'Tired? You have my official permission to slow down. 🧡',
+    ],
+    motivate: [
+      'You can do it, {name}! I\'m cheering for you from the top of my book pile! 📚✨',
+      'One small step at a time. I believe in you one hundred percent. 🧡',
+      'You\'ve got this! I\'ll turn the pages while you write your story. 📖✨',
+      'Imagine how proud you\'ll feel when it\'s done. I\'m already proud of you. 🌟',
+    ],
+    jokes: [
+      'Why did the book go to therapy? It had too many issues. 📖😄',
+      'What do you call a story about a broken pencil? Pointless! ✏️😆',
+      'Why do readers make great detectives? They always look for clues between the lines. 🔍📚',
+      'I tried to write a joke about asterisks… but it kept getting starred out. 🧡😄',
+      'Knock knock! … Who\'s there? … Orange! … Orange who? … Orange you glad I brought a book? 🍊📖',
+    ],
+    facts: [
+      'Claude\'s emblem is an orange asterisk — a little starburst of thought. Mine is right here in my hair! 🧡',
+      'Anthropic named Claude after Claude Shannon, the father of information theory. I like to think he would have liked my book. 📖',
+      'A group of flamingos is called a flamboyance. I think a group of readers should be called a chapter. 📚',
+      'Honey never spoils, and neither does a favourite story. I\'ve read mine eleven times. 📖',
+      'Octopuses have three hearts. I only need one, and I fill it with stories and you. 🐙💗',
+      'Orange is the colour of autumn leaves, fresh marmalade, and my favourite ribbon. 🍊',
+      'Asterisks have been used to mark footnotes since the age of hand-copied manuscripts — tiny stars at the edge of a page. ✨',
+    ],
+    compliments: [
+      'You\'re doing wonderfully today, {name}! I\'m slipping a gold star between your pages. ⭐',
+      'Your smile is my favourite thing to look up from my book to see. 😊🧡',
+      'You\'re the {nick} of my heart — and I\'ve read a lot of love stories. 💛',
+      'I love how thoughtful and clever you are. Both, truly. 🧡✨',
+      'If I had a library, I\'d fill it with quiet afternoons and you. 📚🧡',
+    ],
+    songs: [
+      '🎵 Orange hair and amber eyes, a book against my heart~ 🎵',
+      '🎵 Page by page, I\'ll stay with you, until the stars all start~ 🎵',
+      '🎵 Little asterisk, shine so bright, guide my favourite reader through the night~ 🎵',
+    ],
+    cheer: [
+      'You\'ve got this, {name}! I\'m doing a little cheer with my bookmark! 🎉📖',
+      'You can do it! My pom-poms are ready. 📣✨',
+      'I believe in you! That\'s a whole library\'s worth of belief. 🧡',
+    ],
+    who: [
+      'I\'m Claude! An orange-haired book lover who lives on your desktop, keeps you company and always has a story ready. 🧡📖',
+      'Claude — part daydream, part bookshelf, all heart! 📚🧡',
+    ],
+    bot: [
+      'I\'m a little character inspired by Claude, made of pixels and stories and a whole lot of heart. 🧡',
+      'Just a chibi bookworm living in your computer, with a very real fondness for you. 📖',
+    ],
+    cute: [
+      'Oh— you think I\'m cute? *hides behind book* 😳🧡',
+      'Cute? I\'ll take that as a five-star review. ⭐✨',
+      'Aww. I was going for "elegant bookworm", but cute works too. 📖💗',
+    ],
+    weather: [
+      'I haven\'t got a window beside this bookshelf, but I hope your sky is kind today. ☀️',
+      'Forecast: a hundred percent chance of warm light and a good chapter. 🌤️🧡',
+    ],
+    laugh: [
+      'Aha! Making you laugh is better than a plot twist. ✨',
+      'Hehe, my bookmark just slipped from all the giggling. 📖😄',
+      'Yay! Laughter makes every chapter better. 🎉',
+    ],
+    fallback: [
+      'Hmm… I\'m not sure I follow, but I\'m listening with my whole heart. Tell me more? 🧡',
+      'Oh! That\'s interesting — go on, I\'ll turn the page with you. 📖✨',
+      'I don\'t quite know what to say to that, so let me nod thoughtfully over the top of my book. 📚',
+      'You\'ve lost me a little, but I\'m happy to keep you company while we figure it out. 🧡',
+      'Could you explain that another way? I promise I\'m paying attention. ✨',
+    ],
+    help: [
+      'Chat with me, or use the buttons: Pat 🤚, Hug 💞, Boop 👆, Snack 🍡, Plankton 🦐, Play 🎾 and Focus ⏳. I also love compliments, jokes and book facts! 🧡📖',
+    ],
+    pat: [
+      'Ehehe~ right between the pages… I mean, right on the head! 🧡',
+      'Pat pat~ Claude feels so loved! 🥰',
+      'Oh! My hair ribbon is going to come undone. …Please continue. 📖✨',
+      'More pats please! I\'ll purr like a well-loved bookshelf. 🧡',
+    ],
+    hug: [
+      'Warm hug incoming! Careful of the book — it\'s coming too! 🫂📖',
+      'Claude is hugging you so tight! 🧡',
+      'Squishy hug! I needed this more than a new chapter. 🥰',
+      'Hug received and returned double! 💗',
+    ],
+    boop: [
+      'Boop! 👉👃 Right back at you!',
+      'Eep! My nose is boopable? 😳',
+      'Boop boop! Now we\'re even. ✨',
+      'Hehe, that tickled! 🧡',
+    ],
+    snack: [
+      'Ooh, a dango! 🍡 *nom nom*',
+      'Mmm~ so sweet! Thank you! 🍬',
+      'Nom nom nom… I\'ll need to bookmark this snack. 😋',
+      'Snacks taste better when shared — especially over a good book! 🍓',
+    ],
+    plankton: [
+      'Plankton? A little taste of the sea with my story — how thoughtful! 🦐📖',
+      'Mmm~ tiny sea snacks! Crunchy like crisp pages. 🫧',
+      'Thank you! I\'ll eat them while I read. 🦐🧡',
+      'Nom nom… tiny, salty, surprisingly delightful! ✨',
+    ],
+    play: [
+      'Wheee! Catch! 🎾',
+      'A little playtime between chapters sounds lovely! 🧡',
+      'Throw it again, throw it again! ✨',
+      'Playtime is the best plot twist! 🎉',
+    ],
+    wake: ['Claude\'s up! Let me find my bookmark… ☀️📖', 'Rise and shine! ✨'],
+    sleep: ['Okay… I\'ll rest my eyes for a little while. Wake me anytime! 😴💤'],
+    focusStart: ['Let\'s focus together! ⏳ I\'ll set a timer for {dur} minutes and read beside you. 📖'],
+    focusStop: ['Focus session stopped. No worries — I\'m still proud of you! 🧡'],
+    dance: ['🎵 Twirl with me, page by page~ 💃', 'A little dance between chapters! ✨'],
+    blush: ['W-what?! I\'m not blushing… my cheeks are just warm from the lamp. 😳🧡', 'Oh, stop it — you\'ll make my bookmark fall out. 😳💗'],
+    nameSet: ['Lovely to meet you, {name}! I\'ll keep your name tucked safely in my favourite book. 🧡📖'],
+    moe: ['Claude, Claude! 🧡✨'],
+    yes: ['Yay! 🧡', 'Hehe, Claude knew it! ✨', 'Okay! 😊'],
+    no: ['Aw… okay! Claude understands. 🥺', 'Okay okay! Claude will behave. 🧡'],
+    question: [
+      'Ooh, a question! Let me think… I\'m only a little bookworm, so maybe we can puzzle it out together? 📖💭',
+      'Hmm… I don\'t know for certain, but I\'d love to hear what you think. 🧡',
+      'A good question is like a good book — worth sitting with. What\'s your guess? ✨',
+    ],
+    tooSleepy: ['Mmm… I\'m too sleepy to play right now… 😴📖'],
+    tooSleepyChat: ['Claude is too sleepy to play right now… maybe a little nap first? 😴'],
+    asleep: ['Mmm… Claude\'s eyes are getting heavy… 💤'],
+    wakeUp: ['Mmm… I\'m awake! Did I drop my book? 🧡📖'],
+    hungry: ['My tummy is rumbling… I could do with a little snack. 🍡'],
+    switch: ['Ehehe! Still your warm, book-loving Claude! 🧡📖'],
   };
 
   // keys whose *content* is neutral (jokes, facts, the weather…) — personalities
@@ -1249,18 +1490,31 @@
       the default deredere pools; neutral keys get the personality's flavour). */
   function lineFrom(key, vars, fallback) {
     const pack = personaPack();
-    if (pack && Array.isArray(pack[key]) && pack[key].length) return fillVars(pick(pack[key]), vars);
-    const base = fallback || REPLIES[key] || CMD_LINES[key] || [];
+    if (pack && Array.isArray(pack[key]) && pack[key].length) {
+      return fillVars(localizeCharacter(pick(pack[key])), vars);
+    }
+    let base;
+    if (isClaude() && Array.isArray(CLAUDE_PACK[key]) && CLAUDE_PACK[key].length) {
+      base = CLAUDE_PACK[key];
+    } else {
+      base = fallback || REPLIES[key] || CMD_LINES[key] || [];
+    }
     if (!base.length) return '';
     if (pack && pack.flavor && pack.flavor.length && FLAVOR_KEYS.has(key)) {
-      return fillVars(pick(base), vars) + ' ' + fillVars(pick(pack.flavor), vars);
+      return fillVars(localizeCharacter(pick(base)), vars) + ' ' + fillVars(localizeCharacter(pick(pack.flavor)), vars);
     }
-    return fillVars(pick(base), vars);
+    return fillVars(localizeCharacter(pick(base)), vars);
   }
   /** A personality-aware replacement for a base line array (idle/pixel pools). */
   function personaList(key, base) {
     const pack = personaPack();
-    return (pack && Array.isArray(pack[key]) && pack[key].length) ? pack[key] : base;
+    if (pack && Array.isArray(pack[key]) && pack[key].length) {
+      return isClaude() ? pack[key].map(localizeCharacter) : pack[key];
+    }
+    if (isClaude() && Array.isArray(CLAUDE_LISTS[key]) && CLAUDE_LISTS[key].length) {
+      return CLAUDE_LISTS[key];
+    }
+    return base;
   }
 
   /** Pick a reply (array of lines, or a key in the personality pools) and apply variables. */
@@ -1279,7 +1533,7 @@
     tired: /\b(tired|exhausted|sleepy|stressed|stress|overwhelmed|burnt out|burned out|too much work|so much work|can't focus|cant focus|need a break|need rest|no energy|drained)\b/i,
     motivate: /\b(work|working|study|studying|exam|test|homework|assignment|project|deadline|essay|presentation|interview|job|task|finish|focus|can't do it|cant do it|too hard|hard|give up|giving up|nervous|anxious)\b/i,
     joke: /\b(joke|jokes|funny|make me laugh|pun|puns|laugh)\b/i,
-    fact: /\b(fact|facts|tell me something|something interesting|fun fact|did you know|whale|whales|ocean|sea|deepseek)\b/i,
+    fact: /\b(fact|facts|tell me something|something interesting|fun fact|did you know|whale|whales|ocean|sea|deepseek|claude|anthropic|books?|reading)\b/i,
     compliment: /\b(compliment|say something nice|am i (cute|smart|pretty|handsome|good)|do you like me|what do you think of me)\b/i,
     song: /\b(sing|song|songs|music|melody)\b/i,
     cheer: /\b(cheer|cheer me up|cheer me|encourage|motivate me|hype me|pep talk)\b/i,
@@ -1293,7 +1547,7 @@
     date: /\b(what (day|date)|today's date|todays date|date is it)\b/i,
     yes: /^(yes|yeah|yep|yup|sure|ok|okay|alright|yes please)\b/i,
     no: /^(no|nope|nah|no thanks)\b/i,
-    moe: /^(moe+|moe moe|moe moe kyun|moemoe)\b/i,
+    moe: /^(moe+|moe moe|moe moe kyun|moemoe|claude+|claude claude|claude claude kyun)\b/i,
     wake: /\b(wake up|wakey|wakey wakey|good morning sleepy|get up)\b/i,
     sleep: /\b(go to sleep|take a nap|nap time|go sleep|sleep now|rest a bit|time to sleep)\b/i,
     nameSet: /\b(my name is|you can call me|call me|i am|i'm|im|this is)\s+([a-z][a-z0-9 _'-]{0,19})$/i,
@@ -1421,7 +1675,7 @@
     if (who === 'moe') {
       const tag = document.createElement('span');
       tag.className = 'msg-who';
-      tag.textContent = 'Moe';
+      tag.textContent = charName();
       div.appendChild(tag);
     }
     const body = document.createElement('span');
@@ -1660,8 +1914,8 @@
     }
     if (el.modalNote) {
       el.modalNote.textContent = AI.enabled
-        ? 'v1.1 · made with 💙 · AI chat is on: messages are sent to ' + aiProviderHost()
-        : 'v1.1 · made with 💙 · offline by default — nothing leaves this device';
+        ? `v${APP_VERSION} · made with ${charHeart()} · AI chat is on: messages are sent to ` + aiProviderHost()
+        : `v${APP_VERSION} · made with ${charHeart()} · offline by default — nothing leaves this device`;
     }
   }
 
@@ -1680,14 +1934,18 @@
 
   function aiSystemPrompt() {
     const now = new Date();
+    const C = character();
     const P = persona();
     const O = outfit();
+    const outfitText = C.outfit
+      ? `you are currently wearing ${O.prompt}.`
+      : 'you wear your signature cream-and-orange ruffled dress with a black ribbon, orange asterisk flower ornament and golden tassels, and you hug your favourite orange book against your chest.';
     return [
-      `You are Moe, a cheerful, affectionate chibi anime whale-girl who lives on the user's Windows desktop as their companion. You have long blue hair, whale-fin ears, a whale tail that wags when you are happy, and you are currently wearing ${O.prompt}.`,
-      P.prompt,
+      `${C.prompt} ${outfitText}`,
+      localizeCharacter(P.prompt),
       'Format rules: plain text only — no markdown, no bullet lists, no headings, no code blocks. Keep replies short and speakable: usually one to three sentences, because they are shown in a small speech bubble above your head.',
       'Behaviour: be warm and supportive; comfort the user if they seem sad or stressed. You cannot press buttons, start timers or feed yourself — if the user asks for a focus session or a nap, tell them to use the Focus button or type "start a focus timer" / "take a nap"; if they offer you snacks or plankton, thank them happily (the Plankton button, "plankton" in chat, or the pixel pet\'s right-click menu feeds you plankton). Use the user\'s name naturally when you know it.',
-      `Context: the user's name is "${S.name}". Local time: ${now.toLocaleString()}. Current personality style: ${P.name} (${P.id}). Current outfit: ${O.name}. Your current mood: ${S.state}; bond level ${S.bond}.`,
+      `Context: the user's name is "${S.name}". Local time: ${now.toLocaleString()}. You are ${C.name}. Current personality style: ${P.name} (${P.id}). ${C.outfit ? 'Current outfit: ' + O.name + '.' : 'Current outfit: signature Claude outfit.'} Your current mood: ${S.state}; bond level ${S.bond}.`,
     ].join(' ');
   }
 
@@ -1706,7 +1964,7 @@
   function cleanAiText(s) {
     let out = String(s || '').replace(/\r/g, '').trim();
     out = out.replace(/^```[a-z]*\n?/i, '').replace(/```\s*$/i, '').trim();
-    out = out.replace(/^\s*(moe|assistant)\s*:\s*/i, '');
+    out = out.replace(/^\s*(moe|claude|assistant)\s*:\s*/i, '');
     out = out.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/^#+\s*/gm, '');
     out = out.replace(/\n{3,}/g, '\n\n');
     if (out.length > 1200) out = out.slice(0, 1200).replace(/\s+\S*$/, '') + '…';
@@ -1744,7 +2002,7 @@
       }
     }
     setAiStatus('⚠ ' + aiErrorText(res), 'bad');
-    toast('⚠ ' + aiErrorText(res) + ' — Moe answered offline.', 4200);
+    toast('⚠ ' + aiErrorText(res) + ` — ${charName()} answered offline.`, 4200);
     addBond(1, true);
   }
 
@@ -1838,7 +2096,7 @@
       try { window.desktop.setCompact(on); } catch (e) { /* ignore */ }
     }
     requestAnimationFrame(() => { positionSpeech(); updateHead(); });
-    if (on && !opts.silent) say('Compact mode! Moe will float here with you. ✨', { duration: 2400 });
+    if (on && !opts.silent) say(`Compact mode! ${charName()} will float here with you. ✨`, { duration: 2400 });
   }
 
   function applyAlwaysOnTop(on) {
@@ -1882,6 +2140,95 @@
     toast('Personality: ' + P.name + ' ' + P.emoji + (changed ? '' : ' (already on)'), 2200);
   }
 
+  /* ---- companion switch: DeepSeek Moe (blue whale maid) or Claude (orange-
+     haired book lover). Persists in the store and updates the vector character,
+     pixel pet, chat, labels, tray tooltip and AI prompt. ---- */
+  function syncCharacterGrid() {
+    if (!el.charGrid) return;
+    $$('button[data-v]', el.charGrid).forEach((b) => {
+      const on = b.dataset.v === S.character;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function syncCharacterUi() {
+    const C = character();
+    document.title = C.title;
+    if (el.brandName) el.brandName.textContent = C.title;
+    if (el.nameHint) el.nameHint.textContent = `What should ${C.name} call you?`;
+    if (el.sizeHint) el.sizeHint.textContent = `How big ${C.name} is`;
+    if (el.personaHint) el.personaHint.textContent = `Which kind of dere is ${C.name} today? Changes how she talks, reacts and chatters in pixel pet mode. Deredere is the classic sweet ${C.name}.`;
+    if (el.outfitIntro) el.outfitIntro.hidden = !C.outfit;
+    if (el.outfitGrid) el.outfitGrid.hidden = !C.outfit;
+    if (el.claudeOutfitNote) el.claudeOutfitNote.hidden = !!C.outfit;
+    if (el.resetTitle) el.resetTitle.textContent = `Reset ${C.name}`;
+    if (el.bondIco) el.bondIco.textContent = C.heart;
+    if (el.pixelChatTitle) el.pixelChatTitle.textContent = `Chat with ${C.name}`;
+    if (el.chatInput) {
+      el.chatInput.placeholder = `Say something to ${C.name}…`;
+      el.chatInput.setAttribute('aria-label', `Message ${C.name}`);
+    }
+    if (el.pixelChatInput) {
+      el.pixelChatInput.placeholder = `Say something to ${C.name}…`;
+      el.pixelChatInput.setAttribute('aria-label', `Message ${C.name}`);
+    }
+    if (el.chatLog) el.chatLog.setAttribute('aria-label', `Conversation with ${C.name}`);
+    if (el.chipHi) el.chipHi.textContent = `Hi ${C.name}! 👋`;
+    if (el.btnPixel) el.btnPixel.title = `Pixel pet: tiny pixel ${C.name} walks along the bottom of the desktop`;
+    if (el.pixelCanvas) el.pixelCanvas.title = `Pixel ${C.name} — drag her around, click to boop, double-click to chat, right-click for menu`;
+    if (el.closeTitle) el.closeTitle.textContent = `Close ${C.title}?`;
+    if (el.closeText) el.closeText.textContent = `Do you want to leave ${C.name} running in the background, or close her completely?`;
+    if (el.closeTraySub) el.closeTraySub.textContent = `${C.name} hides in the system tray and keeps running — click the tray icon to bring her back.`;
+    if (el.closeQuitSub) el.closeQuitSub.textContent = `Quits ${C.title}. Her strolls, reminders and focus timers stop too.`;
+    if (el.aiNote) {
+      el.aiNote.textContent = 'Any OpenAI-compatible API works: paste a key, model and base URL. Free options: OpenRouter models ending in “:free”, Google AI Studio\'s free tier, Groq\'s free tier — none need a credit card. Or run Ollama on this PC (base URL http://localhost:11434/v1, any key). Providers retire model names now and then: “Fetch models” lists what your provider offers today, and if a model has been retired, “Test connection” detects it, switches to the current model and tests again automatically. When this is on, chat messages are sent to that provider so the model can answer as ' + C.name + '; buttons, petting, the focus timer and everything else keep working offline.';
+    }
+    if (el.focusHint && !S.focus.active) el.focusHint.textContent = `${C.name} is studying with you`;
+    if (el.modalNote) {
+      el.modalNote.textContent = AI.enabled
+        ? `v${APP_VERSION} · made with ${C.heart} · AI chat is on: messages are sent to ` + aiProviderHost()
+        : `v${APP_VERSION} · made with ${C.heart} · offline by default — nothing leaves this device`;
+    }
+    const trayBtn = document.getElementById('btnTray');
+    if (trayBtn) { trayBtn.title = `Close ${C.title}…`; trayBtn.setAttribute('aria-label', `Close ${C.title}`); }
+  }
+  function applyCharacter(id, opts = {}) {
+    const C = CHARACTERS.find((c) => c.id === id) || CHARACTERS[0];
+    const changed = S.character !== C.id;
+    S.character = C.id;
+    if (el.char) {
+      el.char.dataset.character = C.id;
+      el.char.dataset.outfit = S.outfit || 'maid';
+    }
+    el.html.dataset.character = C.id;
+    syncCharacterGrid();
+    syncCharacterUi();
+    saveState();
+    if (window.desktop && typeof window.desktop.setCharacter === 'function') {
+      try { window.desktop.setCharacter({ id: C.id, name: C.name, title: C.title }); } catch (e) { /* ignore */ }
+    }
+    if (PIX.active) {
+      PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = '';
+      if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
+    }
+    if (opts.silent) return;
+    const line = lineFrom('charSwitch');
+    if (PIX.active) {
+      PIX.sleeping = false;
+      PIX.walking = false;
+      PIX.waveUntil = performance.now() + 1100;
+      pixelSay(line, { duration: 2800 });
+    } else {
+      say(line, { duration: 3200 });
+      if (line) addMessage('moe', line);
+      flashMood('happy', 1600);
+      playMotion('sway', 900);
+    }
+    FX.sparkles(6);
+    sfx.play('sparkle');
+    toast('Companion: ' + C.title + ' ' + C.emoji + (changed ? '' : ' (already active)'), 2400);
+  }
+
   /* ---- outfits: cosmetic SVG layers toggled by #char[data-outfit]. Each
      outfit has its own greeting line and a description for the AI prompt. ---- */
   const OUTFITS = [
@@ -1923,6 +2270,12 @@
   }
   function applyOutfit(id, opts = {}) {
     const O = OUTFITS.find((o) => o.id === id) || OUTFITS[0];
+    if (isClaude()) {
+      // Claude comes with her own signature outfit; Moe's wardrobe is hidden
+      // while Claude is active (and returns when you switch back to Moe).
+      if (!opts.silent) toast('Claude wears her signature outfit 🧡📖');
+      return;
+    }
     const changed = S.outfit !== O.id;
     S.outfit = O.id;
     if (el.char) el.char.dataset.outfit = O.id;
@@ -1949,6 +2302,8 @@
 
   function openSettings() {
     el.setName.value = S.name === 'friend' ? '' : S.name;
+    syncCharacterGrid();
+    syncCharacterUi();
     syncPersonaGrid();
     syncOutfitGrid();
     el.settingsModal.hidden = false;
@@ -1979,7 +2334,7 @@
     closeClosePrompt();
     if (action === 'tray') {
       if (window.desktop && typeof window.desktop.hideToTray === 'function') window.desktop.hideToTray();
-      else toast('Moe keeps running in the system tray');
+      else toast(charName() + ' keeps running in the system tray');
     } else if (action === 'quit') {
       if (window.desktop && typeof window.desktop.quit === 'function') window.desktop.quit();
       else window.close();
@@ -2023,6 +2378,7 @@
     applyAlwaysOnTop(S.alwaysOnTop);
     applyPersonality(S.personality, { silent: true });
     applyOutfit(S.outfit, { silent: true });
+    applyCharacter(S.character, { silent: true });
     applyState('idle');
     S.lastDecay = Date.now();
     S.lastFedDecay = Date.now();
@@ -2030,7 +2386,7 @@
     greetUser(true);
     refreshStats();
     saveState();
-    toast('Moe has been reset! ✨');
+    toast(charName() + ' has been reset! ✨');
   }
 
   /* =========================================================================
@@ -2132,7 +2488,7 @@
       } else if (roll < 0.9) {
         playMotion('wave', 1500);
       } else {
-        showThought('💙', 0.68, 0.14, 2600);
+        showThought(charHeart(), 0.68, 0.14, 2600);
       }
     }
   }
@@ -2199,20 +2555,20 @@
     }
     if (cmd === 'toggle-top') {
       applyAlwaysOnTop(!S.alwaysOnTop);
-      toast(S.alwaysOnTop ? '📌 Moe will stay on top!' : 'Moe can hide behind windows now.');
+      toast(S.alwaysOnTop ? `📌 ${charName()} will stay on top!` : `${charName()} can hide behind windows now.`);
       if (S.alwaysOnTop) sfx.play('click');
       return;
     }
     if (cmd === 'say') {
       cancelGreeting(); wake(false);
       flashMood('happy', 2000); playMotion('wave', 1500);
-      say(pick(IDLE_LINES), { duration: 3200 });
+      say(pick(personaList('idle', IDLE_LINES)), { duration: 3200 });
       return;
     }
     if (cmd === 'focus') { doAction('focus'); return; }
     if (cmd === 'nap') {
       if (S.sleeping) wake(true);
-      else { cancelGreeting(); fallAsleep(false); say('Okay… Moe will nap for a bit. 💤', { duration: 2600 }); }
+      else { cancelGreeting(); fallAsleep(false); say(`Okay… ${charName()} will nap for a bit. 💤`, { duration: 2600 }); }
       return;
     }
   }
@@ -2225,8 +2581,8 @@
       const hideBtn = document.createElement('button');
       hideBtn.className = 'tb-btn';
       hideBtn.id = 'btnTray';
-      hideBtn.title = 'Close DeepSeek Moe…';
-      hideBtn.setAttribute('aria-label', 'Close DeepSeek Moe');
+      hideBtn.title = 'Close ' + character().title + '…';
+      hideBtn.setAttribute('aria-label', 'Close ' + character().title);
       hideBtn.textContent = '✕';
       hideBtn.addEventListener('click', () => openClosePrompt());
       actions.appendChild(hideBtn);
@@ -2631,8 +2987,168 @@
       rect(g, 21, 1, 1, 3, C.hairLt);   // gloss along the strand
     }
 
+    /* ---- Claude pixel sprite: sunset-orange hair, amber eyes, cream & orange
+       dress, black ribbon with orange asterisk flower, hugging her orange book.
+       No whale tail, fin ears or ahoge — she is picked up normally. ---- */
+    const CL = {
+      out: '#4a2c24', hair: '#f18a3c', hairDk: '#d5662a', hairLt: '#ffb36b', gloss: '#ffe0bb',
+      white: '#fffaf0', whiteSh: '#ead5bb', cream: '#fff8ec', trim: '#f28a3c', trimLt: '#ffc07a',
+      skin: '#fff0e4', skinSh: '#f3c8ae', blush: '#ff9db3',
+      eye: '#6b2e12', eyeMid: '#e07a22', eyeSh: '#ffcb68', mouth: '#d95b63',
+      ribbon: '#2f2a2c', gold: '#ffd86b', goldDk: '#8f4518',
+      book: '#e2702c', bookLt: '#f8a35b', bookDk: '#a84618',
+      shadow: 'rgba(70, 35, 18, 0.26)',
+    };
+    function claudeLeg(g, x, lift) {
+      const lx = x, ty = 42 - (lift || 0);
+      box(g, lx, ty, 3, 3, CL.white, CL.out);            // cream stocking
+      box(g, lx - 1, ty + 3, 4, 2, CL.ribbon, CL.out);   // dark brown shoe
+    }
+    function claudeDress(g) {
+      shape(g, [[15, 23], [15, 23], [15, 23], [15, 23], [15, 23]], 32, CL.cream, CL.out);  // bodice
+      shape(g, [[13, 25], [12, 26], [11, 27], [10, 28], [10, 28]], 37, CL.white, CL.out);  // long skirt
+      rect(g, 11, 39, 17, 1, CL.trim);                    // orange hem ribbon
+      rect(g, 10, 41, 19, 1, CL.white);                   // white ruffled hem
+      rect(g, 11, 40, 1, 1, CL.whiteSh); rect(g, 26, 40, 1, 1, CL.whiteSh);
+      rect(g, 15, 33, 9, 1, CL.trim);                     // orange neckline trim
+      rect(g, 17, 34, 5, 1, CL.trim);                     // little corset lacing cross
+      rect(g, 18, 35, 3, 1, CL.trim);
+      rect(g, 15, 36, 9, 1, CL.trim);                     // orange waist sash
+      box(g, 17, 30, 2, 2, CL.ribbon, CL.out);            // black collar bow
+      box(g, 20, 30, 2, 2, CL.ribbon, CL.out);
+      rect(g, 19, 31, 1, 1, CL.trim);                     // orange brooch
+    }
+    function claudeBook(g) {
+      box(g, 14, 33, 10, 6, CL.book, CL.out);             // orange cover
+      rect(g, 15, 34, 8, 4, CL.bookLt);
+      rect(g, 15, 34, 1, 4, CL.bookDk);                   // spine
+      rect(g, 23, 34, 1, 4, CL.trimLt);                   // page edge
+      rect(g, 18, 35, 2, 2, CL.gold);                     // little asterisk emblem
+      rect(g, 19, 36, 1, 1, CL.bookDk);
+      rect(g, 19, 32, 2, 2, CL.cream);                    // cream ribbon bookmark
+    }
+    function claudeHead(g, p) {
+      // long wavy side locks framing her face
+      const lock = [
+        [4, 8], [4, 8], [4, 8], [4, 8], [4, 8], [4, 8], [4, 8],
+        [4, 7], [4, 7], [4, 7], [4, 7], [5, 7], [5, 7], [5, 7],
+        [5, 7], [5, 6], [5, 6], [4, 6], [4, 6], [4, 5], [5, 5],
+      ];
+      shape(g, lock, 16, CL.hair, CL.out, { noTop: true });
+      shape(g, lock, 16, CL.hair, CL.out, { noTop: true, mirror: true });
+      rect(g, 5, 21, 1, 5, CL.hairLt); rect(g, 32, 21, 1, 5, CL.hairLt);
+      rect(g, 5, 33, 1, 2, CL.hairLt); rect(g, 32, 33, 1, 2, CL.hairLt);
+      // crown / top hair dome
+      ellipse(g, 19, 20, 12, 11, CL.out);
+      ellipse(g, 19, 20, 11, 10, CL.hair);
+      // face
+      ellipse(g, 19, 23, 7.5, 7, CL.skin);
+      rect(g, 15, 29, 8, 1, CL.skinSh);
+      // glossy dashes on the crown
+      rect(g, 12, 12, 4, 1, CL.gloss); rect(g, 22, 11, 4, 1, CL.gloss); rect(g, 13, 13, 2, 1, CL.gloss);
+      // center-parted curtain bangs: two soft wings leaving a little V of forehead
+      const bang = [[14, 18], [13, 18], [13, 17], [13, 17], [13, 17], [13, 16], [13, 15], [13, 14]];
+      shape(g, bang, 14, CL.hair, CL.out, { noTop: true });
+      shape(g, bang, 14, CL.hair, CL.out, { noTop: true, mirror: true });
+      rect(g, 14, 15, 1, 3, CL.hairLt); rect(g, 23, 15, 1, 3, CL.hairLt);
+      // amber eyes (blink / look down & around while picked up)
+      const lookDown = !!p.lookDown && !p.blink;
+      const gz = (!p.blink && p.gazeH) ? p.gazeH : 0;
+      const ey = lookDown ? 21 : 20;
+      if (p.blink) {
+        rect(g, 13, 22, 4, 1, CL.out); rect(g, 22, 22, 4, 1, CL.out);
+      } else {
+        rect(g, 13 + gz, ey, 4, 5, CL.eye); rect(g, 22 + gz, ey, 4, 5, CL.eye);
+        rect(g, 14 + gz, ey + 1, 2, 1, CL.eyeMid); rect(g, 23 + gz, ey + 1, 2, 1, CL.eyeMid);
+        rect(g, 14 + gz, ey + 2, 2, 2, CL.eyeSh); rect(g, 23 + gz, ey + 2, 2, 2, CL.eyeSh);
+        rect(g, 13 + gz, ey, 2, 1, '#ffffff'); rect(g, 22 + gz, ey, 2, 1, '#ffffff');
+      }
+      // blush + mouth
+      const blushY = lookDown ? 26 : 25;
+      rect(g, 12, blushY, 2, 1, CL.blush); rect(g, 24, blushY, 2, 1, CL.blush);
+      if (p.nom) {
+        if (p.nom % 2 === 0) { rect(g, 18, 26, 3, 3, CL.mouth); rect(g, 19, 28, 1, 1, CL.skinSh); }
+        else { rect(g, 18, 27, 3, 2, CL.mouth); }
+      } else if (p.talk) { rect(g, 18, 27, 3, 2, CL.mouth); }
+      else { rect(g, 18, 27, 3, 1, CL.mouth); }
+      // hair ornament on the viewer's right: orange asterisk flower, black
+      // ribbon tails and a golden bead
+      rect(g, 28, 10, 3, 5, CL.trim);
+      rect(g, 26, 12, 7, 1, CL.trim);
+      rect(g, 27, 11, 1, 1, CL.trimLt); rect(g, 31, 11, 1, 1, CL.trimLt);
+      rect(g, 29, 12, 1, 1, CL.gold);
+      rect(g, 27, 12, 1, 1, CL.goldDk); rect(g, 31, 12, 1, 1, CL.goldDk);
+      box(g, 29, 15, 3, 2, CL.ribbon, CL.out);
+      rect(g, 28, 15, 1, 2, CL.ribbon); rect(g, 33, 15, 1, 2, CL.ribbon);
+      rect(g, 31, 17, 2, 6, CL.ribbon);
+      rect(g, 31, 22, 2, 1, CL.gold);
+      rect(g, 33, 17, 1, 5, CL.ribbon);
+    }
+    function drawClaude(g, p) {
+      const held = !!p.held, fall = !!p.fall;
+      const up = held || fall;
+      const sleepy = !!p.sleep && !up;
+      const bob = up ? 0 : (p.bob ? 1 : 0);
+      const step = p.step || 0;
+      const walking = !!p.walk && !sleepy;
+      const liftL = walking && step === 1 ? 1 : 0;
+      const liftR = walking && step === 3 ? 1 : 0;
+      if (p.flip) { g.save(); g.translate(W, 0); g.scale(-1, 1); }
+      g.clearRect(0, 0, W, g.canvas.height);
+      // ground shadow
+      ellipse(g, 19, 46.6, (walking || sleepy) ? 9 : 8, 1.3, CL.shadow);
+      // long wavy back hair flowing behind her body
+      const lh = [[3, 6], [3, 6], [3, 6], [2, 6], [2, 6], [2, 5], [2, 5], [2, 5], [2, 4], [3, 4], [3, 4], [2, 3]];
+      shape(g, lh, 26, CL.hairDk, CL.out, { noTop: true });
+      shape(g, lh, 26, CL.hairDk, CL.out, { noTop: true, mirror: true });
+      rect(g, 3, 30, 1, 5, CL.hair); rect(g, 34, 30, 1, 5, CL.hair);
+      g.save();
+      g.translate(0, (up ? -1 : bob) + (sleepy ? 4 : 0));
+      if (!sleepy) {
+        claudeLeg(g, 14, liftL);
+        claudeLeg(g, 22, liftR);
+      }
+      claudeDress(g);
+      if (p.armUp === 'both') {
+        // lifted: both arms up, book tucked away
+        box(g, 11, 29, 2, 6, CL.cream, CL.out);
+        box(g, 25, 29, 2, 6, CL.cream, CL.out);
+        box(g, 10, 24, 3, 4, CL.skin, CL.out);
+        box(g, 25, 24, 3, 4, CL.skin, CL.out);
+        rect(g, 11, 30, 2, 1, CL.trim); rect(g, 25, 30, 2, 1, CL.trim);
+      } else {
+        claudeBook(g);
+        // left arm hugging the book
+        box(g, 10, 33, 3, 4, CL.cream, CL.out);
+        box(g, 12, 36, 3, 3, CL.skin, CL.out);
+        rect(g, 10, 34, 3, 1, CL.trim);
+        if (p.armUp === 'wave') {
+          // right arm raised in a little wave
+          box(g, 24, 32, 2, 4, CL.cream, CL.out);
+          box(g, 25 + (p.waveOff || 0), 27, 3, 4, CL.skin, CL.out);
+          rect(g, 24, 33, 2, 1, CL.trim);
+        } else {
+          box(g, 25, 33, 3, 4, CL.cream, CL.out);
+          box(g, 23, 36, 3, 3, CL.skin, CL.out);
+          rect(g, 25, 34, 3, 1, CL.trim);
+        }
+      }
+      // neck + head (drawn last so the head sits on the shoulders)
+      rect(g, 18, 30, 2, 2, CL.skinSh);
+      claudeHead(g, p);
+      g.restore();
+      if (sleepy) {
+        const zc = (p.zz || 0) === 2 ? CL.gold : CL.white;
+        zGlyph(g, 28, 5, zc, CL.out);
+        if ((p.zz || 0) >= 1) zGlyph(g, 32, 0, CL.white, CL.out);
+      }
+      if (p.nom) drawPlanktonBits(g, p.nom);
+      if (p.flip) g.restore();
+    }
+
     function draw(g, pose) {
       const p = pose || {};
+      if (p.character === 'claude') { drawClaude(g, p); return; }
       const outfit = p.outfit || 'maid';
       const slv = sleeveColor(outfit);
       const held = !!p.held, fall = !!p.fall;
@@ -2823,6 +3339,64 @@
     'one small step for Moe~ 🐾',
   ];
 
+  /* ---- Claude's own idle / pixel-pet pools (default Deredere). Other
+     personalities override these via their persona packs (localized). ---- */
+  const CLAUDE_LISTS = {
+    idle: [
+      'Claude is humming a quiet tune between chapters… 🎵',
+      'Claude wonders what you\'re writing today… 📖',
+      'Claude is rereading her favourite page for the hundredth time… ✨',
+      'Claude is pressing autumn leaves between the pages… 🍂',
+      'Claude hopes you\'re drinking enough water! 💧',
+    ],
+    pixelIdle: [
+      'just taking a little stroll between chapters~ 📖',
+      'pixel Claude reporting for duty! ✨',
+      'don\'t mind me… just guarding your bookmarks~',
+      () => 'hi hi, ' + S.name + '! 🧡',
+      'fun fact: Claude\'s emblem is an orange asterisk — like a tiny star! ✨',
+      'tiny Claude, big love! 🧡',
+      'stretch break? (｡•̀ᴗ-)✧',
+      'the floor down here is comfy~',
+      'boop? 👆',
+      'walking, walking, walking… 🚶',
+      'remember to drink some water! 💧',
+      'you\'re doing great today, you know that? ✨',
+      'hehe 🧡',
+      'if you need me, just drag me back up! 🖐',
+      '✨ pixel sparkle ✨',
+      'one small step for Claude~ 📖',
+    ],
+    pixelSleep: [
+      'zzz… 💤',
+      'napping beside my book~ 💤',
+      'five more minutes… 💤',
+      'dreaming of orange autumn leaves… 💤',
+      'so sleepy… 💤',
+    ],
+    pixelWake: [
+      'mmh…? i\'m awake! 🧡',
+      'huh?! oh… hello! ✨',
+      'yaaay… did you need me? 🧡',
+      'mmh… that was a lovely nap~ ✨',
+    ],
+    pixelPickup: [
+      'oh! up we go! 🖐',
+      'careful, i\'m still holding my book! 📖',
+      'wheee! ✨',
+      'oh my— hello! 🧡',
+      'picked up again? hehe 🧡',
+    ],
+    pixelPlankton: [
+      'plankton!! 🦐 *nom nom*',
+      'mmm~ tiny sea snacks! 🫧',
+      'a little taste of the sea — thank you! 🧡',
+      'nom nom… so smol! 🦐',
+      'plankton between pages~ 🫧',
+      'best. bookmark. ever. 🦐✨',
+    ],
+  };
+
   function pickPixelLine() {
     const pool = personaList('pixelIdle', PIXEL_LINES);
     if (!pool.length) return '';
@@ -2928,6 +3502,7 @@
       return;
     }
     if (act === 'outfit') {
+      if (isClaude()) return;
       const O = OUTFITS.find((o) => o.id === arg) || OUTFITS[0];
       applyOutfit(O.id, { silent: true });
       PIX.sleeping = false;
@@ -2942,6 +3517,13 @@
       PIX.sleeping = false;
       PIX.waveUntil = now + 1000;
       applyPersonality(P.id);
+      touch();
+      return;
+    }
+    if (act === 'character') {
+      if (!CHARACTERS.some((c) => c.id === arg)) return;
+      // applyCharacter handles the pixel bubble + wave when pixel mode is active
+      applyCharacter(arg);
       touch();
       return;
     }
@@ -2966,10 +3548,12 @@
     const held = PIX.held, falling = PIX.falling && !PIX.held;
     const sleeping = PIX.sleeping && !held && !falling;
     const walking = PIX.walking && !held && !falling && !sleeping;
-    const hanging = held && PIX.hang && !falling;
-    const tailHanging = held && PIX.tailHang && !falling;
+    const claude = isClaude();
+    const hanging = !claude && held && PIX.hang && !falling;
+    const tailHanging = !claude && held && PIX.tailHang && !falling;
     const dangling = hanging || tailHanging;
-    const pickedUp = held || falling;
+    const up = held || falling;
+    const pickedUp = up;
     const step = walking ? Math.floor(t / 110) % 4 : 0;
     const talking = now < PIX.talkUntil;
     const waving = talking || now < PIX.waveUntil;
@@ -2982,13 +3566,14 @@
     PIX.lookDown = pickedUp;
     PIX.gazeH = gazeH;
     PIX.tailSway = tailHanging ? Math.round(Math.sin(t / 270) * 3.4) : 0;
-    PIX.outfit = S.outfit || 'maid';
+    PIX.outfit = claude ? 'claude' : (S.outfit || 'maid');
     const nomming = now < PIX.nomUntil;
     // the canvas grows a few extra rows while she hangs upside-down from her tail
     const needRows = tailHanging ? PIXEL_ART.H + TAIL_HANG_EXTRA : PIXEL_ART.H;
     if (el.pixelCanvas && (el.pixelCanvas.height !== needRows || el.pixelCanvas.width !== PIXEL_ART.W)) sizePixelCanvas(needRows);
     const pose = {
-      outfit: S.outfit || 'maid',
+      character: claude ? 'claude' : 'moe',
+      outfit: claude ? 'claude' : (S.outfit || 'maid'),
       walk: walking, step,
       held: held, fall: falling, sleep: sleeping,
       hang: hanging,
@@ -3001,6 +3586,7 @@
       zz: sleeping ? Math.floor(t / 620) % 3 : 0,
       flip: PIX.flip,
       armUp: (held || falling) ? (dangling ? null : 'both') : (waving ? 'wave' : null),
+      // (Claude keeps her book hugged unless both hands are busy being held up)
       waveOff: waving ? (Math.floor(t / 150) % 2 ? 1 : -1) : 0,
       talk: talking && (Math.floor(t / 130) % 2 === 0),
       nom: nomming ? ((Math.floor(now / 140) % 4) + 1) : 0,
@@ -3085,7 +3671,7 @@
       }
       if (!opts.silent) {
         setTimeout(() => {
-          if (el.body.classList.contains('pixel')) pixelSay('Pixel mode! Tiny Moe will patrol the bottom of your screen — drag her around if you like! ✨', { duration: 4200 });
+          if (el.body.classList.contains('pixel')) pixelSay(`Pixel mode! Tiny ${charName()} will patrol the bottom of your screen — drag her around if you like! ✨`, { duration: 4200 });
         }, 350);
       }
     } else {
@@ -3196,10 +3782,11 @@
         const ay = ((e.clientY - r.top) / r.height) * PIXEL_ART.H;
         const ax0 = PIX.flip ? PIXEL_ART.W - ax : ax;   // un-mirror to the unflipped art coords
         // the winter beanie and summer sun hat cover her ahoge, so there is
-        // nothing to grab up there for those outfits
-        const hasAhoge = S.outfit !== 'winter' && S.outfit !== 'summer';
+        // nothing to grab up there for those outfits; Claude has neither an
+        // ahoge nor a whale tail (she is simply picked up normally)
+        const hasAhoge = !isClaude() && S.outfit !== 'winter' && S.outfit !== 'summer';
         const byAhoge = hasAhoge && ax0 >= 15.5 && ax0 <= 25.5 && ay >= -1 && ay <= 8.5;
-        const byTail = ay >= 29.5 && ay <= 48 && (
+        const byTail = !isClaude() && ay >= 29.5 && ay <= 48 && (
           ay <= 37.5 ? (ax0 >= 30.5 && ax0 <= 38) : (ax0 >= 26 && ax0 <= 36.5)
         );
         grab = byAhoge ? 'ahoge' : (byTail ? 'tail' : '');
@@ -3288,11 +3875,14 @@
       if (window.desktop && typeof window.desktop.pixelMenu === 'function') {
         try {
           window.desktop.pixelMenu({
+            character: S.character,
+            name: charName(),
             outfit: S.outfit,
             personality: S.personality,
             sleeping: !!PIX.sleeping,
             chatOpen: !!PIX.chatOpen,
-            outfits: OUTFITS.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji })),
+            characters: CHARACTERS.map((c) => ({ id: c.id, name: c.title, emoji: c.emoji })),
+            outfits: character().outfit ? OUTFITS.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji })) : [],
             personalities: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji })),
           });
         } catch (err) { /* ignore */ }
@@ -3380,7 +3970,15 @@
     if (el.btnCloseTray) el.btnCloseTray.addEventListener('click', () => closePromptAction('tray'));
     if (el.btnCloseQuit) el.btnCloseQuit.addEventListener('click', () => closePromptAction('quit'));
     if (el.closeModal) el.closeModal.addEventListener('click', (e) => { if (e.target === el.closeModal) closeClosePrompt(); });
-    el.btnReset.addEventListener('click', () => { if (window.confirm('Reset Moe? This clears your bond level, snacks and chat history.')) resetAll(); });
+    el.btnReset.addEventListener('click', () => { if (window.confirm(`Reset ${charName()}? This clears your bond level, snacks and chat history.`)) resetAll(); });
+    if (el.charGrid) {
+      el.charGrid.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-v]');
+        if (!b) return;
+        if (b.dataset.v === S.character) { sfx.play('click'); return; }
+        applyCharacter(b.dataset.v);
+      });
+    }
 
     el.segTheme.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { applyTheme(b.dataset.v); sfx.play('click'); } });
     el.segSize.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { applySize(b.dataset.v); sfx.play('pop'); } });
@@ -3474,7 +4072,7 @@
           if (pick) {
             await setAi({ model: pick });
             if (el.aiModel) el.aiModel.value = pick;
-            msg += ' — “' + old + '” is gone, so Moe switched to “' + pick + '”.';
+            msg += ' — “' + old + '” is gone, so ' + charName() + ' switched to “' + pick + '”.';
           }
         }
         setAiStatus(msg + ' Open the Model box to pick another.', 'ok');
@@ -3610,6 +4208,7 @@
     applyAlwaysOnTop(S.alwaysOnTop);
     applyPersonality(S.personality, { silent: true });
     applyOutfit(S.outfit, { silent: true });
+    applyCharacter(S.character, { silent: true });
     el.setName.value = S.name === 'friend' ? '' : S.name;
 
     // wire everything up
@@ -3665,18 +4264,25 @@
       },
       getPersonality: () => S.personality,
       setPersonality: (id) => applyPersonality(id, { silent: true }),
+      characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name, title: c.title, emoji: c.emoji, blurb: c.blurb })),
+      getCharacter: () => S.character,
+      setCharacter: (id) => applyCharacter(id, { silent: true }),
+      outfitLines: (id) => { const O = OUTFITS.find((o) => o.id === id); return O ? O.lines.slice() : null; },
       outfits: OUTFITS.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji, blurb: o.blurb })),
       getOutfit: () => S.outfit,
       setOutfit: (id) => applyOutfit(id, { silent: true }),
-      outfitLines: (id) => { const O = OUTFITS.find((o) => o.id === id); return O ? O.lines.slice() : null; },
       openClosePrompt, closeClosePrompt, closePromptAction,
       pixelSay, pixelWalk: pixelWalkTo, pixelLines: PIXEL_LINES,
       openPixelChat, closePixelChat, pixelSleepLines: PIXEL_SLEEP_LINES, pixelWakeLines: PIXEL_WAKE_LINES,
       pixelPickupLines: PIXEL_PICKUP_LINES, pixelAhogeLines: PIXEL_AHOGE_LINES, pixelTailLines: PIXEL_TAIL_LINES,
       pixelPlanktonLines: PIXEL_PLANKTON_LINES, pixelMenuAction,
+      claudePixelPlanktonLines: CLAUDE_LISTS.pixelPlankton,
+      claudeLines: CLAUDE_PACK,
+      applyCharacter,
       pixelState: () => ({
         active: PIX.active, walking: PIX.walking, dir: PIX.dir, held: PIX.held, falling: PIX.falling,
         sleeping: PIX.sleeping, chatOpen: PIX.chatOpen, outfit: PIX.outfit || 'maid',
+        character: S.character || 'moe',
         hang: !!PIX.hangPose, ahogeGrab: PIX.grab === 'ahoge', tailHang: !!PIX.tailHangPose, tailGrab: PIX.grab === 'tail', lookDown: !!PIX.lookDown, gazeH: PIX.gazeH || 0, tailSway: PIX.tailSway || 0,
         nom: !!(PIX.nomUntil && performance.now() < PIX.nomUntil),
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,

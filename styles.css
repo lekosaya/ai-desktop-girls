@@ -314,6 +314,32 @@ body > .moe-svg { display: none; }
 #char[data-outfit="winter"] .ahoge,
 #char[data-outfit="summer"] .ahoge { display: none; }
 
+/* ---------- companion switch: DeepSeek Moe (default) or Claude ----------
+   Claude is a second hand-built vector character using the same rig and
+   animation hooks; #char[data-character="claude"] hides Moe's hair, ears, tail,
+   outfits and accessories and reveals Claude's hair, ornament and outfit. */
+#char .char-claude { display: none; }
+#char[data-character="claude"] .char-claude { display: inline; }
+#char[data-character="claude"] .char-moe,
+#char[data-character="claude"] .outfit,
+#char[data-character="claude"] .o-maid { display: none !important; }
+html[data-character="claude"] .moe-svg { filter: drop-shadow(0 14px 18px rgba(150, 80, 30, 0.18)); }
+#char[data-character="claude"] #shadow { fill: #5a2c1c; }
+#char[data-character="claude"] #faceBase { fill: #fff0e4; stroke: #4a2c24; }
+#char[data-character="claude"] #faceShade { fill: #ffddc8; }
+#char[data-character="claude"] .eyes .iris ellipse:nth-of-type(1) { fill: url(#claudeIrisGrad); }
+#char[data-character="claude"] .eyes .iris ellipse:nth-of-type(2) { fill: #5a2812; }
+#char[data-character="claude"] .eyes .iris ellipse:nth-of-type(3) { fill: #ffd27a; }
+#char[data-character="claude"] .eyes path,
+#char[data-character="claude"] .happy-eyes path,
+#char[data-character="claude"] .wince-eyes path,
+#char[data-character="claude"] .mouths path,
+#char[data-character="claude"] .mouths ellipse { stroke: #4a2c24; }
+#char[data-character="claude"] .sleep-eyes path { stroke: #4a2c24; }
+#char[data-character="claude"] .mouths path[fill="#e2526e"],
+#char[data-character="claude"] .mouths ellipse[fill="#e2526e"] { fill: #d95b63; }
+#char[data-character="claude"] #blushLines { stroke: #ff9a7a; }
+
 @keyframes shadow-pulse {
   0%, 100% { transform: scaleX(1); opacity: 0.16; }
   50% { transform: scaleX(0.97); opacity: 0.13; }
@@ -1119,6 +1145,14 @@ body > .moe-svg { display: none; }
 }
 .persona-card.active strong { color: var(--accent); }
 html[data-theme="night"] .persona-card.active strong { color: #a8c8ff; }
+/* companion cards: Moe keeps the blue accent, Claude gets a warm orange one */
+.char-grid .persona-card[data-v="claude"].active {
+  background: linear-gradient(135deg, rgba(242, 138, 60, 0.16), rgba(255, 190, 120, 0.16));
+  box-shadow: inset 0 0 0 1.5px #e57c35, 0 8px 18px -12px rgba(220, 110, 40, 0.8);
+}
+.char-grid .persona-card[data-v="claude"].active strong { color: #c95a1e; }
+html[data-theme="night"] .char-grid .persona-card[data-v="claude"].active strong { color: #ffb677; }
+.char-grid .persona-card { min-height: 68px; }
 
 .danger-btn {
   flex: none;
@@ -1325,6 +1359,7 @@ html.is-desktop body.pixel { background: transparent; }
 body.pixel #app,
 body.pixel #stage { display: none !important; }
 body.pixel .pixel-pet { display: block; }
+body.pixel .toast { display: none !important; }
 .pixel-pet { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 70; }
 .pixel-canvas {
   position: absolute;

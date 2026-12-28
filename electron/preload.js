@@ -29,6 +29,9 @@ contextBridge.exposeInMainWorld('desktop', {
   setPixelInteractive: (on) => ipcRenderer.send('moe:pixel-interactive', !!on),
   pixelMenu: (state) => ipcRenderer.send('moe:pixel-menu', state && typeof state === 'object' ? state : {}),
 
+  /** Tell the shell which companion is active (updates tray labels/tooltips). */
+  setCharacter: (info) => ipcRenderer.send('moe:set-character', info && typeof info === 'object' ? info : {}),
+
   /** Pin the companion above normal windows. */
   setAlwaysOnTop: (on) => ipcRenderer.send('moe:set-top', !!on),
 

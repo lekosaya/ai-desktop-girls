@@ -9,6 +9,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, shell, dia
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { execFile } = require('child_process');
 
 const APP_NAME = 'DeepSeek Moe';
 const ROOT = path.join(__dirname, '..');
@@ -55,7 +56,121 @@ const PIXEL = {
   sleeping: false,       // napping on the bottom of the screen after a quiet stretch
   sleepAt: 0,            // timestamp when the next nap begins
   chatOpen: false,       // mini chat box open: window is taller and fully interactive
+  mischiefOn: false,     // opt-in: she taps the taskbar to open/close apps for attention
 };
+
+// ---- pixel mischief (opt-in "annoy me for attention")
+// Opening: a random Windows app (Start-menu App Paths), a web page in the
+// default browser, or a small built-in "pay attention to me" page. Closing:
+// the foreground window (never our own pet window) via a tiny WinForms helper.
+let lastMischiefAt = 0;
+let mischiefHistory = [];   // smoke-test record of actions (never touches real apps in --smoke)
+const MISCHIEF_APPS = [
+  'msedge.exe', 'chrome.exe', 'firefox.exe', 'brave.exe', 'opera.exe',
+  'notepad.exe', 'calc.exe', 'mspaint.exe', 'explorer.exe', 'wt.exe',
+  'wordpad.exe', 'snippingtool.exe', 'Taskmgr.exe',
+];
+const MISCHIEF_URLS = [
+  'https://www.youtube.com/', 'https://www.wikipedia.org/', 'https://www.google.com/',
+  'https://www.reddit.com/', 'https://www.github.com/', 'https://www.spotify.com/',
+];
+let appExeCache = {};
+function findAppExe(name) {
+  if (appExeCache[name] !== undefined) return appExeCache[name];
+  const roots = [
+    { dir: process.env.APPDATA ? path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs') : '', maxDepth: 5 },
+    { dir: process.env.ProgramData ? path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs') : '', maxDepth: 5 },
+    { dir: process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps') : '', maxDepth: 3 },
+    { dir: process.env.WINDIR ? path.join(process.env.WINDIR, 'System32') : '', maxDepth: 1 },
+    { dir: process.env.ProgramFiles || '', maxDepth: 3 },
+    { dir: process.env['ProgramFiles(x86)'] || '', maxDepth: 3 },
+  ].filter((r) => r.dir);
+  const wanted = name.toLowerCase();
+  const stack = roots.map((r) => ({ dir: r.dir, depth: 0, maxDepth: r.maxDepth }));
+  let visited = 0;
+  while (stack.length && visited < 4000) {
+    const cur = stack.pop();
+    let entries = [];
+    try { entries = fs.readdirSync(cur.dir, { withFileTypes: true }); } catch (e) { continue; }
+    for (const ent of entries) {
+      if (++visited > 4000) break;
+      const full = path.join(cur.dir, ent.name);
+      if (ent.isDirectory()) {
+        if (cur.depth < cur.maxDepth) stack.push({ dir: full, depth: cur.depth + 1, maxDepth: cur.maxDepth });
+      } else if (ent.isFile() && ent.name.toLowerCase() === wanted) {
+        appExeCache[name] = full;
+        return full;
+      }
+    }
+  }
+  appExeCache[name] = '';
+  return '';
+}
+function pickMischiefTarget() {
+  // 45% an installed app, 40% a web page in the default browser, 15% our own cute page
+  const roll = Math.random();
+  if (roll < 0.45) {
+    const apps = MISCHIEF_APPS.slice().sort(() => Math.random() - 0.5);
+    for (const name of apps) {
+      const exe = findAppExe(name);
+      if (exe) return { kind: 'app', target: exe, label: name };
+    }
+  }
+  if (roll < 0.85) {
+    const url = MISCHIEF_URLS[Math.floor(Math.random() * MISCHIEF_URLS.length)];
+    return { kind: 'url', target: url, label: url };
+  }
+  const page = path.join(ROOT, 'assets', 'annoy.html');
+  return { kind: 'page', target: page, label: 'annoy.html' };
+}
+function performMischief(kind) {
+  const now = Date.now();
+  if (now - lastMischiefAt < 8000) return { ok: false, reason: 'cooldown' };
+  lastMischiefAt = now;
+  // never close our own pet window: if it is the foreground window, open
+  // something instead
+  if (kind === 'close' && canCloseForeground() === false) kind = 'open';
+  if (SMOKE) {
+    // never open/close real apps during the automated self-test
+    mischiefHistory.push({ kind, action: kind === 'close' ? 'close' : 'open', target: kind === 'close' ? 'foreground' : 'simulated', at: now });
+    return { ok: true, kind, simulated: true };
+  }
+  if (kind === 'close') {
+    // ask the foreground app's main window to close gracefully (WM_CLOSE via
+    // CloseMainWindow, so editors can still prompt to save); never touch the
+    // shell, our own window, or protected desktop processes
+    const ps = [
+      'Add-Type -AssemblyName System.Windows.Forms',
+      '$sig = \'[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);\'',
+      '$u = Add-Type -MemberDefinition $sig -Name W -Namespace N -PassThru',
+      '$h = $u::GetForegroundWindow()',
+      '$fg = 0; [void]$u::GetWindowThreadProcessId($h, [ref]$fg)',
+      '$blocked = @(\'explorer\',\'searchhost\',\'shellexperiencehost\',\'startmenuexperiencehost\',\'lockapp\',\'textinputhost\',\'applicationframehost\',\'dwm\',\'sihost\',\'deepseek moe\',\'electron\',\'systemsettings\')',
+      '$p = Get-Process -Id $fg -ErrorAction SilentlyContinue',
+      'if ($p -and $fg -ne ' + process.pid + ' -and ($blocked -notcontains $p.ProcessName.ToLower()) -and $p.MainWindowHandle -ne 0) { [void]$p.CloseMainWindow() }',
+    ].join('; ');
+    execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true }, () => {});
+    return { ok: true, kind: 'close' };
+  }
+  const target = pickMischiefTarget();
+  if (target.kind === 'url') {
+    try { shell.openExternal(target.target); } catch (e) { /* ignore */ }
+    return { ok: true, kind: 'open', target: target.kind, label: target.label };
+  }
+  if (target.kind === 'page') {
+    try { shell.openPath(target.target).catch(() => {}); } catch (e) { /* ignore */ }
+    return { ok: true, kind: 'open', target: target.kind, label: target.label };
+  }
+  try {
+    const child = execFile(target.target, [], { detached: true, windowsHide: false }, () => {});
+    if (child && typeof child.unref === 'function') child.unref();
+  } catch (e) { /* ignore */ }
+  return { ok: true, kind: 'open', target: 'app', label: target.label };
+}
+function canCloseForeground() {
+  if (!win || win.isDestroyed()) return false;
+  try { return !win.isFocused(); } catch (e) { return false; }
+}
 
 /* ------------------------------------------------------------------ state */
 function statePath() {
@@ -375,6 +490,17 @@ function openPixelMenu(payload) {
       : [{ label: 'Feed plankton 🦐', click: () => send('feed') }]),
     { label: st.chatOpen ? 'Close chat 💬' : 'Chat with ' + charName + ' 💬', click: () => send('chat') },
     { label: st.sleeping ? 'Wake her up ☀️' : 'Let her nap 💤', click: () => send('sleep') },
+    {
+      label: 'Annoy me for attention 😜',
+      type: 'checkbox',
+      checked: !!st.mischief,
+      click: () => send('mischief', !st.mischief),
+    },
+    {
+      label: 'Tap the taskbar now 👆',
+      enabled: !!st.mischief,
+      click: () => send('annoy', 'open'),
+    },
     { type: 'separator' },
     ...(outfitItems.length ? [{ label: 'Outfit', submenu: outfitItems }] : []),
     ...(personaItems.length ? [{ label: 'Personality', submenu: personaItems }] : []),
@@ -391,6 +517,7 @@ function openPixelMenu(payload) {
     sleeping: !!st.sleeping,
     chatOpen: !!st.chatOpen,
     reading: !!st.reading,
+    mischief: !!st.mischief,
     character: st.character || '',
     outfit: st.outfit || '',
     personality: st.personality || '',
@@ -927,6 +1054,28 @@ ipcMain.on('moe:set-character', (_e, info) => {
 ipcMain.on('moe:pixel-menu', (_e, payload) => {
   if (!win || win.isDestroyed() || !winState.pixel) return;
   openPixelMenu(payload);
+});
+
+// opt-in pixel mischief: she taps the taskbar to open an app/tab or close the
+// foreground app/tab when she wants attention
+ipcMain.on('moe:set-mischief', (_e, on) => {
+  PIXEL.mischiefOn = !!on;
+  if (!winState.pixel) return;
+  if (PIXEL.mischiefOn) {
+    sendCommand('pixel-mischief', { on: true });
+  } else {
+    sendCommand('pixel-mischief', { on: false });
+  }
+});
+ipcMain.on('moe:pixel-mischief', (_e, kind, delayMs) => {
+  if (!winState.pixel) return;
+  const delay = Math.min(4000, Math.max(0, Number(delayMs) || 0));
+  if (PIXEL.walking) { PIXEL.walking = false; pixelNotifyWalk(); }
+  PIXEL.sleepAt = Date.now() + PIXEL_NAP_MS;
+  setTimeout(() => {
+    if (!winState.pixel || !PIXEL.mischiefOn) return;
+    performMischief(kind === 'close' ? 'close' : 'open');
+  }, delay);
 });
 
 // test hook: make her nap `ms` from now (used by the self-test; 0 = right away)
@@ -2260,6 +2409,38 @@ async function runSmoke() {
     pxMenu.claudeMenu = pxClaudeMenu;
     pxMenu.claudeMenuPat = pxClaudeMenuPat;
     pxMenu.read = pxRead;
+    // opt-in mischief: "Annoy me for attention" toggle persists, her taskbar-tap
+    // animation plays and the main process records the (simulated in smoke) action
+    pxMenu.mischief = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.Moe.setMischief(true);
+      await wait(140);
+      const on = window.Moe.pixelState();
+      const storedOn = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}').mischief;
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      const started = window.Moe.pixelMischiefNow('open', { force: true });
+      await wait(720);
+      const during = window.Moe.pixelState();
+      return {
+        started: !!started, toggleOn: on.mischief === true, storedOn: storedOn === true,
+        annoy: during.annoy, annoyT: during.annoyT, bubble: during.bubbleText,
+        lineOk: (window.Moe.pixelAnnoyLines.open || []).includes(during.bubbleText),
+      };
+    })()`);
+    pxMenu.mischief.menuHas = ((lastPixelMenu && lastPixelMenu.labels) || []).some((l) => /Annoy me for attention/i.test(l));
+    pxMenu.mischief.menuChecked = !!(lastPixelMenu && lastPixelMenu.mischief);
+    await capture('23-pixel-mischief.png');
+    pxMenu.mischief.history = mischiefHistory.slice();
+    pxMenu.mischief.simulatedOpen = mischiefHistory.some((h) => h.kind === 'open' && h.action === 'open');
+    pxMenu.mischief.off = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.Moe.setMischief(false);
+      await wait(140);
+      const s = window.Moe.pixelState();
+      return { mischief: s.mischief, stored: JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}').mischief, blocked: window.Moe.pixelMischiefNow('open') };
+    })()`);
     pxMenu.backMoe = pxBackMoe;
 
     // back to the full panel

@@ -24,7 +24,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.13.0';
+  const APP_VERSION = '1.14.0';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -86,6 +86,7 @@
     sound: true,
     alwaysOnTop: true,
     startCompact: true,
+    mischief: false,
     character: 'moe',
     personality: 'deredere',
     outfit: 'maid',
@@ -125,6 +126,7 @@
     S.fed = clamp(Number(S.fed) || 0, 0, 10);
     S.energy = clamp(Number(S.energy) || 0, 0, 10);
     S.name = String(S.name || 'friend').slice(0, 20);
+    S.mischief = !!S.mischief;
     S.focusDur = [15, 25, 45, 60].includes(Number(S.focusDur)) ? Number(S.focusDur) : 25;
     S.character = CHARACTERS.some((c) => c.id === S.character) ? S.character : 'moe';
     S.personality = PERSONALITIES.some((p) => p.id === S.personality) ? S.personality : 'deredere';
@@ -142,6 +144,7 @@
     store.write({
       name: S.name, theme: S.theme, size: S.size, sound: S.sound,
       alwaysOnTop: S.alwaysOnTop, startCompact: S.startCompact,
+      mischief: !!S.mischief,
       character: S.character, personality: S.personality, outfit: S.outfit,
       bond: S.bond, fed: S.fed, energy: S.energy, focusDur: S.focusDur,
       messages: S.messages.slice(-40), lastSeen: Date.now(),
@@ -212,7 +215,7 @@
       closeModal: $('#closeModal'), btnCloseX: $('#btnCloseX'), btnCloseTray: $('#btnCloseTray'),
       btnCloseQuit: $('#btnCloseQuit'), btnCloseCancel: $('#btnCloseCancel'),
       segTheme: $('#setTheme'), segSize: $('#setSize'), segSound: $('#setSound'),
-      segTop: $('#setTop'), segCompact: $('#setCompact'),
+      segTop: $('#setTop'), segCompact: $('#setCompact'), segMischief: $('#setMischief'),
       toast: $('#toast'),
       aiPill: $('#aiPill'), segAi: $('#setAi'), aiPanel: $('#aiPanel'), aiKey: $('#aiKey'),
       btnAiKeyEye: $('#btnAiKeyEye'), aiModel: $('#aiModel'), aiBase: $('#aiBase'), aiPresets: $('#aiPresets'),
@@ -2337,6 +2340,17 @@
     saveState();
   }
 
+  function applyMischief(on) {
+    S.mischief = !!on;
+    syncSeg(el.segMischief, S.mischief ? 'on' : 'off');
+    if (window.desktop && typeof window.desktop.setMischief === 'function') {
+      try { window.desktop.setMischief(S.mischief); } catch (e) { /* ignore */ }
+    }
+    if (!S.mischief) { PIX.annoyUntil = 0; PIX.annoyStart = 0; }
+    else if (PIX.active) { PIX.mischiefAt = performance.now() + 12000 + Math.random() * 9000; }
+    saveState();
+  }
+
   function syncSeg(seg, value) {
     if (!seg) return;
     $$('button', seg).forEach((b) => b.classList.toggle('on', b.dataset.v === value));
@@ -2428,6 +2442,23 @@
     const trayBtn = document.getElementById('btnTray');
     if (trayBtn) { trayBtn.title = `Close ${C.title}…`; trayBtn.setAttribute('aria-label', `Close ${C.title}`); }
   }
+  /** Pixel-mode mischief: while "Annoy me for attention" is on, every so often
+      she taps the taskbar with a little cursor/click animation and opens an app
+      or browser tab (or closes the foreground app/tab) to get your attention.
+      Rate-limited so she is endearing, not a menace. */
+  function pixelMischiefTick(now) {
+    if (!PIX.active || !S.mischief) return;
+    if (PIX.held || PIX.falling || PIX.sleeping || PIX.chatOpen || PIX.walking) return;
+    if (now < PIX.talkUntil || now < PIX.waveUntil) return;
+    if (PIX.headPatUntil && now < PIX.headPatUntil) return;
+    if (PIX.annoyUntil && now < PIX.annoyUntil) return;
+    if (now < PIX.mischiefAt) return;
+    PIX.mischiefAt = now + 34000 + Math.random() * 26000;
+    // alternate between opening a tab/app and closing the foreground one;
+    // main falls back to "open" if our own pet window happens to be focused
+    pixelMischiefNow(Math.random() < 0.4 ? 'close' : 'open');
+  }
+
   function applyCharacter(id, opts = {}) {
     const C = CHARACTERS.find((c) => c.id === id) || CHARACTERS[0];
     const changed = S.character !== C.id;
@@ -2614,6 +2645,7 @@
     applySound(S.sound);
     applyCompact(false, { silent: true });
     applyAlwaysOnTop(S.alwaysOnTop);
+    applyMischief(S.mischief);
     applyPersonality(S.personality, { silent: true });
     applyOutfit(S.outfit, { silent: true });
     applyCharacter(S.character, { silent: true });
@@ -2787,6 +2819,15 @@
     if (cmd === 'pixel-action') {
       const a = arg || {};
       pixelMenuAction(a.act, a.arg);
+      return;
+    }
+    if (cmd === 'pixel-mischief') {
+      const a = arg || {};
+      if (!a.on) {
+        PIX.annoyUntil = 0; PIX.annoyStart = 0;
+      } else if (PIX.active) {
+        PIX.mischiefAt = performance.now() + 12000 + Math.random() * 9000;
+      }
       return;
     }
     if (cmd === 'sync-compact') {
@@ -3356,6 +3397,41 @@
       rect(g, x + 1, y + 2, 3, 1, c);
       rect(g, x + 2, y + 3, 1, 1, c);
     }
+    // pixel cursor arrow that slides down to the taskbar, taps it and pops a
+    // little click burst — used while she is being mischievous for attention
+    function drawMischiefOverlay(g, t, outline, accent) {
+      if (typeof t !== 'number' || t < 0 || t > 1950) return;
+      const cx = 32;
+      let y0 = 40;
+      if (t < 420) y0 = Math.round(28 + (t / 420) * 12);
+      else if (t < 900) y0 = t < 520 ? 40 + Math.round((t - 420) / 100) : 41;
+      else if (t < 1400) y0 = Math.round(41 - ((t - 900) / 500) * 7);
+      if (t < 1400) {
+        blob(g, [[cx - 1, cx], [cx - 1, cx], [cx - 3, cx + 2], [cx - 2, cx + 1], [cx - 1, cx]], y0, '#ffffff', outline);
+        rect(g, cx - 1, y0 + 1, 1, 1, accent);
+      }
+      // click burst right on the bottom edge (the taskbar under her feet)
+      if (t >= 500 && t < 1050) {
+        const k = (t - 500) / 550;
+        const r = 2 + Math.round(k * 5);
+        const bx = cx, by = 45;
+        const pts = [
+          [bx - r, by], [bx + r, by],
+          [bx - Math.round(r * 0.7), by - Math.round(r * 0.55)],
+          [bx + Math.round(r * 0.7), by - Math.round(r * 0.55)],
+          [bx, by - Math.max(2, Math.round(r * 0.8))],
+        ];
+        for (let i = 0; i < pts.length; i++) {
+          if (k > 0.78 && i % 2 === 1) continue;
+          const px = Math.round(pts[i][0]), py = Math.round(pts[i][1]);
+          if (px >= 0 && px < W && py >= 0 && py < H) rect(g, px, py, 1, 1, i < 2 ? '#ffffff' : accent);
+        }
+        if (t < 760) {
+          rect(g, cx - 5, 44, 1, 1, accent); rect(g, cx + 4, 44, 1, 1, accent);
+          rect(g, cx, 38, 1, 1, '#ffffff');
+        }
+      }
+    }
     function claudeHead(g, p) {
       const pat = !!p.headPat;
       // long wavy side locks framing her face
@@ -3429,6 +3505,8 @@
       const up = held || fall;
       const sleepy = !!p.sleep && !up;
       const reading = !!p.read && !up && !sleepy;
+      const annoyT = (typeof p.annoy === 'number' && p.annoy >= 0) ? p.annoy : -1;
+      const hop = (annoyT >= 500 && annoyT < 720) ? -1 : 0;
       const bob = up ? 0 : (p.bob ? 1 : 0);
       const step = p.step || 0;
       const walking = !!p.walk && !sleepy && !reading;
@@ -3452,7 +3530,7 @@
       shape(g, lh, 26, CL.hairDk, CL.out, { noTop: true, mirror: true });
       rect(g, 3, 30, 1, 5, CL.hair); rect(g, 34, 30, 1, 5, CL.hair);
       g.save();
-      g.translate(0, (up ? -1 : bob) + (sleepy ? 4 : (reading ? 3 : 0)));
+      g.translate(0, (up ? -1 : bob) + (sleepy ? 4 : (reading ? 3 : 0)) + hop);
       if (!sleepy && !reading) {
         claudeLeg(g, 14, liftL);
         claudeLeg(g, 22, liftR);
@@ -3511,6 +3589,7 @@
       }
       if (p.nom) drawPlanktonBits(g, p.nom);
       if (p.flip) g.restore();
+      if (annoyT >= 0) drawMischiefOverlay(g, annoyT, CL.out, CL.gold);
     }
 
     function draw(g, pose) {
@@ -3520,6 +3599,8 @@
       const slv = sleeveColor(outfit);
       const held = !!p.held, fall = !!p.fall;
       const up = held || fall;
+      const annoyT = (typeof p.annoy === 'number' && p.annoy >= 0) ? p.annoy : -1;
+      const hop = (annoyT >= 500 && annoyT < 720) ? -1 : 0;
       const hang = !!p.hang && !fall;   // dangling from her ahoge
       const tailHang = !!p.tailHang && !fall;   // dangling from her tail
       const sway = (hang || tailHang) ? (p.sway || 0) : 0;
@@ -3582,7 +3663,7 @@
       // ground shadow
       ellipse(g, 19, 46.6, (walking || sleepy) ? 9 : 8, 1.3, C.shadow);
       g.save();
-      g.translate(0, (up ? -1 : bob) + (sleepy ? 4 : 0));
+      g.translate(0, (up ? -1 : bob) + (sleepy ? 4 : 0) + hop);
       drawTail(g, p.tail || 0, up);
       if (!sleepy) {
         drawLeg(g, 14, liftL, swing);
@@ -3621,6 +3702,7 @@
       if (sleepy) drawZzz(g, p.zz || 0);
       if (p.nom) drawPlanktonBits(g, p.nom);
       if (p.flip) g.restore();
+      if (annoyT >= 0) drawMischiefOverlay(g, annoyT, C.out, outfit === 'magic' ? C.pink : C.eyeSh);
     }
     return { W, H, draw };
   })();
@@ -3643,6 +3725,7 @@
     talkUntil: 0, waveUntil: 0, nomUntil: 0, blinkAt: 0, blinkUntil: 0,
     headPatUntil: 0, headPatStart: 0, headPatPoint: null, headPatLeanX: 0, headPatLeanY: 0, menuPoint: null,
     reading: false, readUntil: 0, readStart: 0, readAt: 0,
+    annoyUntil: 0, annoyStart: 0, mischiefAt: 0,
     reactUntil: 0, reactFace: null,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
   };
@@ -3782,7 +3865,33 @@
       'my book and i are very busy right now~ 📖',
       'a quiet little reading break~ ✨',
     ],
+    pixelAnnoyOpen: [
+      'hehe~ *tap tap* look at this! ✨',
+      'psst… i opened something for you! 📖',
+      'look look! i found a page for you! 🧡',
+      '*tap tap* pay attention to me~ ✨',
+      'a little surprise, just for you! 🧡',
+    ],
+    pixelAnnoyClose: [
+      'hehe~ *tap* oops, did i close that? 😜',
+      '*tap* no more distractions — look at me! ✨',
+      'boop! now your screen is all mine~ 🧡',
+      'hehe, i closed it so you can play with me! ✨',
+    ],
   };
+  const PIXEL_ANNOY_OPEN = [
+    'hehe~ *tap tap* look at this! ✨',
+    'psst… i opened something for you! ✨',
+    'look look! i found a page for you! ✨',
+    '*tap tap* pay attention to me~ ✨',
+    'a little surprise, just for you! ✨',
+  ];
+  const PIXEL_ANNOY_CLOSE = [
+    'hehe~ *tap* oops, did i close that? 😜',
+    '*tap* no more distractions — look at me! ✨',
+    'boop! now your screen is all mine~ ✨',
+    'hehe, i closed it so you can play with me! ✨',
+  ];
 
   function pickPixelLine() {
     const pool = personaList('pixelIdle', PIXEL_LINES);
@@ -3836,7 +3945,7 @@
     PIX.readUntil = 0;
     PIX.readStart = 0;
     if (!opts.noSchedule && PIX.active) {
-      PIX.readAt = performance.now() + 17000 + Math.random() * 16000;
+      PIX.readAt = performance.now() + 15000 + Math.random() * 12000;
     }
   }
   function startPixelRead(opts = {}) {
@@ -3851,7 +3960,7 @@
     PIX.reactUntil = 0; PIX.reactFace = null;
     PIX.reading = true;
     PIX.readStart = now;
-    const dur = opts.duration || (opts.auto ? (7200 + Math.random() * 4200) : 9500);
+    const dur = opts.duration || (opts.auto ? (11500 + Math.random() * 5500) : 14500);
     PIX.readUntil = now + dur;
     PIX.readAt = 0;
     if (window.desktop && typeof window.desktop.pixelHold === 'function') {
@@ -4024,6 +4133,55 @@
       touch();
       return;
     }
+    if (act === 'mischief') {
+      // right-click toggle for "annoy me for attention"
+      applyMischief(arg === undefined ? !S.mischief : arg === true || arg === 'on');
+      touch();
+      return;
+    }
+    if (act === 'annoy') {
+      // tap the taskbar right now: open something (default) or close the
+      // foreground app/tab. A real misbehavior only when the toggle is on.
+      pixelMischiefNow(arg === 'close' ? 'close' : 'open', { force: arg === 'force' });
+      return;
+    }
+  }
+
+  /* ---- pixel mischief: she taps the taskbar to open a tab/app or close the
+     foreground app/tab when she wants attention (opt-in toggle) ---- */
+  function pixelMischiefNow(kind, opts = {}) {
+    if (!PIX.active || !el.body.classList.contains('pixel')) return false;
+    if (!opts.force && !S.mischief) return false;
+    if (PIX.held || PIX.falling || PIX.chatOpen) return false;
+    const now = performance.now();
+    if (PIX.annoyUntil && now < PIX.annoyUntil) return false;
+    const action = kind === 'close' ? 'close' : 'open';
+    stopPixelRead();
+    PIX.sleeping = false;
+    PIX.walking = false;
+    PIX.nomUntil = 0;
+    PIX.waveUntil = 0;
+    PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+    PIX.reactUntil = 0; PIX.reactFace = null;
+    PIX.annoyStart = now;
+    PIX.annoyUntil = now + 1900;
+    if (window.desktop && typeof window.desktop.pixelHold === 'function') {
+      try { window.desktop.pixelHold(2600); } catch (e) { /* ignore */ }
+    }
+    if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+      try { window.desktop.pixelTouch(); } catch (e) { /* ignore */ }
+    }
+    S.lastAction = Date.now();
+    S.idleSince = Date.now();
+    const fallback = action === 'close' ? PIXEL_ANNOY_CLOSE : PIXEL_ANNOY_OPEN;
+    const claudePool = action === 'close' ? CLAUDE_LISTS.pixelAnnoyClose : CLAUDE_LISTS.pixelAnnoyOpen;
+    pixelSay(pick(isClaude() ? claudePool : fallback), { duration: 2400 });
+    // perform the taskbar tap after the cursor graphic has landed on the
+    // taskbar and "clicked" (~600 ms into the 1.9 s animation)
+    if (window.desktop && typeof window.desktop.pixelMischief === 'function') {
+      try { window.desktop.pixelMischief(action, 600); } catch (e) { /* ignore */ }
+    }
+    return true;
   }
 
   function pixelAmbientSay() {
@@ -4064,6 +4222,8 @@
       stopPixelRead();
     }
     const reading = claude && PIX.reading && !held && !falling && !sleeping;
+    const annoying = !held && !falling && !sleeping && !PIX.chatOpen && !!PIX.annoyUntil && now < PIX.annoyUntil;
+    if (S.mischief) pixelMischiefTick(now);
     const hanging = !claude && held && PIX.hang && !falling;
     const tailHanging = !claude && held && PIX.tailHang && !falling;
     const dangling = hanging || tailHanging;
@@ -4119,6 +4279,7 @@
       headPat: patting, headLeanX: PIX.headPatLeanX, headLeanY: PIX.headPatLeanY,
       headPatT: patting ? (now - PIX.headPatStart) : 0,
       read: reading, readT: reading ? (now - PIX.readStart) : 0,
+      annoy: annoying ? Math.round(now - PIX.annoyStart) : -1,
       walk: walking, step,
       held: held, fall: falling, sleep: sleeping,
       hang: hanging,
@@ -4130,7 +4291,7 @@
       gazeH,
       zz: sleeping ? Math.floor(t / 620) % 3 : 0,
       flip: PIX.flip,
-      armUp: (held || falling) ? (dangling ? null : 'both') : ((waving && !reading) ? 'wave' : null),
+      armUp: (held || falling) ? (dangling ? null : 'both') : ((waving && !reading && !annoying) ? 'wave' : null),
       // (Claude keeps her book hugged unless both hands are busy being held up)
       waveOff: waving ? (Math.floor(t / 150) % 2 ? 1 : -1) : 0,
       talk: talking && (Math.floor(t / 130) % 2 === 0),
@@ -4179,7 +4340,9 @@
     PIX.talkUntil = 0; PIX.waveUntil = 0; PIX.nomUntil = 0; PIX.blinkUntil = 0; PIX.blinkAt = PIX.startedAt + 1700;
     PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0; PIX.menuPoint = null;
     PIX.reading = false; PIX.readUntil = 0; PIX.readStart = 0;
-    PIX.readAt = PIX.startedAt + 13000 + Math.random() * 9000;
+    PIX.readAt = PIX.startedAt + 11000 + Math.random() * 6000;
+    PIX.annoyUntil = 0; PIX.annoyStart = 0;
+    PIX.mischiefAt = PIX.startedAt + 22000 + Math.random() * 16000;
     PIX.reactUntil = 0; PIX.reactFace = null;
     if (el.pixelBubble) el.pixelBubble.classList.remove('show');
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
@@ -4202,6 +4365,7 @@
     PIX.nomUntil = 0;
     PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0; PIX.menuPoint = null;
     PIX.reading = false; PIX.readUntil = 0; PIX.readStart = 0; PIX.readAt = 0;
+    PIX.annoyUntil = 0; PIX.annoyStart = 0;
     PIX.reactUntil = 0; PIX.reactFace = null;
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
@@ -4375,6 +4539,7 @@
       PIX.tailHang = false;   // flips once the drag actually starts (see pointermove)
       PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
       stopPixelRead();
+      PIX.annoyUntil = 0; PIX.annoyStart = 0;
       PIX.reactUntil = 0; PIX.reactFace = null;
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       PIX.held = true; PIX.walking = false; PIX.falling = false;
@@ -4460,6 +4625,7 @@
             sleeping: !!PIX.sleeping,
             chatOpen: !!PIX.chatOpen,
             reading: !!PIX.reading,
+            mischief: !!S.mischief,
             characters: CHARACTERS.map((c) => ({ id: c.id, name: c.title, emoji: c.emoji })),
             outfits: character().outfit ? OUTFITS.map((o) => ({ id: o.id, name: o.name, emoji: o.emoji })) : [],
             personalities: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji })),
@@ -4575,6 +4741,7 @@
       sfx.play('click');
     });
     el.segCompact.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S.startCompact = b.dataset.v === 'on'; syncSeg(el.segCompact, b.dataset.v); saveState(); sfx.play('click'); } });
+    if (el.segMischief) el.segMischief.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { applyMischief(b.dataset.v === 'on'); sfx.play('click'); } });
     if (el.personaGrid) {
       el.personaGrid.addEventListener('click', (e) => {
         const b = e.target.closest('button[data-v]');
@@ -4788,6 +4955,7 @@
     applySize(S.size);
     applySound(S.sound);
     applyAlwaysOnTop(S.alwaysOnTop);
+    applyMischief(S.mischief);
     applyPersonality(S.personality, { silent: true });
     applyOutfit(S.outfit, { silent: true });
     applyCharacter(S.character, { silent: true });
@@ -4860,6 +5028,13 @@
       pixelPlanktonLines: PIXEL_PLANKTON_LINES, pixelMenuAction,
       claudePixelHeadpatLines: CLAUDE_LISTS.pixelHeadpat,
       claudePixelReadLines: CLAUDE_LISTS.pixelRead,
+      pixelAnnoyLines: {
+        open: CLAUDE_LISTS.pixelAnnoyOpen.concat(PIXEL_ANNOY_OPEN),
+        close: CLAUDE_LISTS.pixelAnnoyClose.concat(PIXEL_ANNOY_CLOSE),
+      },
+      pixelMischiefNow,
+      getMischief: () => !!S.mischief,
+      setMischief: (on) => applyMischief(on),
       headpatState: () => ({ active: performance.now() < HEADPAT.until, until: HEADPAT.until }),
       faceState: () => ({
         eyes: C.face.eyes, mouth: C.face.mouth, blush: C.face.blush, brows: C.face.brows,
@@ -4881,6 +5056,9 @@
         readT: PIX.reading ? Math.round(performance.now() - PIX.readStart) : 0,
         readUntil: PIX.readUntil || 0,
         readAt: PIX.readAt || 0,
+        annoy: !!(PIX.annoyUntil && performance.now() < PIX.annoyUntil),
+        annoyT: (PIX.annoyUntil && performance.now() < PIX.annoyUntil) ? Math.round(performance.now() - PIX.annoyStart) : 0,
+        mischief: !!S.mischief,
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
         bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
         bubbleText: el.pixelBubble ? el.pixelBubble.textContent : '',

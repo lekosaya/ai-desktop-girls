@@ -29,6 +29,10 @@ contextBridge.exposeInMainWorld('desktop', {
   setPixelInteractive: (on) => ipcRenderer.send('moe:pixel-interactive', !!on),
   pixelMenu: (state) => ipcRenderer.send('moe:pixel-menu', state && typeof state === 'object' ? state : {}),
 
+  /** Opt-in pixel mischief: tap the taskbar to open an app/tab or close the foreground one. */
+  setMischief: (on) => ipcRenderer.send('moe:set-mischief', !!on),
+  pixelMischief: (kind, delayMs) => ipcRenderer.send('moe:pixel-mischief', kind, delayMs),
+
   /** Tell the shell which companion is active (updates tray labels/tooltips). */
   setCharacter: (info) => ipcRenderer.send('moe:set-character', info && typeof info === 'object' ? info : {}),
 

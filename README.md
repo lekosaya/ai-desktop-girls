@@ -13,6 +13,26 @@ offline by default, with an **optional AI chat mode** you can switch on in Setti
 real model — DeepSeek, a free provider (OpenRouter, Google Gemini, Groq) or a local Ollama model —
 talk through whichever companion is active using your own API key.
 
+### ⬇️ Download & run (Windows 10/11, 64-bit)
+
+**[Download the latest release](https://github.com/lekosaya/ai-desktop-girls/releases/latest)** —
+no installer, no admin rights and no dependencies to install. Grab
+`DeepSeek-Moe-v1.16.0-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
+double-click **`DeepSeek Moe.exe`**.
+
+1. Windows may show *"Windows protected your PC"* the first time because the app isn't code-signed —
+   click **More info → Run anyway**. (If you downloaded the ZIP in a browser, right-click the ZIP →
+   Properties → tick **Unblock** → OK before extracting.)
+2. On first launch she appears as a small floating compact pet. Click the **expand** button in her
+   corner (or press `Esc`) to open the full panel with chat, outfits, personalities and settings.
+   The tray icon (maybe under the `^` arrow) shows/hides her.
+3. **No API key or internet connection is needed.** Online AI chat is optional: open
+   **Settings → AI chat** and add your own key (DeepSeek, OpenRouter, Gemini, Groq, or local Ollama)
+   if you want a real model to talk through her.
+
+Keep the whole folder together. To uninstall, quit from the tray, delete the folder and
+`%APPDATA%\DeepSeek Moe`. The same quick-start notes are in `README.txt` next to the exe.
+
 **New in v1.9.0:** switch her to **Claude**, a warm orange-haired book lover in a ruffled ivory
 dress with a big black ribbon bow and orange asterisk-flower ornament, who hugs an orange hardcover
 book. Both companions share every mode — full panel, compact pet and pixel pet — with their own
@@ -731,9 +751,10 @@ Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 
 ### Sharing the portable build with a friend
 
-Copy the whole `dist\DeepSeek Moe-win32-x64` folder (or the ready-to-send
-`dist\DeepSeek-Moe-v1.16.0-win32-x64.zip`) — Windows 10/11 64-bit, no installer, no admin
-rights and no dependencies to install. The friend extracts it anywhere and runs
+The easiest way to share is the GitHub **Release** (see [Download & run](#️-download--run-windows-1011-64-bit)
+above): the `DeepSeek-Moe-v1.16.0-win32-x64.zip` asset can be downloaded directly from the latest
+release page. Or copy the whole `dist\DeepSeek Moe-win32-x64` folder — Windows 10/11 64-bit, no
+installer, no admin rights and no dependencies to install. The friend extracts it anywhere and runs
 `DeepSeek Moe.exe`; `README.txt` next to the exe has the same quick-start notes:
 
 * The exe is unsigned, so Windows SmartScreen shows *"Windows protected your PC"* the first

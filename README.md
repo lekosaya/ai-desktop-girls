@@ -17,7 +17,7 @@ talk through whichever companion is active using your own API key.
 
 **[Download the latest release](https://github.com/lekosaya/ai-desktop-girls/releases/latest)** —
 no installer, no admin rights and no dependencies to install. Grab
-`DeepSeek-Moe-v1.16.0-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
+`DeepSeek-Moe-v1.17.0-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
 double-click **`DeepSeek Moe.exe`**.
 
 1. Windows may show *"Windows protected your PC"* the first time because the app isn't code-signed —
@@ -84,6 +84,14 @@ and turns toward her), either on their own about every 38–60 s or any time fro
 Claude 👋* / *Chat with Moe 👋* menu item. *Send Claude home 🏠* / *Send Moe home 🏠* dismisses the
 guest again. They have eight little scripted conversations about books, the pool, snacks and
 desktop life.
+**v1.17.0:** in pixel mode you can now **drag her onto the top edge of an open window or browser
+tab** and she will stand on it — she walks along that window's top edge (staying inside it), rides
+along when you move or resize the window, and floats down to the taskbar when you drop her
+somewhere open or the window closes. Both companions now **wave hello whenever pixel mode starts**,
+and there is a new **Launch at startup** setting (Settings → *Launch at startup*, or the tray menu)
+that starts the app in pixel mode when you sign in to Windows; on a startup launch she plays a
+special hop-and-wave **greeting animation** with a time-of-day line (and hearts and sparkles). It
+is off by default, and the portable folder needs to stay where it is so Windows can find it.
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
@@ -99,9 +107,13 @@ desktop life.
 | --- | --- |
 | ![Claude's pixel bookshelf](docs/screenshot-pixel-bookshelf.png) | ![Moe's pixel pool](docs/screenshot-pixel-pool.png) |
 
-| Moe and Claude chatting in pixel mode |
-| --- |
-| ![Moe and Claude duo pixel chat](docs/screenshot-pixel-duo.png) |
+| Moe and Claude chatting in pixel mode | Moe standing on an open window |
+| --- | --- |
+| ![Moe and Claude duo pixel chat](docs/screenshot-pixel-duo.png) | ![Moe standing on a window tab](docs/screenshot-pixel-perch.png) |
+
+| Startup greeting — Moe | Startup greeting — Claude | Launch at startup setting |
+| --- | --- | --- |
+| ![Moe startup greeting](docs/screenshot-pixel-greeting.png) | ![Claude startup greeting](docs/screenshot-pixel-claude-greeting.png) | ![Launch at startup setting](docs/screenshot-settings-startup.png) |
 
 | Floating on your desktop | Midnight theme | Pixel pet (walks the bottom of your desktop) |
 | --- | --- | --- |
@@ -185,6 +197,13 @@ whale icon in the system tray.
   the box and in her speech bubble. Close the box with `✕` or `Esc` (a double-click also toggles it)
   and the window shrinks back to the tiny pet. Only her sprite catches mouse clicks; the transparent
   area around her stays click-through (the whole box is interactive while the chat is open).
+  Drag her onto the **top edge of an open window or browser tab** and drop her there to have her
+  stand on it: she strolls along the tab, rides along when you move or resize the window, and
+  floats back down to the taskbar if you drop her over empty desktop or the window closes. Every
+  time pixel mode starts both companions **wave hello**, and when the app is launched with the
+  **Launch at startup** setting she plays a bigger hop-and-wave greeting with a time-of-day line,
+  hearts and sparkles. Turn startup launch on in **Settings → Launch at startup** or from the tray
+  menu (it starts the app in pixel mode when you sign in to Windows).
   Open it with the 🐾 button in the title bar, the tray menu, or the `X` key; `Esc` (or the tray's
   *Open full panel & chat*) brings back the panel.
 
@@ -204,6 +223,8 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | Spawn pool (Moe, pixel) | Right-click the pixel pet → *Spawn pool 🏊* / *Drain pool 🏊*; *Go for a swim 🏊* makes her splash and say a pool line | – |
 | Pixel duo — invite / send home | Right-click the pixel pet → *Invite Claude to pixel mode 🐾* / *Invite Moe to pixel mode 🐾*, then *Send Claude home 🏠* / *Send Moe home 🏠* to dismiss the guest | – |
 | Pixel duo — chat | Right-click → *Chat with Claude 👋* / *Chat with Moe 👋*; when both are spawned they also chat on their own every ~38–60 s | – |
+| Stand on a window (pixel) | Drag the pixel pet onto the top edge / tab of an open window and drop her there; she rides along when it moves and hops down when it closes or you drop her on open desktop | – |
+| Launch at startup (pixel mode) | Settings → **Launch at startup**, or tray menu → *Launch at startup (pixel mode)* | – |
 | Focus timer on/off | Focus button (right-click to change length) | `F` |
 | Chat | "💬 Chat" button or tray menu | – |
 | Compact ↔ full panel | `◀` / `Esc` | `C` |
@@ -281,6 +302,8 @@ electron/preload.js      Minimal contextBridge API (no Node.js exposed to the pa
 assets/
   icon.svg / .png / .ico Original chibi app & tray icon (rendered from the SVG)
   sounds/*.wav           Synthesized sound effects (pop, giggle, heart, nom, chime, …)
+  window-helper.ps1      Hidden window-probe helper (topmost window at the cursor + live rects) for standing on windows
+  annoy.html             Cute local "Pay attention to me!" page opened by pixel mischief
 scripts/
   build-portable.ps1     Zero-dependency Windows build: fetches Electron, assembles dist\, stamps icon, self-tests
   icon-app/              Tiny Electron app that rasterises assets/icon.svg → icon.png + multi-size icon.ico
@@ -441,6 +464,44 @@ dist/                    Build output (git-ignored; created by the build script)
     renderer suppresses ambient chatter, reading and mischief. `pixelState()` adds `duo` (and the
     buddy reports `buddy: true`), `window.Moe.pixelPullBook()` triggers the shelf walk, and
     `window.desktop.pixelLeave()` lets a buddy ask main to dismiss itself on Esc.
+* **Standing on windows, launch wave & startup greeting (v1.17.0):**
+  - **Window perch:** `assets/window-helper.ps1` is a tiny hidden PowerShell process (started on
+    demand in pixel mode, stopped when pixel mode/compact/tray-hide/quit) that answers line commands
+    on stdin in JSON: `AT <x> <y> <excludePid>` finds the topmost visible, uncloaked, non-minimised
+    window containing the physical-pixel point (using `DwmGetWindowAttribute` extended frame bounds,
+    skipping shell/tool/tiny/untitled windows and our own pid), and `RECTS <hwnd,...>` returns their
+    current rects. Main converts physical ↔ DIP with `screen.screenToDipPoint` / `dipToScreenPoint`.
+    On pixel drop (`moe:drag-end`) `findWindowAtCursor()` asks `AT` at the cursor and rejects windows
+    that are too narrow or flush with the top of their display (maximised/fullscreen); otherwise
+    `attachSurface()` snaps her feet to `top - H`, clamps x inside the window, and sends
+    `pixel-perch {on, title}` (the renderer plays a 1 s wave and says one of the new perch lines).
+    Per-pet state gains `surface = {hwnd, fake, left, top, right, bottom, title, cls}`; `pixelGround()`
+    returns the window's top edge while perched (so `pixelTick` walks within it, falls land on it and
+    she stays on it), `duoPair()` only pairs companions on the same surface, and the bookshelf overlay
+    still lives on the desktop floor (`desktopGround`). A 220 ms `pollPerchedWindows()` sends `RECTS`
+    while she stands on a real window: `applySurfaceRect()` carries her along as it moves/resizes and
+    `clearSurface()` starts her fall to the desktop when the window closes/minimises/maximises;
+    picking her up, opening the mini chat or hitting a menu cancels the surface. The renderer shows
+    the window title briefly and handles `pixel-fall` / `pixel-perch`. In `--smoke` mode a synthetic
+    `moe:pixel-perch-test` hook (`window.desktop.pixelPerchTest`) exercises the same attach/walk/
+    follow/fall path against a fake top-of-screen window without touching real windows.
+  - **Launch at startup:** `winState.launchAtStartup` is saved in `window-state.json`; main exposes
+    `moe:get-launch-startup` / `moe:set-launch-startup`, backed by Electron's
+    `app.getLoginItemSettings` / `app.setLoginItemSettings` with `path: process.execPath` and
+    `args: ['--startup']` (or `[app.getAppPath(), '--startup']` in source mode). Launching with
+    `--startup` sets `startupLaunch`, forces pixel mode (not compact) on boot and reports
+    `startup: true` from `moe:get-mode`; Settings has a **Launch at startup** On/Off row (`#setStartup`)
+    and the tray menu has a *Launch at startup (pixel mode)* checkbox. In `--smoke` mode the OS login
+    item is simulated and the setting is still persisted/restored.
+  - **Waving & greeting:** every entry into pixel mode sets `PIX.launchWaveUntil` (+2.6 s) and
+    `pixelFrame()` raises one arm (`armUp: 'wave'`, `waveOff` flips every 150 ms so the hand waves
+    side to side) for a 2.6 s hello. A startup launch (and `moe:pixel-greet` / `pixelStartupGreeting()`)
+    instead runs a 3.4 s greeting: she stops walking/reading/chattering, says a time-of-day line
+    (`PIXEL_STARTUP_PARTS` / `CLAUDE_LISTS.pixelStartup`), both arms alternate raised ('both' while
+    hopping, 'wave' while settling), and `drawGreetOverlay()` sprinkles stars, rising hearts and side
+    rays around her (gold/pink for Moe, gold/blush for Claude). `greetHopAt()` adds a double hop on
+    the 38 × 48 canvas without changing the hit boxes. `pixelState()` reports `launchWave`,
+    `greeting`, `greetT`, `greetState`, `armUp`, `waveOff`, `perched` and `perchTitle`.
 * **Personalities** – `PERSONALITIES` in `app.js` lists the six dere types (id, name, emoji, blurb
   and the paragraph used for the optional AI chat system prompt). They apply to both companions:
   for Claude, every pack line is run through `localizeCharacter()`, her deredere pools are
@@ -742,17 +803,24 @@ The script:
    naps in place when the nap timer fires and wakes on click with a wake-up
    line, and that double-clicking her opens the mini chat box above her — window grown upward around
    her, input focused, a message sent and answered in the box without leaving pixel mode — and
-   closes back to the exact pet window; the panel is restored afterwards), toggles the night theme,
+   closes back to the exact pet window; the panel is restored afterwards), checks **standing on a
+   window** (a synthetic open tab at the top of the screen — she drops onto it, lands with her feet
+   on its top edge, walks onto it and stops at both edges, waves hello on landing with a perch line,
+   rides along when the tab moves, and falls back to the taskbar when the tab closes), checks the
+   **pixel launch wave and startup greeting** for both Moe and Claude (launch wave arm pose, then a
+   startup greeting with hop/wave poses, a time-of-day line, sparkles and hearts, ending cleanly),
+   checks the **Launch at startup** Settings row (on/off segmented control, toast, persisted
+   `launchAtStartup`), toggles the night theme,
    checks the Settings AI buttons aren't clipped, exercises the ✕ close prompt (tray vs quit options,
    Cancel / ✕ / Esc, Alt+F4 routing, the background option hiding to the tray and showing again),
-   hides/shows to the tray and verifies all 28 checks, saving captures to `docs/`.
+   hides/shows to the tray and verifies all 31 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 
 ### Sharing the portable build with a friend
 
 The easiest way to share is the GitHub **Release** (see the **Download & run** section above):
-the `DeepSeek-Moe-v1.16.0-win32-x64.zip` asset can be downloaded directly from the latest
+the `DeepSeek-Moe-v1.17.0-win32-x64.zip` asset can be downloaded directly from the latest
 release page. Or copy the whole `dist\DeepSeek Moe-win32-x64` folder — Windows 10/11 64-bit, no
 installer, no admin rights and no dependencies to install. The friend extracts it anywhere and runs
 `DeepSeek Moe.exe`; `README.txt` next to the exe has the same quick-start notes:

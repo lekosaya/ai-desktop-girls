@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('desktop', {
   pixelHoldClear: () => ipcRenderer.send('moe:pixel-hold-clear'),
   pixelWalk: (dir, dist, speed) => ipcRenderer.send('moe:pixel-walk', dir, dist, speed),
   pixelDrop: (dy) => ipcRenderer.send('moe:pixel-drop', dy),
+  pixelPerchTest: (arg) => ipcRenderer.send('moe:pixel-perch-test', arg && typeof arg === 'object' ? arg : {}),
   pixelTouch: () => ipcRenderer.send('moe:pixel-touch'),
   pixelNap: (ms) => ipcRenderer.send('moe:pixel-nap', ms),
   pixelChat: (open) => ipcRenderer.send('moe:pixel-chat', !!open),
@@ -43,6 +44,10 @@ contextBridge.exposeInMainWorld('desktop', {
 
   /** Pin the companion above normal windows. */
   setAlwaysOnTop: (on) => ipcRenderer.send('moe:set-top', !!on),
+
+  /** Launch at startup: start in pixel mode when signing in to Windows. */
+  getLaunchAtStartup: () => ipcRenderer.invoke('moe:get-launch-startup'),
+  setLaunchAtStartup: (on) => ipcRenderer.invoke('moe:set-launch-startup', !!on),
 
   /** Hide to the system tray (the app keeps running). */
   hideToTray: () => ipcRenderer.send('moe:hide'),

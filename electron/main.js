@@ -9,7 +9,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, shell, dia
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 
 const APP_NAME = 'DeepSeek Moe';
 const ROOT = path.join(__dirname, '..');
@@ -17,6 +17,8 @@ const ICON_ICO = path.join(ROOT, 'assets', 'icon.ico');
 const ICON_PNG = path.join(ROOT, 'assets', 'icon.png');
 
 const SMOKE = process.argv.includes('--smoke');
+const STARTUP_ARG = process.argv.includes('--startup');   // launched by Windows sign-in ("Launch at startup")
+let startupLaunch = false;
 
 // Automated self-test runs in a throw-away profile so it never touches real data
 if (SMOKE) {
@@ -61,6 +63,7 @@ const winState = {
   compact: false,
   pixel: false,          // pixel-pet mode: tiny pixel-art Moe walking on the desktop bottom
   alwaysOnTop: true,
+  launchAtStartup: false, // start in pixel mode when signing in to Windows
   positions: {},
 };
 
@@ -81,6 +84,8 @@ function newPixelState() {
     walkGoal: '',          // '' | 'shelf' | 'duo' (main-driven walk destination)
     pullUntilMain: 0,      // while a pull animation is playing
     props: { pool: false, bookshelf: false },
+    surface: null,         // window she stands on: { hwnd, fake, left, top, right, bottom, title, cls } | null (desktop ground)
+    dropToken: 0,          // invalidates an in-flight drop lookup when she is picked up again
   };
 }
 const PIXEL = newPixelState();
@@ -243,6 +248,7 @@ function loadWinState() {
       winState.pixel = !!raw.pixel;
       if (winState.pixel) winState.compact = false;
       if (raw.alwaysOnTop === false) winState.alwaysOnTop = false;
+      winState.launchAtStartup = !!raw.launchAtStartup;
       winState.positions = raw.positions && typeof raw.positions === 'object' ? raw.positions : {};
     }
   } catch (e) { /* first run — use defaults */ }
@@ -614,9 +620,61 @@ function openPixelMenu(pet, payload) {
   menu.popup({ window: pet.win });
 }
 
+/* ---- launch at startup (v1.17.0): start in pixel mode when signing in to Windows */
+function loginArgs() {
+  // packaged: the exe is the app; dev/source runs need the app folder too
+  return app.isPackaged ? ['--startup'] : [app.getAppPath(), '--startup'];
+}
+function getLaunchStartupState() {
+  if (SMOKE) return { supported: true, enabled: !!winState.launchAtStartup, simulated: true };
+  if (process.platform === 'win32') {
+    try {
+      const s = app.getLoginItemSettings({ path: process.execPath, args: loginArgs() });
+      const enabled = !!s.openAtLogin;
+      winState.launchAtStartup = enabled;
+      return { supported: true, enabled };
+    } catch (e) {
+      return { supported: false, enabled: !!winState.launchAtStartup, error: String((e && e.message) || e) };
+    }
+  }
+  if (process.platform === 'darwin') {
+    try {
+      const s = app.getLoginItemSettings();
+      winState.launchAtStartup = !!s.openAtLogin;
+      return { supported: true, enabled: !!s.openAtLogin };
+    } catch (e) { return { supported: false, enabled: false }; }
+  }
+  return { supported: false, enabled: false };
+}
+function applyLaunchAtStartup(on) {
+  on = !!on;
+  if (SMOKE) {
+    winState.launchAtStartup = on;
+    saveWinState();
+    return { supported: true, enabled: on, simulated: true };
+  }
+  if (process.platform === 'win32') {
+    try {
+      app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: loginArgs(), name: APP_NAME });
+    } catch (e) {
+      return { supported: false, enabled: false, error: String((e && e.message) || e) };
+    }
+    const st = getLaunchStartupState();
+    saveWinState();
+    return st;
+  }
+  if (process.platform === 'darwin') {
+    try { app.setLoginItemSettings({ openAtLogin: on }); } catch (e) { /* ignore */ }
+    saveWinState();
+    return getLaunchStartupState();
+  }
+  return { supported: false, enabled: false };
+}
+
 function refreshTray() {
   if (!tray) return;
   const visible = !!(win && !win.isDestroyed() && win.isVisible());
+  const launchStartup = !!getLaunchStartupState().enabled;
   const cName = currentCharacter.name || 'Moe';
   const cTitle = currentCharacter.title || APP_NAME;
   try { tray.setToolTip(cTitle + ' — your chibi desktop companion'); } catch (e) { /* ignore */ }
@@ -641,6 +699,12 @@ function refreshTray() {
       type: 'checkbox',
       checked: winState.alwaysOnTop,
       click: () => { sendCommand('toggle-top'); },
+    },
+    {
+      label: 'Launch at startup (pixel mode)',
+      type: 'checkbox',
+      checked: launchStartup,
+      click: () => { applyLaunchAtStartup(!launchStartup); refreshTray(); },
     },
     { type: 'separator' },
     { label: 'Say something', click: () => { showWindow(); sendCommand('say'); } },
@@ -725,6 +789,7 @@ function setCompact(compact) {
     closeShelfFor(null);
     stopDuoChat(true);
     winState.pixel = false;
+    stopWindowHelper();
     try { win.setIgnoreMouseEvents(false); } catch (e) { /* ignore */ }
   }
   winState.compact = compact;
@@ -764,13 +829,305 @@ function pixelNotifyWalk(pet) {
   petSend(pet, 'pixel-walk', { walking: !!(st.walking && st.mode === 'idle' && !st.sleeping && !st.chatOpen), dir: st.dir });
 }
 
-function pixelGround(pet) {
+// The taskbar ground of whichever display she is on (ignoring any window she
+// might currently be standing on) — used for world-anchored things like the
+// bookshelf overlay, which always lives on the desktop floor.
+function desktopGround(pet) {
   const st = pet.state;
   const W = SIZES.pixel.width, H = SIZES.pixel.height;
   const probe = { x: Math.round(st.x), y: Math.round(st.y), width: W, height: H };
   const wa = screen.getDisplayMatching(probe).workArea;
   return { W, H, wa, groundY: wa.y + wa.height - H, minX: wa.x, maxX: wa.x + wa.width - W };
 }
+
+// Where her feet are glued right now: either the top edge of the window she is
+// standing on (the tab / title bar) or the bottom of the desktop.
+function pixelGround(pet) {
+  const st = pet.state;
+  const W = SIZES.pixel.width, H = SIZES.pixel.height;
+  const s = st.surface;
+  if (s) {
+    const left = Math.round(s.left), right = Math.round(s.right), top = Math.round(s.top);
+    const probe = { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, Math.round(s.bottom) - top) };
+    const wa = screen.getDisplayMatching(probe).workArea;
+    const minX = left;
+    const maxX = Math.max(left, right - W);
+    return { W, H, wa, groundY: top - H, minX, maxX, surface: s };
+  }
+  return desktopGround(pet);
+}
+
+function surfaceKey(pet) {
+  const s = pet && pet.state && pet.state.surface;
+  if (!s) return 'ground';
+  return 'window:' + (s.hwnd || 'test');
+}
+
+/* ---- standing on other windows (v1.17.0) ---------------------------------
+   A tiny hidden PowerShell helper (assets/window-helper.ps1) tells us which
+   top-level window sits under the cursor when a pixel companion is dropped,
+   and keeps us posted about that window's position while she stands on its
+   tab / title bar. Only one helper runs, and only while pixel mode is on. */
+let winHelper = null;
+let winHelperReady = null;
+let winHelperReadyFlag = false;
+let winHelperPending = [];
+let winHelperBuf = '';
+let winHelperBrokenUntil = 0;
+let surfacePollBusy = false;
+
+function stopWindowHelper() {
+  const h = winHelper;
+  winHelper = null;
+  winHelperReady = null;
+  winHelperReadyFlag = false;
+  winHelperBuf = '';
+  const pend = winHelperPending;
+  winHelperPending = [];
+  for (const e of pend) { clearTimeout(e.timer); try { e.resolve(null); } catch (err) { /* ignore */ } }
+  if (h) { try { h.stdin.write('QUIT\n'); } catch (e) { /* ignore */ } try { h.kill(); } catch (e) { /* ignore */ } }
+}
+
+function ensureWindowHelper() {
+  if (process.platform !== 'win32') return Promise.resolve(null);
+  if (SMOKE) return Promise.resolve(null);   // the self-test drives window standing through a synthetic hook instead
+  if (winHelper && winHelperReady) return winHelperReady;
+  if (Date.now() < winHelperBrokenUntil) return Promise.resolve(null);
+  const scriptPath = path.join(ROOT, 'assets', 'window-helper.ps1');
+  if (!fs.existsSync(scriptPath)) { winHelperBrokenUntil = Date.now() + 60000; return Promise.resolve(null); }
+  let resolveReady;
+  winHelperReady = new Promise((res) => { resolveReady = res; });
+  winHelperReadyFlag = false;
+  winHelperBuf = '';
+  let h;
+  try {
+    h = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath], {
+      windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    winHelperReady = null; winHelperBrokenUntil = Date.now() + 10000; resolveReady(null);
+    return Promise.resolve(null);
+  }
+  winHelper = h;
+  const dead = () => {
+    if (winHelper !== h) return;
+    winHelper = null; winHelperReady = null; winHelperReadyFlag = false;
+    const pend = winHelperPending; winHelperPending = [];
+    for (const e of pend) { clearTimeout(e.timer); try { e.resolve(null); } catch (err2) { /* ignore */ } }
+    try { resolveReady(null); } catch (err2) { /* ignore */ }
+  };
+  h.on('error', () => { winHelperBrokenUntil = Date.now() + 10000; dead(); });
+  h.on('exit', dead);
+  if (h.stderr) h.stderr.on('data', () => { /* ignore */ });
+  if (h.stdin) h.stdin.on('error', () => { /* ignore */ });
+  if (h.stdout) {
+    h.stdout.setEncoding('utf8');
+    h.stdout.on('data', (chunk) => {
+      if (winHelper !== h) return;
+      winHelperBuf += chunk;
+      let idx;
+      while ((idx = winHelperBuf.indexOf('\n')) >= 0) {
+        const line = winHelperBuf.slice(0, idx).trim();
+        winHelperBuf = winHelperBuf.slice(idx + 1);
+        if (!line) continue;
+        let msg = null;
+        try { msg = JSON.parse(line); } catch (err) { continue; }
+        if (msg && msg.ready !== undefined) {
+          if (msg.ready) { winHelperReadyFlag = true; try { resolveReady(h); } catch (err) { /* ignore */ } }
+          else { winHelperBrokenUntil = Date.now() + 60000; dead(); }
+          continue;
+        }
+        const entry = winHelperPending.shift();
+        if (entry) { clearTimeout(entry.timer); try { entry.resolve(msg); } catch (err) { /* ignore */ } }
+      }
+    });
+  }
+  setTimeout(() => {
+    if (winHelper === h && !winHelperReadyFlag) { winHelperBrokenUntil = Date.now() + 15000; dead(); try { h.kill(); } catch (e) { /* ignore */ } }
+  }, 6000);
+  return winHelperReady;
+}
+
+function helperRequest(cmd, timeoutMs) {
+  return ensureWindowHelper().then((h) => {
+    if (!h || winHelper !== h) return null;
+    return new Promise((resolve) => {
+      const entry = {
+        resolve,
+        timer: setTimeout(() => {
+          const i = winHelperPending.indexOf(entry);
+          if (i >= 0) winHelperPending.splice(i, 1);
+          try { resolve(null); } catch (e) { /* ignore */ }
+          // a silent helper would desync the reply queue — restart it later
+          if (winHelper) {
+            winHelperBrokenUntil = Date.now() + 8000;
+            const cur = winHelper;
+            stopWindowHelper();
+            try { cur.kill(); } catch (e) { /* ignore */ }
+          }
+        }, timeoutMs || 1300),
+      };
+      winHelperPending.push(entry);
+      try { h.stdin.write(cmd + '\n'); } catch (err) {
+        const j = winHelperPending.indexOf(entry);
+        if (j >= 0) winHelperPending.splice(j, 1);
+        clearTimeout(entry.timer);
+        resolve(null);
+      }
+    });
+  });
+}
+
+function rectPhysToDip(r) {
+  let p1 = { x: r.left, y: r.top }, p2 = { x: r.right, y: r.bottom };
+  try {
+    if (typeof screen.screenToDipPoint === 'function') {
+      p1 = screen.screenToDipPoint({ x: r.left, y: r.top });
+      p2 = screen.screenToDipPoint({ x: r.right, y: r.bottom });
+    }
+  } catch (e) { /* assume 100% scaling */ }
+  return { left: p1.x, top: p1.y, right: p2.x, bottom: p2.y };
+}
+
+function dipToScreenPoint(p) {
+  try {
+    if (typeof screen.dipToScreenPoint === 'function') return screen.dipToScreenPoint(p);
+  } catch (e) { /* assume 100% scaling */ }
+  return p;
+}
+
+// Look up the topmost visible window under the cursor (physical pixels in the
+// helper; DIPs here for Electron). Returns null when the cursor is over the
+// desktop, the taskbar, our own pet windows, or a window with no room above.
+function findWindowAtCursor() {
+  const cur = screen.getCursorScreenPoint();
+  const phys = dipToScreenPoint(cur);
+  return helperRequest('AT ' + Math.round(phys.x) + ' ' + Math.round(phys.y) + ' ' + process.pid, 1000).then((msg) => {
+    if (!msg || !msg.ok) return null;
+    const r = rectPhysToDip(msg);
+    const left = Math.round(r.left), top = Math.round(r.top), right = Math.round(r.right), bottom = Math.round(r.bottom);
+    const W = SIZES.pixel.width, H = SIZES.pixel.height;
+    if (right - left < Math.round(W * 0.6) || bottom - top < 80) return null;
+    // If the window is flush with the top of its display (maximized, for
+    // example) there is no room above it for her, so don't perch there.
+    const probe = { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
+    const disp = screen.getDisplayMatching(probe);
+    if (top - H < disp.bounds.y) return null;
+    return { hwnd: msg.hwnd, left, top, right, bottom, title: String(msg.title || '').slice(0, 120), cls: String(msg.cls || '').slice(0, 80) };
+  }).catch(() => null);
+}
+
+// Put her onto a window's top edge (tab / title bar): snap her feet to it and
+// keep her inside the window horizontally. Also used by the pixel-perch-test hook.
+function attachSurface(pet, rect, opts = {}) {
+  if (!petActive(pet)) return false;
+  const st = pet.state;
+  const W = SIZES.pixel.width, H = SIZES.pixel.height;
+  const left = Math.round(Number(rect.left) || 0), top = Math.round(Number(rect.top) || 0);
+  const right = Math.round(Number.isFinite(Number(rect.right)) ? Number(rect.right) : left + W);
+  const bottom = Math.round(Number.isFinite(Number(rect.bottom)) ? Number(rect.bottom) : top + 400);
+  if (st.sleeping) wakePixel(pet);
+  st.surface = {
+    hwnd: Number(rect.hwnd) || 0, fake: !!rect.fake,
+    left, top, right, bottom,
+    title: String(rect.title || '').slice(0, 120), cls: String(rect.cls || '').slice(0, 80),
+  };
+  const minX = left, maxX = Math.max(left, right - W);
+  const wantX = opts.centerOnX != null ? Math.round(opts.centerOnX) - W / 2 : st.x;
+  st.x = clampNum(Math.round(wantX), minX, maxX);
+  st.y = top - H;
+  st.mode = 'idle'; st.vy = 0; st.walking = false; st.walkGoal = ''; st.targetX = st.x;
+  const now = Date.now();
+  st.holdUntil = Math.max(st.holdUntil, now + 500);
+  st.nextAt = now + 1800 + Math.random() * 1600;
+  st.sleepAt = now + PIXEL_NAP_MS;
+  movePixelWin(pet, st.x, st.y);
+  pixelNotifyWalk(pet);
+  petSend(pet, 'pixel-land');
+  petSend(pet, 'pixel-perch', { on: true, title: st.surface.title });
+  if (!pet.buddy) saveWinState();
+  return true;
+}
+
+// Start falling towards the desktop ground (or to a newly cleared ground).
+function startPixelFall(pet) {
+  const st = pet && pet.state;
+  if (!st) return;
+  st.mode = 'fall'; st.vy = 0; st.walking = false; st.walkGoal = '';
+  st.holdUntil = 0;
+  petSend(pet, 'pixel-fall');
+}
+
+// Remove the window she was standing on. By default she drops to the desktop;
+// opts.noFall is for picking her up (drag) or opening the mini chat instead.
+function clearSurface(pet, opts = {}) {
+  const st = pet && pet.state;
+  if (!st || !st.surface) return false;
+  st.surface = null;
+  petSend(pet, 'pixel-perch', { on: false });
+  if (!opts.noFall && (pet.buddy || winState.pixel) && petActive(pet) && st.mode !== 'drag' && !st.chatOpen) {
+    if (st.sleeping) { st.sleeping = false; petSend(pet, 'pixel-sleep', { sleeping: false, woke: false }); }
+    startPixelFall(pet);
+  }
+  return true;
+}
+
+// A followed window moved/resized: carry her along to its new top edge.
+function applySurfaceRect(pet, r) {
+  const st = pet && pet.state;
+  if (!st || !st.surface) return;
+  const s = st.surface;
+  const W = SIZES.pixel.width, H = SIZES.pixel.height;
+  const nleft = Math.round(r.left), ntop = Math.round(r.top), nright = Math.round(r.right), nbottom = Math.round(r.bottom);
+  const probe = { x: nleft, y: ntop, width: Math.max(1, nright - nleft), height: Math.max(1, nbottom - ntop) };
+  const disp = screen.getDisplayMatching(probe);
+  if (nright - nleft < Math.round(W * 0.6) || nbottom - ntop < 40 || ntop - H < disp.bounds.y) {
+    // window maximized / moved flush to the top of the screen / shrank away
+    clearSurface(pet, { gone: true });
+    return;
+  }
+  const dx = nleft - s.left, dy = ntop - s.top;
+  if (!dx && !dy && nright === s.right && nbottom === s.bottom) return;
+  s.left = nleft; s.top = ntop; s.right = nright; s.bottom = nbottom;
+  if (st.mode === 'drag' || st.chatOpen) return;
+  const minX = nleft, maxX = Math.max(nleft, nright - W);
+  st.x = clampNum(st.x + dx, minX, maxX);
+  st.targetX = clampNum((st.targetX || st.x) + dx, minX, maxX);
+  st.y = ntop - H;
+  movePixelWin(pet, Math.round(st.x), Math.round(st.y));
+}
+
+function pollPerchedWindows() {
+  if (SMOKE) return;
+  const pets = [];
+  for (const p of [primaryPet, buddyPet]) {
+    if (p && petActive(p) && p.state.surface && !p.state.surface.fake && p.state.surface.hwnd) pets.push(p);
+  }
+  if (!pets.length) return;
+  if (!winHelperReadyFlag) { ensureWindowHelper(); return; }
+  if (surfacePollBusy) return;
+  const ids = [];
+  for (const p of pets) if (!ids.includes(p.state.surface.hwnd)) ids.push(p.state.surface.hwnd);
+  surfacePollBusy = true;
+  helperRequest('RECTS ' + ids.join(','), 1300).then((msg) => {
+    surfacePollBusy = false;
+    if (!msg || !msg.ok || !Array.isArray(msg.windows)) return;
+    const map = {};
+    for (const w of msg.windows) map[w.hwnd] = w;
+    for (const pet of [primaryPet, buddyPet]) {
+      if (!pet || !petActive(pet)) continue;
+      const s = pet.state.surface;
+      if (!s || s.fake || !s.hwnd) continue;
+      const w = map[s.hwnd];
+      if (!pet.state.surface || pet.state.surface.hwnd !== s.hwnd) continue;
+      if (!w || !w.exists || !w.visible) { clearSurface(pet, { gone: true }); continue; }
+      const rd = rectPhysToDip(w);
+      if (rd.right - rd.left < 60 || rd.bottom - rd.top < 40) { clearSurface(pet, { gone: true }); continue; }
+      applySurfaceRect(pet, rd);
+    }
+  }).catch(() => { surfacePollBusy = false; });
+}
+setInterval(pollPerchedWindows, 220);
 
 // Wake her from the nap (if she was asleep) and let her stroll again soon.
 function wakePixel(pet) {
@@ -816,6 +1173,9 @@ function setPixelChat(pet, open) {
   const now = Date.now();
   if (open) {
     if (st.mode === 'drag') return;
+    // the mini chat always opens above her on the taskbar ground: if she was
+    // perched on a window, step down to the desktop first
+    if (st.surface) { clearSurface(pet, { noFall: true }); }
     st.chatOpen = true;
     st.walking = false;
     st.walkGoal = '';
@@ -865,6 +1225,7 @@ function startPixelLoop(pet) {
   st.chatOpen = false;
   st.walkGoal = ''; st.pullAt = 0; st.pullUntilMain = 0;
   st.shelfX = null; st.shelfNear = false;
+  st.surface = null; st.dropToken++;
   st.timer = setInterval(() => pixelTick(pet), 16);
 }
 
@@ -878,11 +1239,13 @@ function stopPixelLoop(pet) {
   st.sleeping = false;
   st.chatOpen = false;
   st.walkGoal = '';
+  st.surface = null;
+  st.dropToken++;
 }
 
 function pixelUpdateShelfNear(pet) {
   const st = pet.state;
-  const near = !!(shelfWin && !shelfWin.isDestroyed() && shelfOwner === pet && st.shelfX != null && Math.abs(st.x - st.shelfX) <= 4);
+  const near = !!(shelfWin && !shelfWin.isDestroyed() && shelfOwner === pet && st.shelfX != null && !st.surface && Math.abs(st.x - st.shelfX) <= 4);
   if (near !== !!st.shelfNear) {
     st.shelfNear = near;
     petSend(pet, 'pixel-at-shelf', { on: near });
@@ -894,7 +1257,7 @@ function pixelUpdateShelfNear(pet) {
 function petReachedShelf(pet) {
   const st = pet.state;
   const now = Date.now();
-  if (!shelfWin || shelfWin.isDestroyed() || shelfOwner !== pet || st.shelfX == null) return;
+  if (!shelfWin || shelfWin.isDestroyed() || shelfOwner !== pet || st.shelfX == null || st.surface) return;
   if (now < st.pullUntilMain) return;
   const g = pixelGround(pet);
   st.x = clampNum(Math.round(st.shelfX), g.minX, g.maxX);
@@ -917,7 +1280,7 @@ function petReachedShelf(pet) {
 // Walk Claude over to her shelf; once she reaches it petTick triggers the pull.
 function shelfPullJourney(pet) {
   const st = pet.state;
-  if (!shelfWin || shelfWin.isDestroyed() || shelfOwner !== pet || st.shelfX == null) { st.walkGoal = ''; return false; }
+  if (!shelfWin || shelfWin.isDestroyed() || shelfOwner !== pet || st.shelfX == null || st.surface) { st.walkGoal = ''; return false; }
   const g = pixelGround(pet);
   const sx = clampNum(Math.round(st.shelfX), g.minX, g.maxX);
   if (Math.abs(st.x - sx) <= 4) {
@@ -943,7 +1306,7 @@ function requestShelfPull(pet) {
   if (!pet || pet.id !== 'claude' || !petActive(pet)) return false;
   const st = pet.state;
   const now = Date.now();
-  if (!shelfWin || shelfWin.isDestroyed() || shelfOwner !== pet || st.shelfX == null) return false;
+  if (!shelfWin || shelfWin.isDestroyed() || shelfOwner !== pet || st.shelfX == null || st.surface) return false;
   if (st.chatOpen || st.mode !== 'idle' || now < st.pullUntilMain) return false;
   st.pullAt = 0;
   st.sleeping = false;
@@ -1030,7 +1393,7 @@ function pixelTick(pet) {
     return;
   }
   if (now < st.holdUntil) return;
-  const shelfReady = pet.id === 'claude' && shelfWin && !shelfWin.isDestroyed() && shelfOwner === pet && st.shelfX != null;
+  const shelfReady = pet.id === 'claude' && !st.surface && shelfWin && !shelfWin.isDestroyed() && shelfOwner === pet && st.shelfX != null;
 
   // Claude's bookshelf routine: when it is time for a new book she walks to the
   // shelf (which stays put where it was spawned) and then pulls one out.
@@ -1101,6 +1464,7 @@ function setPixel(on) {
     win.setBounds({ x, y, width: size.width, height: size.height });
     startPixelLoop(primaryPet);
     pixelNotifyWalk(primaryPet);
+    ensureWindowHelper();   // warm up the window probe so the first drop onto a tab is instant
   } else {
     const wasChat = PIXEL.chatOpen;
     PIXEL.chatOpen = false;
@@ -1109,6 +1473,7 @@ function setPixel(on) {
     dismissBuddy();
     closeShelfFor(null);
     stopDuoChat(true);
+    stopWindowHelper();
     if (wasChat) restorePixelBounds(primaryPet);
     winState.pixel = false;
     try { win.setIgnoreMouseEvents(false); } catch (e) { /* ignore */ }
@@ -1185,7 +1550,7 @@ function openShelfFor(pet) {
   if (!pet || pet.id !== 'claude' || !petActive(pet)) return;
   const st = pet.state;
   if (st.shelfX == null) {
-    const g = pixelGround(pet);
+    const g = desktopGround(pet);
     st.shelfX = clampNum(Math.round(st.x), g.minX, g.maxX);
   }
   st.props.bookshelf = true;
@@ -1194,7 +1559,7 @@ function openShelfFor(pet) {
     pixelUpdateShelfNear(pet);
     return;
   }
-  const g = pixelGround(pet);
+  const g = desktopGround(pet);
   shelfOwner = pet;
   shelfWin = new BrowserWindow({
     x: Math.round(st.shelfX), y: g.groundY, width: SIZES.pixel.width, height: SIZES.pixel.height,
@@ -1309,6 +1674,9 @@ function petForChar(id) {
 function duoPair() {
   if (!winState.pixel || !buddyPet || !petActive(buddyPet) || !petActive(primaryPet)) return null;
   if (primaryPet.id === buddyPet.id) return null;
+  // they only chat when they are on the same level: both on the taskbar, or
+  // both standing on the same window
+  if (surfaceKey(primaryPet) !== surfaceKey(buddyPet)) return null;
   return [primaryPet, buddyPet];
 }
 function chooseDuoTalk() {
@@ -1521,6 +1889,10 @@ function createWindow() {
   loadWinState();
   if (process.argv.includes('--compact')) { winState.compact = true; winState.pixel = false; }
   if (process.argv.includes('--pixel')) { winState.pixel = true; winState.compact = false; }
+  // signed-in launch: always spawn as pixel pets with a special greeting, even
+  // if the last session ended in the full panel
+  startupLaunch = STARTUP_ARG;
+  if (startupLaunch) { winState.pixel = true; winState.compact = false; }
   const mode = modeKey();
   const bounds = computeBounds(mode);
 
@@ -1562,7 +1934,10 @@ function createWindow() {
   if (winState.pixel) win.setIgnoreMouseEvents(true, { forward: true });
 
   win.loadFile(path.join(ROOT, 'index.html'));
-  if (winState.pixel) startPixelLoop(primaryPet);
+  if (winState.pixel) {
+    startPixelLoop(primaryPet);
+    if (!SMOKE) setTimeout(() => { if (winState.pixel) ensureWindowHelper(); }, 400);
+  }
 
   // The renderer calls `moe:ready` once it has applied the saved layout
   // (pixel pet / compact / full panel), so the window appears in the right
@@ -1572,11 +1947,15 @@ function createWindow() {
     if (win && !win.isDestroyed() && !win.isVisible()) { win.show(); refreshTray(); }
   }, 3000);
 
-  win.on('show', refreshTray);
+  win.on('show', () => {
+    if (winState.pixel) ensureWindowHelper();
+    refreshTray();
+  });
   win.on('hide', () => {
     dismissBuddy();
     closeShelfFor(null);
     stopDuoChat(true);
+    if (!SMOKE) stopWindowHelper();
     refreshTray();
   });
   win.on('moved', () => {
@@ -1643,8 +2022,16 @@ ipcMain.on('moe:set-pixel', (_e, on) => setPixel(!!on));
 
 ipcMain.handle('moe:get-mode', (e) => {
   const pet = petOfEvent(e);
-  if (pet && pet.buddy) return { compact: false, pixel: true, alwaysOnTop: winState.alwaysOnTop };
-  return { compact: winState.compact, pixel: winState.pixel, alwaysOnTop: winState.alwaysOnTop };
+  if (pet && pet.buddy) return { compact: false, pixel: true, alwaysOnTop: winState.alwaysOnTop, startup: false };
+  return { compact: winState.compact, pixel: winState.pixel, alwaysOnTop: winState.alwaysOnTop, startup: startupLaunch };
+});
+
+// ---- launch at startup (starts in pixel mode when signing in to Windows)
+ipcMain.handle('moe:get-launch-startup', () => getLaunchStartupState());
+ipcMain.handle('moe:set-launch-startup', (_e, on) => {
+  const res = applyLaunchAtStartup(!!on);
+  if (!SMOKE) refreshTray();
+  return res;
 });
 
 // pause the stroll while she says something / gets picked up
@@ -1781,10 +2168,9 @@ ipcMain.on('moe:pixel-walk', (e, dir, dist, speed) => {
   const st = pet.state;
   if (st.sleeping) { st.sleeping = false; st.sleepAt = Date.now() + PIXEL_NAP_MS; petSend(pet, 'pixel-sleep', { sleeping: false, woke: false }); }
   const W = SIZES.pixel.width, H = SIZES.pixel.height;
-  const probe = { x: Math.round(st.x), y: Math.round(st.y), width: W, height: H };
-  const wa = screen.getDisplayMatching(probe).workArea;
+  const g = pixelGround(pet);
   const d = dir === -1 ? -1 : 1;
-  const room = d > 0 ? (wa.x + wa.width - W) - st.x : st.x - wa.x;
+  const room = d > 0 ? g.maxX - st.x : st.x - g.minX;
   const distance = Math.min(Math.max(Number(dist) || 100, 8), Math.max(0, room));
   if (distance < 4) return;
   st.dir = d;
@@ -1802,6 +2188,8 @@ ipcMain.on('moe:pixel-drop', (e, dy) => {
   const pet = petOfEvent(e);
   if (!petActive(pet) || pet.state.chatOpen) return;
   const st = pet.state;
+  if (st.surface) clearSurface(pet, { noFall: true });
+  st.dropToken++;
   const W = SIZES.pixel.width, H = SIZES.pixel.height;
   const probe = { x: Math.round(st.x), y: Math.round(st.y), width: W, height: H };
   const wa = screen.getDisplayMatching(probe).workArea;
@@ -1816,7 +2204,35 @@ ipcMain.on('moe:pixel-drop', (e, dy) => {
   st.x = clampNum(st.x, wa.x, wa.x + wa.width - W);
   movePixelWin(pet, st.x, st.y);
   st.mode = 'fall';
+  petSend(pet, 'pixel-fall');
   pixelNotifyWalk(pet);
+});
+
+// test hook: place/update/remove a synthetic "open window" surface under her
+// (used by the self-test so it never has to poke at real desktop windows).
+// { on:true, left, top, right, bottom, title }  |  { on:false }
+ipcMain.on('moe:pixel-perch-test', (e, arg) => {
+  const pet = petOfEvent(e);
+  if (!petActive(pet)) return;
+  const a = arg && typeof arg === 'object' ? arg : {};
+  const st = pet.state;
+  if (!a.on) {
+    if (st.surface) clearSurface(pet, { gone: true });
+    return;
+  }
+  const rect = {
+    fake: true, hwnd: 0,
+    left: Number(a.left) || 0, top: Number(a.top) || 0,
+    right: Number.isFinite(Number(a.right)) ? Number(a.right) : (Number(a.left) || 0) + 320,
+    bottom: Number.isFinite(Number(a.bottom)) ? Number(a.bottom) : (Number(a.top) || 0) + 420,
+    title: a.title || 'Test tab', cls: 'MockTab',
+  };
+  st.dropToken++;
+  if (st.surface && st.surface.fake) {
+    applySurfaceRect(pet, rect);
+  } else {
+    attachSurface(pet, rect);
+  }
 });
 
 ipcMain.on('moe:set-top', (_e, on) => {
@@ -1855,10 +2271,14 @@ ipcMain.on('moe:drag-start', (e, shiftX, shiftY) => {
   const sy = Number.isFinite(shiftY) ? shiftY : 0;
   drag = { dx: p.x - b.x - sx, dy: p.y - b.y - sy, pet };
   if (isPixel) {
+    // picked up from a window? let go of that surface while she is carried
+    if (st.surface) clearSurface(pet, { noFall: true });
+    st.dropToken++;
     st.mode = 'drag'; st.walking = false; st.walkGoal = ''; st.vy = 0;
     st.x = b.x; st.y = b.y;
     pixelTouch(pet);
     pixelNotifyWalk(pet);
+    ensureWindowHelper();   // start warming the probe while she is being carried
   }
   if (!pet.buddy) winState.positions[modeKey()] = { x: b.x, y: b.y };
 });
@@ -1886,14 +2306,25 @@ ipcMain.on('moe:drag-end', () => {
   drag = null;
   if (!pet || !pet.win || pet.win.isDestroyed()) return;
   if ((pet.buddy || winState.pixel) && petActive(pet)) {
-    // dropped: gravity takes over in pixelTick until she lands on the ground
     const b = pet.win.getBounds();
     const st = pet.state;
     st.x = b.x; st.y = b.y; st.vy = 0;
     movePixelWin(pet, st.x, st.y);
-    st.mode = 'fall';
     st.walking = false;
     st.walkGoal = '';
+    const token = ++st.dropToken;
+    if (winHelperReadyFlag) {
+      // dropped over an open window (a browser tab / title bar)? Set her down
+      // on its top edge; otherwise gravity pulls her to the desktop ground.
+      st.mode = 'drag';   // hold her in place for the few ms the probe takes
+      findWindowAtCursor().then((hit) => {
+        if (!petActive(pet) || st.dropToken !== token || st.mode !== 'drag' || st.chatOpen) return;
+        if (hit) attachSurface(pet, hit);
+        else startPixelFall(pet);
+      });
+    } else {
+      startPixelFall(pet);
+    }
   }
   if (!pet.buddy) saveWinState();
 });
@@ -2528,6 +2959,7 @@ async function runSmoke() {
         lines: window.Moe.pixelLines.length,
       };
     })()`);
+    const pxLaunch = await js(`(() => { const s = window.Moe.pixelState(); return { launchWave: s.launchWave, armUp: s.armUp, waveOff: s.waveOff, character: s.character }; })()`);
     const pxStart = win.getBounds();
     const pxWa = screen.getDisplayMatching(pxStart).workArea;
     const pxGroundY = pxWa.y + pxWa.height - pxStart.height;
@@ -3490,6 +3922,120 @@ async function runSmoke() {
 
     pxMenu.backMoe = pxBackMoe;
 
+    // ---- v1.17.0: standing on an open window (tab / title bar). Uses the
+    // synthetic window hook so the self-test never pokes at real desktop windows:
+    // dropped onto it, walks only along its top edge, rides along when it
+    // moves, and falls back to the taskbar when it closes.
+    const pxPerch = await (async () => {
+      const out = {};
+      const before = win.getBounds();
+      const wa = screen.getDisplayMatching(before).workArea;
+      const winW = 380;
+      const left = clampNum(before.x - 140, wa.x, wa.x + wa.width - winW);
+      const top = Math.max(wa.y + 260, wa.y + Math.round(wa.height * 0.24));
+      const r1 = { left, top, right: left + winW, bottom: Math.min(wa.y + wa.height - 30, top + 430), title: 'Test tab' };
+      out.window = r1;
+      await js(`window.desktop.pixelPerchTest({ on:true, left:${r1.left}, top:${r1.top}, right:${r1.right}, bottom:${r1.bottom}, title:'Test tab' }); true`);
+      await sleep(520);
+      out.landed = win.getBounds();
+      out.landedOnTab = Math.abs(out.landed.y - (r1.top - 236)) <= 1 && out.landed.x >= r1.left - 1 && out.landed.x + 144 <= r1.right + 1;
+      out.landedState = await js(`(() => { const s = window.Moe.pixelState(); return { perched: s.perched, perchTitle: s.perchTitle, bubble: s.bubble, bubbleText: s.bubbleText, lineOk: window.Moe.pixelPerchLines.includes(s.bubbleText), armUp: s.armUp }; })()`);
+      await capture('28-pixel-perch.png');
+      // walks along the tab bar, never off the window
+      await js(`window.Moe.pixelWalk(-1, 500, 300); true`);
+      await sleep(1100);
+      out.walkLeft = win.getBounds();
+      out.staysOnLeftEdge = out.walkLeft.x >= r1.left - 1 && out.walkLeft.x <= r1.left + 2 && Math.abs(out.walkLeft.y - (r1.top - 236)) <= 1;
+      await js(`window.Moe.pixelWalk(1, 600, 300); true`);
+      await sleep(1100);
+      out.walkRight = win.getBounds();
+      out.staysOnRightEdge = out.walkRight.x + 144 <= r1.right + 1 && out.walkRight.x + 144 >= r1.right - 2 && Math.abs(out.walkRight.y - (r1.top - 236)) <= 1;
+      // the window moves: she rides along with it
+      const dx = 36, dy = 24;
+      const r2 = { left: r1.left + dx, top: r1.top + dy, right: r1.right + dx, bottom: r1.bottom + dy, title: 'Test tab' };
+      await js(`window.desktop.pixelPerchTest({ on:true, left:${r2.left}, top:${r2.top}, right:${r2.right}, bottom:${r2.bottom}, title:'Test tab' }); true`);
+      await sleep(260);
+      out.moved = win.getBounds();
+      out.followedWindow = Math.abs((out.moved.x - out.walkRight.x) - dx) <= 1 && Math.abs(out.moved.y - (r2.top - 236)) <= 1;
+      // window closed / minimized: she drops back to the taskbar and lands
+      await js(`window.desktop.pixelPerchTest({ on:false }); true`);
+      let fell = false;
+      for (let i = 0; i < 45 && !fell; i++) {
+        await sleep(100);
+        const b = win.getBounds();
+        fell = Math.abs(b.y - pxGroundY) <= 1;
+      }
+      out.fallen = win.getBounds();
+      out.fellToGround = fell && Math.abs(out.fallen.y - pxGroundY) <= 1;
+      await sleep(250);
+      out.afterFall = await js(`(() => { const s = window.Moe.pixelState(); return { perched: s.perched, perchTitle: s.perchTitle, falling: s.falling }; })()`);
+      return out;
+    })();
+
+    // ---- v1.17.0: launch wave (both companions) + startup greeting animation
+    const pxGreet = await (async () => {
+      const out = {};
+      await js(`window.Moe.pixelLaunchWave(); true`);
+      await sleep(220);
+      out.moeWave = await js(`(() => { const s = window.Moe.pixelState(); return { character: s.character, launchWave: s.launchWave, armUp: s.armUp, waveOff: s.waveOff }; })()`);
+      await capture('29-pixel-wave.png');
+      await js(`window.Moe.pixelStartup(); true`);
+      await sleep(420);
+      out.moeGreetEarly = await js(`(() => {
+        const s = window.Moe.pixelState();
+        const cv = document.querySelector('#pixelCanvas');
+        const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        let gold = 0, pink = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 200) continue;
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          if (r > 230 && g > 180 && b < 160) gold++;
+          if (r > 240 && g > 130 && g < 200 && b > 150 && b < 215) pink++;
+        }
+        return { greeting: s.greeting, greetT: s.greetT, armUp: s.armUp, bubble: s.bubbleText,
+          lineOk: window.Moe.pixelStartupLines.includes(s.bubbleText), gold, pink };
+      })()`);
+      await capture('30-pixel-startup-greeting.png');
+      out.moeGreet = await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const arms = new Set(); const bubbles = new Set(); let ended = false;
+        const t0 = performance.now();
+        while (performance.now() - t0 < 3800) {
+          const s = window.Moe.pixelState();
+          if (s.greeting) { arms.add(s.armUp); if (s.bubble) bubbles.add(s.bubbleText); }
+          else if (performance.now() - t0 > 500) { ended = true; break; }
+          await wait(55);
+        }
+        const s = window.Moe.pixelState();
+        return { arms: Array.from(arms), bubbles: Array.from(bubbles), ended, finalGreeting: s.greeting, finalArmUp: s.armUp };
+      })()`);
+      // Claude: wave + her own startup greeting (different line pool)
+      await js(`window.Moe.setCharacter('claude'); true`);
+      await sleep(280);
+      await js(`window.Moe.pixelLaunchWave(); true`);
+      await sleep(220);
+      out.claudeWave = await js(`(() => { const s = window.Moe.pixelState(); return { character: s.character, launchWave: s.launchWave, armUp: s.armUp, waveOff: s.waveOff }; })()`);
+      await js(`window.Moe.pixelStartup(); true`);
+      await sleep(380);
+      out.claudeGreetEarly = await js(`(() => { const s = window.Moe.pixelState(); return { character: s.character, greeting: s.greeting, greetT: s.greetT, armUp: s.armUp, bubble: s.bubbleText, lineOk: window.Moe.pixelStartupLines.includes(s.bubbleText) }; })()`);
+      await capture('31-pixel-claude-greeting.png');
+      out.claudeGreet = await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const arms = new Set(); let ended = false;
+        const t0 = performance.now();
+        while (performance.now() - t0 < 3800) {
+          const s = window.Moe.pixelState();
+          if (s.greeting) arms.add(s.armUp);
+          else if (performance.now() - t0 > 500) { ended = true; break; }
+          await wait(55);
+        }
+        return { arms: Array.from(arms), ended };
+      })()`);
+      await js(`window.Moe.setCharacter('moe'); true`);
+      await sleep(300);
+      return out;
+    })();
+
     // back to the full panel
     await js(`window.Moe.applyPixel(false, {silent:true}); true`);
     await sleep(700);
@@ -3515,6 +4061,9 @@ async function runSmoke() {
       chatClosed: pxChatClosed,
       outfits: pxOutfits,
       menu: pxMenu,
+      launchWave: pxLaunch,
+      perch: pxPerch,
+      greet: pxGreet,
       exit: { bounds: win.getBounds(), info: pxExitInfo },
     });
 
@@ -3565,6 +4114,53 @@ async function runSmoke() {
     closeInfo.bounds = win.getBounds();
     steps.push({ step: 'close-prompt', info: closeInfo });
 
+    // --- v1.17.0: "Launch at startup" setting — Settings row, persisted in
+    // window-state (smoke simulates the Windows login item, never registers one)
+    await js(`document.querySelector('#btnSettings').click(); true`);
+    await sleep(480);
+    const launchBefore = await js(`(async () => {
+      const seg = document.querySelector('#setStartup');
+      let state = null;
+      try { state = await window.Moe.getLaunchAtStartup(); } catch (e) { state = { error: String(e) }; }
+      return {
+        rowShown: !!seg,
+        label: seg && seg.previousElementSibling ? seg.previousElementSibling.querySelector('strong').textContent : '',
+        desc: seg && seg.previousElementSibling ? seg.previousElementSibling.querySelector('span').textContent : '',
+        onClass: !!(seg && seg.querySelector('button[data-v="on"]').classList.contains('on')),
+        offClass: !!(seg && seg.querySelector('button[data-v="off"]').classList.contains('on')),
+        state,
+      };
+    })()`);
+    await js(`document.querySelector('#setStartup button[data-v="on"]').click(); true`);
+    await sleep(450);
+    const launchOn = await js(`(async () => {
+      const seg = document.querySelector('#setStartup');
+      const res = await window.desktop.getLaunchAtStartup();
+      return { res, onClass: seg.querySelector('button[data-v="on"]').classList.contains('on'), offClass: seg.querySelector('button[data-v="off"]').classList.contains('on'), toast: document.querySelector('#toast').textContent };
+    })()`);
+    const launchStateOn = fs.existsSync(statePath()) ? JSON.parse(fs.readFileSync(statePath(), 'utf8')) : null;
+    await js(`document.querySelector('#setStartup button[data-v="off"]').click(); true`);
+    await sleep(450);
+    const launchOff = await js(`(async () => {
+      const seg = document.querySelector('#setStartup');
+      const res = await window.desktop.getLaunchAtStartup();
+      return { res, onClass: seg.querySelector('button[data-v="on"]').classList.contains('on'), offClass: seg.querySelector('button[data-v="off"]').classList.contains('on'), toast: document.querySelector('#toast').textContent };
+    })()`);
+    const launchStateOff = fs.existsSync(statePath()) ? JSON.parse(fs.readFileSync(statePath(), 'utf8')) : null;
+    await sleep(250);
+    await capture('32-settings-startup.png');
+    const launchModalClosed = await js(`(() => { document.querySelector('#btnSettingsDone').click(); return document.querySelector('#settingsModal').hidden; })()`);
+    await sleep(300);
+    steps.push({
+      step: 'launch-at-startup',
+      before: launchBefore,
+      on: launchOn,
+      onStored: launchStateOn ? launchStateOn.launchAtStartup : null,
+      off: launchOff,
+      offStored: launchStateOff ? launchStateOff.launchAtStartup : null,
+      modalClosed: launchModalClosed,
+    });
+
     // --- hide / show via tray-equivalent window API
     win.hide();
     await sleep(250);
@@ -3609,5 +4205,5 @@ if (!gotLock) {
     if (quitting) app.quit();
   });
 
-  app.on('before-quit', () => { quitting = true; saveWinState(); });
+  app.on('before-quit', () => { quitting = true; stopWindowHelper(); saveWinState(); });
 }

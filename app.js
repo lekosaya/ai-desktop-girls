@@ -33,7 +33,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.16.0';
+  const APP_VERSION = '1.17.0';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -231,7 +231,7 @@
       closeModal: $('#closeModal'), btnCloseX: $('#btnCloseX'), btnCloseTray: $('#btnCloseTray'),
       btnCloseQuit: $('#btnCloseQuit'), btnCloseCancel: $('#btnCloseCancel'),
       segTheme: $('#setTheme'), segSize: $('#setSize'), segSound: $('#setSound'),
-      segTop: $('#setTop'), segCompact: $('#setCompact'), segMischief: $('#setMischief'),
+      segTop: $('#setTop'), segCompact: $('#setCompact'), segStartup: $('#setStartup'), segMischief: $('#setMischief'),
       toast: $('#toast'),
       aiPill: $('#aiPill'), segAi: $('#setAi'), aiPanel: $('#aiPanel'), aiKey: $('#aiKey'),
       btnAiKeyEye: $('#btnAiKeyEye'), aiModel: $('#aiModel'), aiBase: $('#aiBase'), aiPresets: $('#aiPresets'),
@@ -2356,6 +2356,49 @@
     saveState();
   }
 
+  /* ---- launch at startup (v1.17.0): the toggle lives in the desktop shell's
+     window-state so Windows sign-in launches the app straight into pixel mode */
+  let launchStartupOn = false;
+  function syncLaunchStartupUi(res) {
+    const supported = !!(res && res.supported !== false);
+    launchStartupOn = supported && !!(res && res.enabled);
+    if (el.segStartup) {
+      syncSeg(el.segStartup, launchStartupOn ? 'on' : 'off');
+      el.segStartup.classList.toggle('disabled', !supported);
+    }
+    return { supported, enabled: launchStartupOn, simulated: !!(res && res.simulated) };
+  }
+  function refreshLaunchAtStartup() {
+    if (!(window.desktop && typeof window.desktop.getLaunchAtStartup === 'function')) {
+      return Promise.resolve(syncLaunchStartupUi({ supported: false, enabled: false }));
+    }
+    try {
+      return Promise.resolve(window.desktop.getLaunchAtStartup()).then(syncLaunchStartupUi).catch(() => syncLaunchStartupUi({ supported: false, enabled: false }));
+    } catch (e) {
+      return Promise.resolve(syncLaunchStartupUi({ supported: false, enabled: false }));
+    }
+  }
+  function setLaunchAtStartup(on) {
+    on = !!on;
+    if (!(window.desktop && typeof window.desktop.setLaunchAtStartup === 'function')) {
+      toast('Launch at startup is available in the desktop app.');
+      syncSeg(el.segStartup, launchStartupOn ? 'on' : 'off');
+      return Promise.resolve({ supported: false, enabled: launchStartupOn });
+    }
+    const apply = (res) => {
+      const st = syncLaunchStartupUi(res || { supported: false, enabled: false });
+      if (!st.supported) toast('Windows could not register startup for this build.');
+      else if (st.enabled) toast(`✨ ${charName()} will start in pixel mode when you sign in to Windows!`);
+      else if (!st.enabled) toast(`${charName()} won't start automatically anymore.`);
+      return st;
+    };
+    try {
+      return Promise.resolve(window.desktop.setLaunchAtStartup(on)).then(apply).catch(() => syncLaunchStartupUi({ supported: true, enabled: !on }));
+    } catch (e) {
+      return Promise.resolve(syncLaunchStartupUi({ supported: true, enabled: !on }));
+    }
+  }
+
   function applyMischief(on) {
     S.mischief = !!on;
     syncSeg(el.segMischief, S.mischief ? 'on' : 'off');
@@ -2598,6 +2641,7 @@
     syncOutfitGrid();
     el.settingsModal.hidden = false;
     setAiStatus('', '');
+    refreshLaunchAtStartup();
     loadAiConfig();
     setTimeout(() => el.setName.focus(), 60);
   }
@@ -2815,6 +2859,39 @@
       return;
     }
     if (cmd === 'pixel-land') { PIX.falling = false; return; }
+    if (cmd === 'pixel-fall') {
+      // main let go of the window she was standing on (closed / minimized /
+      // moved flush to the top of the screen): she drops down to the taskbar
+      PIX.falling = true; PIX.held = false;
+      PIX.waveUntil = 0; PIX.launchWaveUntil = 0; stopPixelGreet();
+      return;
+    }
+    if (cmd === 'pixel-perch') {
+      // main set her down on top of an open window (tab / title bar), or she
+      // stepped / fell off it
+      const a = arg || {};
+      const was = PIX.perched;
+      PIX.perched = !!a.on;
+      PIX.perchTitle = a.on ? String(a.title || '') : '';
+      if (PIX.perched && !was) {
+        const now = performance.now();
+        PIX.perchAt = now;
+        PIX.falling = false;
+        if (!PIX.held && !PIX.chatOpen) {
+          PIX.waveUntil = Math.max(PIX.waveUntil || 0, now + 1000);
+          if (!(PIX.greetUntil && now < PIX.greetUntil) && !PIX.duo) {
+            const pool = personaList('pixelPerch', isClaude() ? CLAUDE_LISTS.pixelPerch : PIXEL_PERCH_LINES);
+            pixelSay(pick(pool), { duration: 2200 });
+          }
+        }
+      }
+      return;
+    }
+    if (cmd === 'pixel-greet') {
+      // main asked for the startup greeting (or the user's sign-in launched her)
+      pixelStartupGreeting();
+      return;
+    }
     if (cmd === 'pixel-sleep') {
       const a = arg || {};
       const sleeping = !!a.sleeping;
@@ -3554,6 +3631,52 @@
       rect(g, x + 1, y + 2, 3, 1, c);
       rect(g, x + 2, y + 3, 1, 1, c);
     }
+    // ---- startup greeting animation (v1.17.0): both arms up in a happy double
+    // hop, then a big wave, with twinkling sparkles and floating hearts around her
+    function greetHopAt(t) {
+      if (typeof t !== 'number' || t < 0) return 0;
+      if (t >= 110 && t < 1070) {
+        const seq = [-1, -2, -3, -2, -1];
+        return seq[Math.min(4, Math.floor((t - 110) / 192))];
+      }
+      if (t >= 1500 && t < 1820) return t < 1660 ? -1 : 0;
+      return 0;
+    }
+    function pixelSparkle(g, x, y, c, big) {
+      rect(g, x, y, 1, 1, c);
+      rect(g, x - 1, y, 1, 1, c); rect(g, x + 1, y, 1, 1, c);
+      rect(g, x, y - 1, 1, 1, c); rect(g, x, y + 1, 1, 1, c);
+      if (big) {
+        rect(g, x - 2, y, 1, 1, c); rect(g, x + 2, y, 1, 1, c);
+        rect(g, x, y - 2, 1, 1, c); rect(g, x, y + 2, 1, 1, c);
+      }
+    }
+    function drawGreetOverlay(g, t, accent, soft) {
+      if (typeof t !== 'number' || t < 0 || t > 3400) return;
+      const stars = [
+        [5, 15, 0, 1], [32, 10, 180, 0], [8, 6, 360, 0], [31, 22, 520, 1],
+        [4, 25, 720, 0], [34, 5, 900, 0], [25, 4, 1120, 1], [35, 29, 1380, 0],
+      ];
+      for (const s of stars) {
+        const age = t - s[2];
+        if (age < 0 || age > 1500) continue;
+        const phase = age % 750;
+        if (phase > 620) continue;
+        pixelSparkle(g, s[0], s[1], (Math.floor(age / 750) % 2 === 0) ? soft : accent, phase < 250 && s[3] === 1);
+      }
+      if (t >= 420 && t < 3300) {
+        const u = (t - 420) / 2880;
+        const y1 = Math.max(2, Math.round(21 - u * 14));
+        const y2 = Math.max(1, Math.round(23 - ((u + 0.35) % 1) * 15));
+        pixelHeart(g, 2, y1, soft);
+        pixelHeart(g, 31, y2, accent === '#ffd86b' ? '#ff9db3' : accent);
+      }
+      if ((t >= 140 && t < 620) || (t >= 1280 && t < 1760)) {
+        const k = Math.floor(t / 140) % 2;
+        rect(g, 5 - k, 29, 1, 1, accent); rect(g, 4 - k, 31, 1, 2, accent);
+        rect(g, 32 + k, 29, 1, 1, accent); rect(g, 33 + k, 31, 1, 2, accent);
+      }
+    }
     // pixel cursor arrow that slides down to the taskbar, taps it and pops a
     // little click burst — used while she is being mischievous for attention
     function drawMischiefOverlay(g, t, outline, accent) {
@@ -3727,7 +3850,8 @@
       const sleepy = !!p.sleep && !up;
       const reading = !!p.read && !up && !sleepy;
       const annoyT = (typeof p.annoy === 'number' && p.annoy >= 0) ? p.annoy : -1;
-      const hop = (annoyT >= 500 && annoyT < 720) ? -1 : 0;
+      const greetT = (typeof p.greetT === 'number' && p.greetT >= 0) ? p.greetT : -1;
+      const hop = ((annoyT >= 500 && annoyT < 720) ? -1 : 0) + greetHopAt(greetT);
       const book = p.book || CL;
       const shelf = !!p.shelf;
       // p.shelf is true only while she is standing at / pulling from her
@@ -3820,6 +3944,7 @@
       if (shelf) drawClaudeShelf(g);
       if (typeof p.pull === 'number' && p.pull >= 0) drawShelfPull(g, p.pull, book);
       if (annoyT >= 0) drawMischiefOverlay(g, annoyT, CL.out, CL.gold);
+      if (greetT >= 0) drawGreetOverlay(g, greetT, CL.gold, CL.blush);
     }
 
     /* ---- Moe's spawnable inflatable paddling pool (v1.15.0) ---- */
@@ -3875,7 +4000,8 @@
       const held = !!p.held, fall = !!p.fall;
       const up = held || fall;
       const annoyT = (typeof p.annoy === 'number' && p.annoy >= 0) ? p.annoy : -1;
-      const hop = (annoyT >= 500 && annoyT < 720) ? -1 : 0;
+      const greetT = (typeof p.greetT === 'number' && p.greetT >= 0) ? p.greetT : -1;
+      const hop = ((annoyT >= 500 && annoyT < 720) ? -1 : 0) + greetHopAt(greetT);
       const hang = !!p.hang && !fall;   // dangling from her ahoge
       const tailHang = !!p.tailHang && !fall;   // dangling from her tail
       const sway = (hang || tailHang) ? (p.sway || 0) : 0;
@@ -4012,6 +4138,7 @@
       if (p.nom) drawPlanktonBits(g, p.nom);
       if (p.flip) g.restore();
       if (annoyT >= 0) drawMischiefOverlay(g, annoyT, C.out, outfit === 'magic' ? C.pink : C.eyeSh);
+      if (greetT >= 0) drawGreetOverlay(g, greetT, C.gold, C.pink);
     }
     /** Draw a standalone world-anchored prop onto an empty 38x48 canvas
         (used by the click-through ?prop=shelf overlay window). */
@@ -4038,6 +4165,8 @@
     outfit: 'maid',
     tailOffset: 0, bodyLift: 0,
     talkUntil: 0, waveUntil: 0, nomUntil: 0, blinkAt: 0, blinkUntil: 0,
+    launchWaveStart: 0, launchWaveUntil: 0, greetStart: 0, greetUntil: 0,
+    perched: false, perchTitle: '', perchAt: 0, armUp: null, waveOff: 0,
     headPatUntil: 0, headPatStart: 0, headPatPoint: null, headPatLeanX: 0, headPatLeanY: 0, menuPoint: null,
     reading: false, readUntil: 0, readStart: 0, readAt: 0,
     annoyUntil: 0, annoyStart: 0, mischiefAt: 0,
@@ -4076,6 +4205,26 @@
     'oh! hi hi! where to? 🐾',
     'picked up again? hehe 💙',
   ];
+  const PIXEL_PERCH_LINES = [
+    'ooh, nice view from up here! ✨',
+    'standing on the tab! 📑',
+    'hehe, i can see everything from here! 👀',
+    'look at me, on top of the window! 🐋',
+    'a little perch above your tabs~ 💙',
+    'so tall! i can almost reach the clouds! ☁️',
+  ];
+  // startup greeting lines by time of day (v1.17.0)
+  const PIXEL_STARTUP_PARTS = {
+    morning: ['good morning! ☀️ pixel Moe is up and ready! 💙', 'morning, morning! ☀️✨ let\'s have a great day! 🐋'],
+    afternoon: ['good afternoon! ✨ pixel Moe reporting in! 💙', 'hi hi! ☀️ hope your day is going swimmingly! 🐋'],
+    evening: ['good evening! 🌙 pixel Moe is here for you! 💙', 'evening! ✨ time to relax together~ 🐋'],
+    night: ['up late? 🌙 pixel Moe will keep you company! 💙', 'good night… or good morning? 🌙✨ hi hi! 💙'],
+  };
+  const PIXEL_STARTUP_LINES = [].concat(PIXEL_STARTUP_PARTS.morning, PIXEL_STARTUP_PARTS.afternoon, PIXEL_STARTUP_PARTS.evening, PIXEL_STARTUP_PARTS.night);
+  function startupTimePart() {
+    const h = new Date().getHours();
+    return h < 5 ? 'night' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
+  }
   const PIXEL_AHOGE_LINES = [
     'ow ow ow— my ahoge! 😵',
     'hey! not the ahoge! 🌀',
@@ -4196,7 +4345,29 @@
       'boop! now your screen is all mine~ 🧡',
       'hehe, i closed it so you can play with me! ✨',
     ],
+    pixelPerch: [
+      'a lovely spot to read a page. 📖',
+      'i can see the whole chapter from up here. ✨',
+      'standing on the tab bar — how cozy. 🧡',
+      'what a nice view above your tabs. 📑',
+      'a quiet perch for a quiet book. 📚',
+    ],
+    pixelStartup: {
+      morning: ['good morning. ☀️ a fresh page for a fresh day — hello! 🧡', 'morning! 📖 shall we begin today\'s chapter together?'],
+      afternoon: ['good afternoon. ✨ i was just marking my page — hello! 🧡', 'hello, hello. 📖 a quiet afternoon is best shared.'],
+      evening: ['good evening. 🌙 i saved you a chapter for tonight. 🧡', 'evening! ✨ the lamp is warm and my book is open. 📖'],
+      night: ['still awake? 🌙 i\'ll keep a page open for you. 🧡', 'the night is quiet. 📖 i\'m here if you need me. 🧡'],
+    },
   };
+  function pixelStartupPool() {
+    const part = startupTimePart();
+    if (isClaude()) return (CLAUDE_LISTS.pixelStartup && CLAUDE_LISTS.pixelStartup[part]) || [];
+    return PIXEL_STARTUP_PARTS[part] || PIXEL_STARTUP_LINES;
+  }
+  function allPixelStartupLines() {
+    const c = CLAUDE_LISTS.pixelStartup || {};
+    return PIXEL_STARTUP_LINES.concat(c.morning || [], c.afternoon || [], c.evening || [], c.night || []);
+  }
   const PIXEL_ANNOY_OPEN = [
     'hehe~ *tap tap* look at this! ✨',
     'psst… i opened something for you! ✨',
@@ -4254,6 +4425,47 @@
     PIX.talkUntil = 0;
   }
 
+  /* ---- v1.17.0 pixel greetings ------------------------------------------ */
+  function stopPixelGreet() {
+    PIX.greetStart = 0;
+    PIX.greetUntil = 0;
+  }
+  /** Little hello wave whenever pixel mode starts (for Moe and Claude). */
+  function startPixelLaunchWave(ms) {
+    if (!PIX.active) return false;
+    const now = performance.now();
+    PIX.launchWaveStart = now;
+    PIX.launchWaveUntil = now + (Number(ms) > 0 ? Number(ms) : 2600);
+    return true;
+  }
+  /** Launched by Windows sign-in ("Launch at startup"): a bigger greeting —
+      both arms up in a happy little double hop, twinkling sparkles and
+      floating hearts, then a wave, plus a time-of-day hello. */
+  function pixelStartupGreeting() {
+    if (!PIX.active) return false;
+    const now = performance.now();
+    stopPixelRead();
+    PIX.sleeping = false;
+    PIX.walking = false;
+    PIX.held = false;
+    PIX.falling = false;
+    PIX.nomUntil = 0;
+    PIX.annoyUntil = 0; PIX.annoyStart = 0;
+    PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+    PIX.pullUntil = 0; PIX.pullStart = 0;
+    PIX.duo = false; PIX.duoTalking = false;
+    PIX.launchWaveUntil = 0;
+    PIX.greetStart = now;
+    PIX.greetUntil = now + 3400;
+    const pool = personaList('pixelStartup', pixelStartupPool());
+    const line = pick(pool.length ? pool : allPixelStartupLines());
+    pixelSay(line, { duration: 3000 });
+    if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+      try { window.desktop.pixelTouch(); } catch (e) { /* ignore */ }
+    }
+    return true;
+  }
+
   /** Claude sitting down on the taskbar with her open book in her lap.
       The animation runs on its own when she is idle for a while, and can be
       toggled from her pixel right-click menu. */
@@ -4277,6 +4489,7 @@
     PIX.walking = false;
     PIX.nomUntil = 0;
     PIX.waveUntil = 0;
+    stopPixelGreet();
     PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
     PIX.reactUntil = 0; PIX.reactFace = null;
     PIX.reading = true;
@@ -4367,6 +4580,7 @@
     if (PIX.pullUntil && now < PIX.pullUntil) return false;
     stopPixelRead();
     PIX.nomUntil = 0; PIX.waveUntil = 0;
+    stopPixelGreet();
     PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
     PIX.reactUntil = 0; PIX.reactFace = null;
     const cur = Math.round(clamp(Number(S.book) || 0, 0, CLAUDE_BOOKS.length - 1));
@@ -4433,6 +4647,7 @@
     PIX.falling = false;
     PIX.walking = false;
     PIX.waveUntil = 0;
+    stopPixelGreet();
     PIX.nomUntil = 0;
     const now = performance.now();
     PIX.headPatStart = now;
@@ -4468,6 +4683,7 @@
     PIX.falling = false;
     PIX.walking = false;
     PIX.waveUntil = 0;
+    stopPixelGreet();
     PIX.nomUntil = performance.now() + 1500;
     pixelReact('plankton', 1600);
     const line = pick(personaList('pixelPlankton', PIXEL_PLANKTON_LINES));
@@ -4489,6 +4705,7 @@
   function pixelMenuAction(act, arg) {
     if (!PIX.active || !el.body.classList.contains('pixel')) return;
     const now = performance.now();
+    stopPixelGreet();
     const touch = () => {
       if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
         try { window.desktop.pixelTouch(); } catch (e) { /* ignore */ }
@@ -4635,6 +4852,7 @@
     PIX.walking = false;
     PIX.nomUntil = 0;
     PIX.waveUntil = 0;
+    stopPixelGreet();
     PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
     PIX.reactUntil = 0; PIX.reactFace = null;
     if (PIX.pullUntil) { PIX.pullUntil = 0; PIX.pullStart = 0; if (S.bookshelf) PIX.pullAt = performance.now() + 18000 + Math.random() * 10000; }
@@ -4698,11 +4916,13 @@
     const pulling = claude && !held && !falling && !sleeping && !PIX.chatOpen && !!PIX.pullUntil && now < PIX.pullUntil;
     if (PIX.pullUntil && now >= PIX.pullUntil) { PIX.pullUntil = 0; PIX.pullStart = 0; }
     if (!claude && PIX.pullUntil) { PIX.pullUntil = 0; PIX.pullStart = 0; }
+    if (PIX.greetUntil && now >= PIX.greetUntil) stopPixelGreet();
     // With her bookshelf out, Claude periodically reaches up, pulls a new book
     // off the shelf, and settles down to read it. In the desktop app main owns
     // the shelf location and walks her over to it (sending `pixel-pull`), so
     // the local timer is only used by the browser preview.
-    if (!(window.desktop && window.desktop.isDesktop) && !PIX.duo && claude && S.bookshelf && !pulling && !PIX.reading && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking &&
+    const greetingNow = !!(PIX.greetUntil && now < PIX.greetUntil);
+    if (!(window.desktop && window.desktop.isDesktop) && !PIX.duo && claude && S.bookshelf && !pulling && !PIX.reading && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking && !greetingNow &&
         now >= (PIX.pullAt || 0) && now >= PIX.talkUntil && now >= PIX.headPatUntil) {
       startShelfPull({ auto: true });
     }
@@ -4711,7 +4931,7 @@
     if (claude) {
       if (PIX.reading && (PIX.duo || held || falling || sleeping || PIX.chatOpen || now < PIX.headPatUntil || now >= PIX.readUntil)) {
         stopPixelRead();
-      } else if (!PIX.reading && !PIX.duo && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking && !pulling &&
+      } else if (!PIX.reading && !PIX.duo && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking && !pulling && !greetingNow &&
                  now >= PIX.readAt && now >= PIX.talkUntil && now >= PIX.headPatUntil) {
         startPixelRead({ auto: true });
       }
@@ -4720,6 +4940,9 @@
     }
     const reading = claude && PIX.reading && !held && !falling && !sleeping;
     const annoying = !held && !falling && !sleeping && !PIX.chatOpen && !!PIX.annoyUntil && now < PIX.annoyUntil;
+    // startup greeting: both arms up for the happy double hop, then a big wave
+    const greeting = !held && !falling && !sleeping && !PIX.chatOpen && !reading && !annoying && !pulling && !!PIX.greetUntil && now < PIX.greetUntil;
+    const greetT = greeting ? Math.round(now - PIX.greetStart) : -1;
     if (S.mischief) pixelMischiefTick(now);
     // With her pool out, Moe stays put and paddles around in it (main's walker
     // is held so the whole little pool scene stays in one spot on the desktop).
@@ -4731,7 +4954,7 @@
         }
       }
     }
-    const swimming = !claude && S.pool && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking &&
+    const swimming = !claude && S.pool && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking && !greeting &&
       !(PIX.nomUntil && now < PIX.nomUntil) && !annoying && !(PIX.headPatUntil && now < PIX.headPatUntil);
     const hanging = !claude && held && PIX.hang && !falling;
     const tailHanging = !claude && held && PIX.tailHang && !falling;
@@ -4740,7 +4963,8 @@
     const pickedUp = up;
     const step = walking ? Math.floor(t / 110) % 4 : 0;
     const talking = now < PIX.talkUntil;
-    const waving = talking || now < PIX.waveUntil;
+    const launchWaving = !greeting && now < PIX.launchWaveUntil;
+    const waving = talking || now < PIX.waveUntil || launchWaving;
     // while she is in the air she looks down and glances around; while reading
     // she looks down at her book and her eyes drift left/right across the lines
     const gazeH = pickedUp ? [0, -1, 0, 1][Math.floor(t / 420) % 4]
@@ -4806,9 +5030,12 @@
       gazeH,
       zz: sleeping ? Math.floor(t / 620) % 3 : 0,
       flip: PIX.flip,
-      armUp: (held || falling) ? (dangling ? null : 'both') : ((waving && !reading && !annoying && !pulling) ? 'wave' : null),
+      greetT,
+      armUp: (held || falling) ? (dangling ? null : 'both')
+        : (greeting ? ((greetT < 1100 || (greetT >= 1620 && greetT < 2200)) ? 'both' : 'wave')
+          : ((waving && !reading && !annoying && !pulling) ? 'wave' : null)),
       // (Claude keeps her book hugged unless both hands are busy being held up)
-      waveOff: waving ? (Math.floor(t / 150) % 2 ? 1 : -1) : 0,
+      waveOff: (greeting || waving) ? (Math.floor((greeting ? greetT : t) / 150) % 2 ? 1 : -1) : 0,
       talk: talking && (Math.floor(t / 130) % 2 === 0),
       nom: nomming ? ((Math.floor(now / 140) % 4) + 1) : 0,
       blink: sleeping || now < PIX.blinkUntil,
@@ -4816,6 +5043,8 @@
       tail: (held || falling) ? (hanging ? 1 : -2) : (swimming ? [0, 1, 0, -1][Math.floor(t / 220) % 4] : (sleeping ? 1 : (walking ? [0, -1, 0, 1][step] : (talking ? [1, 0, -1, 0][Math.floor(t / 190) % 4] : (Math.floor(t / 650) % 4) - 1)))),
     };
     if (PIX.ctx) PIXEL_ART.draw(PIX.ctx, pose);
+    PIX.armUp = pose.armUp || null;
+    PIX.waveOff = pose.waveOff || 0;
     // remember where the tail actually sits this frame (wag + body bob/lift), so
     // a tail grab can shift the window to keep that exact spot under the cursor
     PIX.tailOffset = pose.tail || 0;
@@ -4849,6 +5078,10 @@
     PIX.ctx = el.pixelCanvas.getContext('2d');
     sizePixelCanvas();
     PIX.startedAt = performance.now();
+    PIX.launchWaveStart = PIX.startedAt;
+    PIX.launchWaveUntil = PIX.startedAt + 2600;   // little hello wave when pixel mode launches
+    PIX.greetStart = 0; PIX.greetUntil = 0;
+    PIX.perched = false; PIX.perchTitle = ''; PIX.perchAt = 0; PIX.armUp = null; PIX.waveOff = 0;
     PIX.walking = false; PIX.held = false; PIX.falling = false; PIX.hover = false;
     PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
     PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
@@ -4882,6 +5115,8 @@
     PIX.sleeping = false; PIX.chatOpen = false; PIX.lastClickAt = 0;
     PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
     PIX.nomUntil = 0;
+    PIX.launchWaveStart = 0; PIX.launchWaveUntil = 0; PIX.greetStart = 0; PIX.greetUntil = 0;
+    PIX.perched = false; PIX.perchTitle = ''; PIX.perchAt = 0; PIX.armUp = null; PIX.waveOff = 0;
     PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0; PIX.menuPoint = null;
     PIX.reading = false; PIX.readUntil = 0; PIX.readStart = 0; PIX.readAt = 0;
     PIX.annoyUntil = 0; PIX.annoyStart = 0;
@@ -5071,6 +5306,8 @@
       PIX.tailHang = false;   // flips once the drag actually starts (see pointermove)
       PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
       stopPixelRead();
+      stopPixelGreet();
+      PIX.launchWaveUntil = 0;
       PIX.annoyUntil = 0; PIX.annoyStart = 0;
       PIX.pullUntil = 0; PIX.pullStart = 0;
       PIX.reactUntil = 0; PIX.reactFace = null;
@@ -5113,7 +5350,9 @@
       if (wasDrag) {
         PIX.held = false; PIX.falling = true;
         if (window.desktop && window.desktop.dragEnd) window.desktop.dragEnd();
-        setTimeout(() => { PIX.falling = false; }, 900);
+        // main sends `pixel-land` when she lands (on the taskbar or on a window
+        // tab); this timer is only a browser-preview safety net
+        setTimeout(() => { PIX.falling = false; }, 2600);
       } else {
         PIX.held = false;
         PIX.waveUntil = performance.now() + 900;
@@ -5276,6 +5515,11 @@
       sfx.play('click');
     });
     el.segCompact.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S.startCompact = b.dataset.v === 'on'; syncSeg(el.segCompact, b.dataset.v); saveState(); sfx.play('click'); } });
+    if (el.segStartup) el.segStartup.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      setLaunchAtStartup(b.dataset.v === 'on');
+      sfx.play('click');
+    });
     if (el.segMischief) el.segMischief.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { applyMischief(b.dataset.v === 'on'); sfx.play('click'); } });
     if (el.personaGrid) {
       el.personaGrid.addEventListener('click', (e) => {
@@ -5534,6 +5778,12 @@
       }
       if (modeInfo && modeInfo.pixel) {
         applyPixel(true, { silent: true, noBridge: true });
+        if (modeInfo.startup) {
+          // launched by Windows sign-in ("Launch at startup"): special greeting
+          setTimeout(() => {
+            if (PIX.active && el.body.classList.contains('pixel')) pixelStartupGreeting();
+          }, 520);
+        }
       } else {
         applyCompact(!!S.startCompact && !!window.desktop, { silent: true });
       }
@@ -5549,7 +5799,10 @@
     refreshStats();
     S.lastDecay = Date.now();
     S.lastFedDecay = Date.now();
-    if (!IS_BUDDY) S.idleTimer = setInterval(idleTick, 1000);
+    if (!IS_BUDDY) {
+      S.idleTimer = setInterval(idleTick, 1000);
+      refreshLaunchAtStartup();
+    }
 
     // expose a tiny API for the desktop shell / debugging
     window.Moe = {
@@ -5574,6 +5827,12 @@
       setOutfit: (id) => applyOutfit(id, { silent: true }),
       openClosePrompt, closeClosePrompt, closePromptAction,
       pixelSay, pixelWalk: pixelWalkTo, pixelLines: PIXEL_LINES,
+      pixelLaunchWave: () => startPixelLaunchWave(2600),
+      pixelStartup: pixelStartupGreeting,
+      pixelStartupLines: allPixelStartupLines(),
+      pixelPerchLines: PIXEL_PERCH_LINES.concat(CLAUDE_LISTS.pixelPerch),
+      getLaunchAtStartup: refreshLaunchAtStartup,
+      setLaunchAtStartup,
       openPixelChat, closePixelChat, pixelSleepLines: PIXEL_SLEEP_LINES, pixelWakeLines: PIXEL_WAKE_LINES,
       pixelPickupLines: PIXEL_PICKUP_LINES, pixelAhogeLines: PIXEL_AHOGE_LINES, pixelTailLines: PIXEL_TAIL_LINES,
       pixelPlanktonLines: PIXEL_PLANKTON_LINES, pixelMenuAction,
@@ -5634,6 +5893,12 @@
         prop: isClaude() ? (S.bookshelf ? 'bookshelf' : '') : (S.pool ? 'pool' : ''),
         atShelf: !!PIX.atShelf, shelfDraw: !!(isClaude() && S.bookshelf && (PIX.pullUntil && performance.now() < PIX.pullUntil || PIX.atShelf)),
         duo: !!PIX.duo, duoTalking: !!PIX.duoTalking, buddy: IS_BUDDY,
+        launchWave: !!(PIX.active && PIX.launchWaveUntil && performance.now() < PIX.launchWaveUntil && !PIX.held && !PIX.falling),
+        greeting: !!(PIX.active && PIX.greetUntil && performance.now() < PIX.greetUntil && !PIX.held && !PIX.falling),
+        greetT: (PIX.greetUntil && performance.now() < PIX.greetUntil) ? Math.round(performance.now() - PIX.greetStart) : 0,
+        greetState: (PIX.greetUntil && performance.now() < PIX.greetUntil) ? (PIX.greetStart || 0) : 0,
+        armUp: PIX.armUp || null, waveOff: PIX.waveOff || 0,
+        perched: !!PIX.perched, perchTitle: PIX.perchTitle || '',
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
         bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
         bubbleText: el.pixelBubble ? el.pixelBubble.textContent : '',

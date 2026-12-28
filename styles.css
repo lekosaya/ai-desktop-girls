@@ -327,12 +327,17 @@ html[data-character="claude"] .moe-svg { filter: drop-shadow(0 14px 18px rgba(15
 #char[data-character="claude"] #shadow { fill: #5a2c1c; }
 #char[data-character="claude"] #faceBase { fill: #fff0e4; stroke: #4a2c24; }
 #char[data-character="claude"] #faceShade { fill: #ffddc8; }
-#char[data-character="claude"] .eyes .iris ellipse:nth-of-type(1) { fill: url(#claudeIrisGrad); }
-#char[data-character="claude"] .eyes .iris ellipse:nth-of-type(2) { fill: #5a2812; }
-#char[data-character="claude"] .eyes .iris ellipse:nth-of-type(3) { fill: #ffd27a; }
+#char[data-character="claude"] .eyes .iris ellipse:nth-of-type(1),
+#char[data-character="claude"] .face-eyes .iris ellipse:nth-of-type(1) { fill: url(#claudeIrisGrad); }
+#char[data-character="claude"] .eyes .iris ellipse:nth-of-type(2),
+#char[data-character="claude"] .face-eyes .iris ellipse:nth-of-type(2) { fill: #5a2812; }
+#char[data-character="claude"] .eyes .iris ellipse:nth-of-type(3),
+#char[data-character="claude"] .face-eyes .iris ellipse:nth-of-type(3) { fill: #ffd27a; }
 #char[data-character="claude"] .eyes path,
 #char[data-character="claude"] .happy-eyes path,
 #char[data-character="claude"] .wince-eyes path,
+#char[data-character="claude"] .face-eyes .eye-line,
+#char[data-character="claude"] .brow-set path,
 #char[data-character="claude"] .mouths path,
 #char[data-character="claude"] .mouths ellipse { stroke: #4a2c24; }
 #char[data-character="claude"] .sleep-eyes path { stroke: #4a2c24; }
@@ -459,14 +464,30 @@ html[data-character="claude"] .action-btn[data-act="plankton"] { display: none; 
 }
 
 /* eye & mouth variants */
-.eyes, .happy-eyes, .wince-eyes { transition: opacity 0.12s ease; }
-.happy-eyes, .wince-eyes { opacity: 0; pointer-events: none; }
-#char[data-eyes="happy"] .eyes { opacity: 0; }
+.eyes, .happy-eyes, .wince-eyes, .face-eyes { transition: opacity 0.12s ease; }
+.happy-eyes, .wince-eyes, .face-eyes { opacity: 0; pointer-events: none; }
+#char[data-eyes="happy"] .eyes,
+#char[data-eyes="wince"] .eyes,
+#char[data-eyes="sleep"] .eyes,
+#char[data-eyes="tsun"] .eyes,
+#char[data-eyes="cool"] .eyes,
+#char[data-eyes="yandere"] .eyes { opacity: 0; }
 #char[data-eyes="happy"] .happy-eyes { opacity: 1; }
-#char[data-eyes="wince"] .eyes { opacity: 0; }
 #char[data-eyes="wince"] .wince-eyes { opacity: 1; }
-#char[data-eyes="sleep"] .eyes { opacity: 0; }
 #char[data-eyes="sleep"] .sleep-eyes { opacity: 1; }
+#char[data-eyes="tsun"] .tsun-eyes { opacity: 1; }
+#char[data-eyes="cool"] .cool-eyes { opacity: 1; }
+#char[data-eyes="yandere"] .yandere-eyes { opacity: 1; }
+
+/* personality eyebrows: only the active set is visible */
+#brows { pointer-events: none; }
+.brow-set { opacity: 0; transition: opacity 0.15s ease; }
+.brow-set path { fill: none; stroke: #1f2a6b; stroke-width: 4.6; stroke-linecap: round; stroke-linejoin: round; }
+#char[data-brows="angry"] .brow-angry,
+#char[data-brows="worried"] .brow-worried,
+#char[data-brows="calm"] .brow-calm,
+#char[data-brows="arched"] .brow-arched,
+#char[data-brows="soft"] .brow-soft { opacity: 1; }
 
 .sleep-eyes { opacity: 0; transition: opacity 0.2s ease; }
 .sleep-eyes path { stroke: #1f2a6b; stroke-width: 6; stroke-linecap: round; fill: none; }
@@ -477,10 +498,17 @@ html[data-character="claude"] .action-btn[data-act="plankton"] { display: none; 
 #char[data-mouth="cat"] .mouth-cat,
 #char[data-mouth="o"] .mouth-o,
 #char[data-mouth="flat"] .mouth-flat,
-#char[data-mouth="yawn"] .mouth-yawn { opacity: 1; }
+#char[data-mouth="yawn"] .mouth-yawn,
+#char[data-mouth="pout"] .mouth-pout,
+#char[data-mouth="neutral"] .mouth-neutral,
+#char[data-mouth="wavy"] .mouth-wavy,
+#char[data-mouth="smug"] .mouth-smug,
+#char[data-mouth="grin"] .mouth-grin { opacity: 1; }
 
 .blush { transition: opacity 0.3s ease; opacity: 0.75; }
 .blush-lines { transition: opacity 0.3s ease; opacity: 0.75; }
+#char[data-blush="none"] .blush,
+#char[data-blush="none"] .blush-lines { opacity: 0; }
 #char[data-blush="max"] .blush { opacity: 1; }
 #char[data-blush="max"] .blush-lines { opacity: 1; }
 #char[data-blush="max"] .blush { animation: blush-pulse 1.1s ease-in-out infinite; }

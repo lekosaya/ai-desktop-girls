@@ -1219,8 +1219,20 @@ async function runSmoke() {
       const tsReplyOk = tsLast.who === 'moe' && tsPack.greet.some((l) => l.replace('{name}', S.name) === tsLast.text);
       const tsText = tsLast.text;
       const tsPrompt = window.Moe.aiPrompt();
+      // let the greeting's happy flash settle, then check each personality's
+      // resting facial expression (eyes / mouth / blush / brows)
+      await wait(1200);
+      const tsFace = window.Moe.faceState();
+      const faces = { tsundere: tsFace.data };
+      for (const id of ['kuudere', 'dandere', 'himedere', 'yandere']) {
+        window.Moe.setPersonality(id);
+        faces[id] = window.Moe.faceState().data;
+      }
+      window.Moe.setPersonality('deredere');
+      const dereFace = window.Moe.faceState().data;
       window.Moe.setPersonality('kuudere');
       await wait(80);
+      const kuFace = window.Moe.faceState().data;
       const kuPrompt = window.Moe.aiPrompt();
       document.querySelector('[data-act="pat"]').click();
       await wait(360);
@@ -1235,7 +1247,7 @@ async function runSmoke() {
       const backPrompt = window.Moe.aiPrompt();
       const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
       return {
-        packCheck, tsReplyOk, tsText,
+        packCheck, tsReplyOk, tsText, tsFaceState: tsFace.state, faces, dereFace, kuFace,
         tsPromptTsundere: /tsundere/i.test(tsPrompt) && /baka/i.test(tsPrompt),
         kuState, kuPatOk, kuText,
         kuPromptKuudere: /kuudere/i.test(kuPrompt) && !/tsundere/i.test(kuPrompt),
@@ -1639,6 +1651,26 @@ async function runSmoke() {
       return { text: b.textContent, shown: b.classList.contains('show'), paused: !window.Moe.pixelState().walking, bubble: window.Moe.pixelState().bubble };
     })()`);
     await capture('06-pixel-pet.png');
+    // personality expressions also appear on the pixel sprite
+    const pxPersona = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      const seen = {};
+      for (const id of ['tsundere', 'kuudere', 'dandere', 'himedere', 'yandere']) {
+        window.Moe.setPersonality(id);
+        await wait(120);
+        seen[id] = window.Moe.pixelState().personality;
+      }
+      window.Moe.setPersonality('tsundere');
+      await wait(160);
+      const tsunLen = cv.toDataURL().length;
+      window.Moe.setPersonality('deredere');
+      await wait(160);
+      return { seen, back: window.Moe.pixelState().personality, tsunLen, dereLen: cv.toDataURL().length };
+    })()`);
+    await js(`(async () => { window.Moe.setPersonality('tsundere'); await new Promise((r) => setTimeout(r, 180)); return true; })()`);
+    await capture('20-pixel-tsundere.png');
+    await js(`window.Moe.setPersonality('deredere'); true`);
     const pxMid = win.getBounds();
     const pxWalked = pxMid.x - pxStart.x;
     await sleep(3300);
@@ -2002,6 +2034,16 @@ async function runSmoke() {
       };
     })()`);
     await capture('18-pixel-claude.png');
+    // personality expression on pixel Claude too (e.g. yandere heart-eyes)
+    const pxClaudePersona = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.Moe.setPersonality('yandere');
+      await wait(200);
+      return { personality: window.Moe.pixelState().personality, character: window.Moe.pixelState().character };
+    })()`);
+    await capture('21-pixel-claude-yandere.png');
+    await js(`window.Moe.setPersonality('deredere'); true`);
+    await sleep(180);
     // Claude headpat in pixel mode: left-click her head (not body) makes her
     // lean her head toward the cursor; no plankton feeding and no nom pose.
     const pxClaudeHead = await js(`(async () => {
@@ -2090,6 +2132,8 @@ async function runSmoke() {
         headPat: s.headPat,
       };
     })()`);
+    pxMenu.persona = pxPersona;
+    pxMenu.claudePersona = pxClaudePersona;
     pxMenu.claude = pxClaude;
     pxMenu.claudeHead = pxClaudeHead;
     pxMenu.claudeMenu = pxClaudeMenu;

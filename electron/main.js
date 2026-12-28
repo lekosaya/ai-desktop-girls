@@ -1441,6 +1441,9 @@ async function runSmoke() {
         flag: document.querySelector('#char').dataset.headpat === 'on',
         patX, patY,
         leanTowardCursor: patX < -1 && patY < -1,
+        // lean stays mostly rotational around the neck pivot: tiny translation
+        // keeps her chin tucked into the collar (no stretched neck)
+        translationBounded: Math.abs(patX) <= 10.1 && Math.abs(patY) <= 4.1,
         lineOk: hpLast.who === 'moe' && (window.Moe.claudeLines.headpat || []).includes(hpLast.text),
         bondUp: S.bond > bond0,
         fedSame: S.fed === fed0,

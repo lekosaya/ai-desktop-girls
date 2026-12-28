@@ -24,7 +24,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.12.1';
+  const APP_VERSION = '1.12.2';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -517,9 +517,12 @@
     if (len < 4) { dx = 0; dy = -1; len = 1; }
     const ux = dx / len, uy = dy / len;
     const reach = clamp(len / 65, 0.5, 1);
-    el.char.style.setProperty('--pat-x', (ux * 22 * reach).toFixed(1) + 'px');
-    el.char.style.setProperty('--pat-y', (uy * 16 * reach).toFixed(1) + 'px');
-    el.char.style.setProperty('--pat-r', (ux * 5 * reach).toFixed(2) + 'deg');
+    // Lean mostly by tilting around the neck/collar pivot with only a small
+    // translation, so her chin stays tucked into her collar instead of
+    // exposing a stretched neck when her head (and back hair) move together.
+    el.char.style.setProperty('--pat-x', (ux * 10 * reach).toFixed(1) + 'px');
+    el.char.style.setProperty('--pat-y', (uy * 4 * reach).toFixed(1) + 'px');
+    el.char.style.setProperty('--pat-r', (ux * 7.5 * reach).toFixed(2) + 'deg');
   }
   function stopVectorHeadpat() {
     HEADPAT.until = 0;

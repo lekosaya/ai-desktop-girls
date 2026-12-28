@@ -364,13 +364,14 @@ dist/                    Build output (git-ignored; created by the build script)
   head) runs the `headpat` action: she blushes with a happy mood, squishes with a heart burst, adds
   a headpat line, gains a little bond, and **leans her head toward the cursor** for ~1.9 s —
   `setHeadpatLean` maps the vector from her face centre to the click point onto `--pat-x`/
-  `--pat-y`/`--pat-r` CSS variables (up to ±22 px and ±16 px, rotated ±5°) applied to **both**
-  `#head` and `#claudeHairBack` with the same springy transition, while pointer movement keeps the
-  lean following the cursor — her face, front hair, crown and long back hair lean together as one
-  head, so the hair never looks detached. A cream high-collar backing path
-  `<path d="M176 242…">` hidden behind her chin/collar in `#claudeBody` fills the small gap when
-  her head leans up/away, so the neck stays connected instead of exposing the background or
-  stretching down between her arms and body. Outside headpats `updateHead()` gives `#head` and
+  `--pat-y`/`--pat-r` CSS variables applied to **both** `#head` and `#claudeHairBack` with the
+  same springy transition, while pointer movement keeps the lean following the cursor — her face,
+  front hair, crown and long back hair lean together as one head, so the hair never looks detached.
+  The lean is mostly a tilt around the neck/collar pivot at 210 276 (rotation up to ±7.5°) with
+  only a tiny translation (±10 px sideways, ±4 px vertical), keeping her chin tucked into her
+  collar so no stretched-neck column opens up between her chin and bow. A cream high-collar
+  backing path `<path d="M176 242…">` hidden behind her chin/collar in `#claudeBody` catches any
+  remaining sliver so the neck stays connected. Outside headpats `updateHead()` gives `#head` and
   `#claudeHairBack` the **same** pointer-following transform (translate ±5/±3.5 px, rotate ±3.2°
   around the neck at 210 276, 0.45 s transition), while the idle `hair-sway` animation lives on an
   inner `.claude-hair-sway` group so both transforms compose — keeping her face, bangs, crown and
@@ -497,7 +498,8 @@ The script:
    button, builds an AI prompt that starts "You are Claude" and mentions headpats, checks that a
    hard look right gives `#head` and `#claudeHairBack` the same transform (with the sway animation
    on the inner group so it can't override it), left-clicks her
-   head in the panel (her head leans toward the cursor, happy state, `CLAUDE_PACK.headpat` line,
+   head in the panel (her head leans toward the cursor with translation bounded to ±10/±4 px so
+   her chin stays tucked in the collar, happy state, `CLAUDE_PACK.headpat` line,
    bond up, fullness unchanged, and her back hair has the same headpat transform as her head so
    it leans with her instead of detaching), checks that "plankton" in chat makes her decline without feeding
    and that saying "headpat" makes her lean, then switches back to Moe and confirms her Plankton

@@ -751,8 +751,8 @@ Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 
 ### Sharing the portable build with a friend
 
-The easiest way to share is the GitHub **Release** (see [Download & run](#️-download--run-windows-1011-64-bit)
-above): the `DeepSeek-Moe-v1.16.0-win32-x64.zip` asset can be downloaded directly from the latest
+The easiest way to share is the GitHub **Release** (see the **Download & run** section above):
+the `DeepSeek-Moe-v1.16.0-win32-x64.zip` asset can be downloaded directly from the latest
 release page. Or copy the whole `dist\DeepSeek Moe-win32-x64` folder — Windows 10/11 64-bit, no
 installer, no admin rights and no dependencies to install. The friend extracts it anywhere and runs
 `DeepSeek Moe.exe`; `README.txt` next to the exe has the same quick-start notes:

@@ -352,10 +352,10 @@ html[data-character="claude"] .moe-svg { filter: drop-shadow(0 14px 18px rgba(15
   transform-origin: 210px 276px;
   transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
-/* Claude leans her whole head (face + front hair + back hair) toward the
-   cursor when she is given a headpat */
-#char[data-headpat="on"] #head,
-#char[data-headpat="on"] #claudeHairBack {
+/* Claude leans her head (face + front hair) toward the cursor when she is
+   given a headpat. Her long back hair stays anchored to her body so no
+   hair/neck gap opens up between her arms and torso. */
+#char[data-headpat="on"] #head {
   transform: translate(var(--pat-x, 0px), var(--pat-y, 0px)) rotate(var(--pat-r, 0deg)) !important;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
   transform-origin: 210px 276px;

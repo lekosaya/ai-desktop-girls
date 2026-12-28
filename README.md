@@ -23,7 +23,15 @@ body leans in, keeping her neck natural). **v1.11.0:** each personality now has 
 facial expression — Tsundere gets a fake-annoyed "Hmph" (narrowed averted eyes, angled brows,
 pouting mouth), Kuudere is cool and half-lidded with no blush, Dandere is blushing and worried
 with a wavy mouth, Himedere has smug half-lidded eyes and an arched brow, and Yandere gets wide
-heart-highlight eyes with a fang-y grin — in both chat and pixel modes, for both Moe and Claude.
+heart-highlight eyes with a fang-y grin — in chat mode, for both Moe and Claude.
+**v1.12.0:** interactions now get **personality-specific facial reactions** — for example a
+Tsundere gets a fake-annoyed "Hmph!" glare and pout (and an "Annoyed" mood) when booped, melts
+into a blushing flustered pout for pats and hugs, while Kuudere stays deadpan to a boop, Dandere
+goes wavy-mouthed and mega-blushing, Himedere is haughtily indignant, and Yandere grins with heart
+eyes — in both chat and pixel modes. Pixel mode now keeps the **classic chibi pixel eyes** for
+every personality (only her mouth, blush and reactions vary there). Claude's chat headpat also no
+longer drags her long back hair across her body: only her head leans while her back hair stays
+anchored and her high collar keeps the neck looking natural.
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
@@ -87,7 +95,7 @@ whale icon in the system tray.
 | 🐋 **Floating desktop pet** — frameless, transparent, draggable and always-on-top by default. Empty transparent areas are click-through, so she never gets in the way of your desktop. | |
 | 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack, feed her plankton or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. For **Claude**, left-clicking her **head** gives her a headpat instead: her head tilts and leans toward your cursor with happy closed eyes, a blush, floating hearts and a special headpat line (her dock has no Plankton button, and saying "plankton" in chat gets a polite "I'm more of a tea-and-books girl — headpat instead!"). | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
 | 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
-| 🎭 **Personality menu** — in **Settings → Personality** pick which kind of *dere* Moe is: **Deredere** (the default: sweet, sunny, openly affectionate classic Moe), **Tsundere** (prickly outside, soft inside, "b-baka!"), **Kuudere** (cool, calm, deadpan and quietly caring), **Dandere** (shy, stammering, easily flustered), **Himedere** (a princess who expects praise and headpats) or **Yandere** (sweetly, comically obsessive). Her choice is remembered and switches her voice everywhere: offline chat replies, the dock buttons (pat/hug/boop/snack/plankton/play — for Claude plankton is replaced by headpat), idle murmurs, the greeting, pixel-pet babble/pickup/wake/sleep lines, plankton lines for Moe and headpat lines for Claude, and the AI system prompt when AI chat is on. **She also wears each dere's own resting facial expression** (Tsundere's fake-annoyed "Hmph" pout with narrowed averted eyes and angled brows, Kuudere's cool half-lidded deadpan with no blush, Dandere's worried brows, huge blush and wavy mouth, Himedere's smug half-lidded eyes, arched brow and cat-smirk, Yandere's heart-highlight eyes and fang-y grin) in chat mode and as simplified pixel faces on the pixel pet — while big emotional reactions (happy, loved, excited, wince, sleep) still show the shared expressions. Switching plays an in-character line so you hear the new voice straight away. | 🚪 **Close prompt** — clicking the ✕ in the title bar (or pressing Alt+F4 / the taskbar close button) asks whether to **leave Moe running in the background** (she hides in the system tray and keeps going) or to **close her completely**, with Cancel / `Esc` to back out. In pixel-pet mode Alt+F4 shows the same choice as a native dialog. |
+| 🎭 **Personality menu** — in **Settings → Personality** pick which kind of *dere* Moe is: **Deredere** (the default: sweet, sunny, openly affectionate classic Moe), **Tsundere** (prickly outside, soft inside, "b-baka!"), **Kuudere** (cool, calm, deadpan and quietly caring), **Dandere** (shy, stammering, easily flustered), **Himedere** (a princess who expects praise and headpats) or **Yandere** (sweetly, comically obsessive). Her choice is remembered and switches her voice everywhere: offline chat replies, the dock buttons (pat/hug/boop/snack/plankton/play — for Claude plankton is replaced by headpat), idle murmurs, the greeting, pixel-pet babble/pickup/wake/sleep lines, plankton lines for Moe and headpat lines for Claude, and the AI system prompt when AI chat is on. **She also wears each dere's own resting facial expression and interaction reactions** (Tsundere's fake-annoyed "Hmph" pout with narrowed averted eyes and angled brows — including an annoyed glare when booped and a mega-blushing flustered pout for pats/hugs — Kuudere's cool half-lidded deadpan with no blush, Dandere's worried brows, huge blush and wavy mouth, Himedere's smug half-lidded eyes, arched brow and cat-smirk, Yandere's heart-highlight eyes and fang-y grin) in chat mode, while big emotional reactions (happy, loved, excited, wince, sleep) still show the shared expressions. On the pixel pet the **classic chibi pixel eyes always stay the same**; personality and reactions change her mouth and blush (plus her body motion), and smiling/closing her eyes for a headpat. Switching plays an in-character line so you hear the new voice straight away. | 🚪 **Close prompt** — clicking the ✕ in the title bar (or pressing Alt+F4 / the taskbar close button) asks whether to **leave Moe running in the background** (she hides in the system tray and keeps going) or to **close her completely**, with Cancel / `Esc` to back out. In pixel-pet mode Alt+F4 shows the same choice as a native dialog. |
 | 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks and plankton keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: she says one of her pickup lines when you lift her, her eyes look down and glance around while she's in the air, and when you drop her she floats back down to the bottom. Grab her **by her ahoge** (the loose strand on top of her head) and she instead dangles from it — the ahoge stretches, her body hangs below and sways, her legs dangle — with her own set of ahoge complaints. Grab her **by her whale tail** and she flips upside down instead: her tail is centred above her as the handle — a little longer than her normal tail and clearly visible from the fluke under the cursor down to her feet — and her whole body hangs below it feet-up, swinging from side to side like a pendulum while she protests with a handful of tail lines. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. **Right-click her** for a menu of every pixel interaction: boop her, feed her plankton (Moe: she munches with little teal specks drifting toward her mouth), chat, let her nap or wake her up, pick an outfit or personality, open the full panel, or hide her to the tray. Only the sprite itself catches the mouse — the space around her is click-through. When **Claude** is the active companion the pixel pet is drawn as her own orange-haired sprite (amber eyes, cream & orange dress, black bow + orange asterisk flower, hugging her book, with wave poses); her tail/ahoge grabs are disabled since she has neither, so she is simply picked up and set down with her own pickup lines. Her pixel menu swaps *Feed plankton* for *Headpat her*, and **left-clicking her head** (rather than her body) gives her a headpat: her whole body (book, dress, hair and head together) leans toward the cursor, her eyes close happily, she blushes with tiny floating pixel hearts and says a headpat line; double-clicking her head still opens the mini chat, and clicking her body still boops her. There is no plankton eating or nom pose for Claude. |
 | 🧥 **Outfit menu** — in **Settings → Outfit** dress Moe up: **Classic Maid** (the default navy dress, white apron and frilly headdress), **Cozy Winter** (a warm cream duffle jacket with fluffy fur trim and wooden toggles, coral scarf and a big blue pompom beanie that covers her ahoge), **Summer Breeze** (a wide straw sun hat with a sky-blue ribbon and a white & sky-blue sundress — the hat hides her ahoge too) or **Magical Girl** (a pink starry dress with a golden star tiara and wing clips, a big back bow, a pink brooch bow and a star wand that waves with her arm). Switching outfits swaps just her clothes — hair, fin ears, tail and expressions stay — plays an outfit line, is remembered in your local save and is mentioned to the AI chat model. The **pixel pet wears the chosen outfit too** (mini beanie + coat, sun hat + sundress, magical dress + wand); **right-click the pixel pet** to pick her outfit (and personality) right there from the pixel menu. The outfit picker is Moe-only: Claude wears her signature cream & orange dress in every mode. | 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. |
 | ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (the active companion's persona prompt — including the personality you picked — your name and recent chat history go along with them) and shown in her speech bubble. Switching between Moe and Claude swaps the system prompt too, so the model answers as Claude when she is on screen. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
@@ -277,7 +285,8 @@ dist/                    Build output (git-ignored; created by the build script)
 * **Personality facial expressions** – every `PERSONALITIES` entry has a `face` config
   (`eyes` / `mouth` / `blush` / `brows`) that is layered over `BASE_FACE` for calm base states
   (`idle`, `focused`, `hungry`) in `applyState()`, while transient moods (`happy`, `loved`,
-  `excited`, `sleep`, `wince`, `think`) keep their shared universal expression. The SVG face in
+  `excited`, `sleep`, `wince`, `think`) keep their shared universal expression unless a
+  personality reaction overrides it for that interaction (see the next bullet). The SVG face in
   `index.html` gained three extra eye sets — `#tsunEyes` (narrowed, inner corners dipped, irises
   glancing aside), `#coolEyes` (calm half-lidded) and `#yandereEyes` (wide eyes with pink heart
   highlights) — plus new mouths (`mouth-pout`, `mouth-neutral`, `mouth-wavy`, `mouth-smug`,
@@ -291,12 +300,31 @@ dist/                    Build output (git-ignored; created by the build script)
   + `worried` brows; Himedere gets `cool` eyes + `smug` + `soft` blush + `arched` brows; Yandere
   gets `yandere` eyes + `grin` + `max` blush + `soft` brows. `applyPersonality()` refreshes the
   face on silent switches too, and `faceState()` reports the current config/dataset for tests.
-  In pixel mode `pose.personality` drives matching 38 × 48 faces in both `drawHead()` (Moe) and
-  `claudeHead()` (Claude): Tsundere has narrowed averted eye blocks, angled brow pixels and a tiny
-  frown; Kuudere half-lidded eyes, a short flat mouth and no blush; Dandere extra eye glints, 2 × 2
-  blush and a wavy mouth; Himedere smug half-lidded eyes, one raised brow pixel and a raised-corner
-  smirk; Yandere pink eyes with dark pupils, a wide open grin with a white fang and max blush.
-  Blinking, talking, nibbling, being held and Claude's headpat expression still take priority.
+  In pixel mode `pose.personality` drives matching 38 × 48 expressions in both `drawHead()` (Moe)
+  and `claudeHead()` (Claude), but **pixel eyes always stay the classic big chibi eyes** (the
+  personality eye sets are chat-mode only): only mouths and blushes differ — Tsundere's tiny pout,
+  Kuudere's short flat mouth and no blush, Dandere's wavy mouth and 2 × 2 blush, Himedere's
+  raised-corner smirk, Yandere's wide open grin with a white fang and max blush. `pixelMouth()` and
+  `pixelBlush()` also render the same mouth/blush tokens for temporary `pose.face` reactions (boop,
+  feed, Claude headpat) so interactions show the personality's reaction in pixel mode too. Blinking,
+  talking, nibbling, being held and Claude's happy closed-eyes headpat expression still take
+  priority.
+* **Personality reactions** – every personality (except default Deredere, which keeps the shared
+  reactions) has a `reactions` map keyed by action (`pat`, `headpat`, `hug`, `boop`, `snack`,
+  `plankton`, `play`) and chat mood (`chat_loved`, `chat_happy`, `chat_excited`). Each entry holds
+  partial `face` fields layered over `BASE_FACE` for the flash, and optionally a `mood` override
+  (Tsundere/Himedere boop → `annoyed`, which has its own `BASE_FACE` entry and `MOOD_INFO` pill).
+  `doAction()` calls `flashReaction(name, a.mood, a.moodMs)`, and offline chat replies use
+  `playReplyAct(act)` → `flashReaction('chat_' + mood, mood, 1900)`; `flashMood(name, ms, face)`
+  applies the override then restores the base/personality resting face on timeout. Examples:
+  Tsundere boop = `tsun` eyes + `pout` + `angry` brows + annoyed mood, Tsundere pat/hug =
+  `tsun`/`pout`/`max` blush/`angry` (flustered), Kuudere pat = `cool` eyes + `smile` + soft blush
+  + `calm` brows, Kuudere boop = unchanged deadpan `cool`/`neutral`/`none`/`calm`, Dandere boop =
+  shiny normal eyes + `wavy` + `max` + `worried`, Himedere boop = `cool` + `pout` + `arched` brows
+  + annoyed mood, Yandere boop = `yandere` + `grin` + `max` + `soft`. In pixel mode `pixelReact()`
+  stores `{mouth, blush}` + `reactUntil` in `PIX`, `pixelFrame` passes it as `pose.face`, and
+  `pixelState().reaction` reports it for tests. `window.Moe.personalities` also exposes each
+  `reactions` map.
 * **Outfits** – every outfit is a group of extra SVG garment paths in `index.html` marked
   `class="outfit outfit-<id>"` (coat/scarf, sundress, magical dress + tiara + wand, and their sleeves),
   while the original maid garment groups are marked `.o-maid`. CSS in `styles.css` hides all `.outfit`
@@ -335,17 +363,24 @@ dist/                    Build output (git-ignored; created by the build script)
   head) runs the `headpat` action: she blushes with a happy mood, squishes with a heart burst, adds
   a headpat line, gains a little bond, and **leans her head toward the cursor** for ~1.9 s —
   `setHeadpatLean` maps the vector from her face centre to the click point onto `--pat-x`/
-  `--pat-y`/`--pat-r` CSS variables (up to ±22 px and ±16 px, rotated ±5°) applied to `#head` and
-  `#claudeHairBack` with a springy transition, while pointer movement keeps the lean following the
-  cursor. `#head` already contains her face and front hair; her long back hair/crown is a sibling
-  drawn behind her body, so `updateHead()` gives `#claudeHairBack` the **same** pointer-following
-  transform as `#head` (translate ±5/±3.5 px, rotate ±3.2° around the neck at 210 276, 0.45 s
-  transition), while the idle `hair-sway` animation lives on an inner `.claude-hair-sway` group so
-  both transforms compose. That way her face, bangs, crown and back hair turn as one head instead
-  of the front moving while the back stays put; `resetHead()` clears both, and the sleep pose rule
+  `--pat-y`/`--pat-r` CSS variables (up to ±22 px and ±16 px, rotated ±5°) applied to `#head` with
+  a springy transition, while pointer movement keeps the lean following the cursor. Because her
+  long back hair/crown is a sibling drawn behind her body, **during a headpat `#claudeHairBack`
+  stays anchored with her body** (`startVectorHeadpat` clears its inline transform, `updateHead`
+  skips the tracking transform while a headpat is active, and the CSS headpat rule only targets
+  `#head`) — so the hair no longer slides down through the gaps between her arms and torso and no
+  stretched-neck look appears. A cream high-collar backing path `<path d="M176 242…">` hidden
+  behind her chin/collar in `#claudeBody` fills the small gap when her head leans up/away, so only
+  her head/front hair moves. Outside headpats `updateHead()` still gives `#claudeHairBack` the
+  **same** pointer-following transform as `#head` (translate ±5/±3.5 px, rotate ±3.2° around the
+  neck at 210 276, 0.45 s transition), while the idle `hair-sway` animation lives on an inner
+  `.claude-hair-sway` group so both transforms compose — keeping her face, bangs, crown and back
+  hair turning as one head at hard left/right. `resetHead()` clears both, and the sleep pose rule
   tilts `#head` and `#claudeHairBack` together. `#char[data-headpat="on"]` enables the headpat
-  transform on both elements and the style is cleared by `stopVectorHeadpat()` on character
-  switch. Clicking elsewhere still boops her, and "pat" / "headpat" in chat triggers the same
+  transform on `#head` and the style is cleared by `stopVectorHeadpat()` on character switch.
+  Headpats also use the personality reaction face when one exists (e.g. Tsundere pouts and blushes
+  while leaning in; Claude's pixel headpat keeps her happy closed eyes but uses the reaction
+  mouth/blush). Clicking elsewhere still boops her, and "pat" / "headpat" in chat triggers the same
   leaning headpat (with her own `CLAUDE_PACK.headpat` lines when the personality has no pat pool).
   In pixel mode, **left-clicking her pixel head** (`isPixelHeadPoint`, an ellipse on the top of
   the 38 × 48 sprite, mirrored when she faces left) or choosing *Headpat her* from the right-click
@@ -463,7 +498,8 @@ The script:
    hard look right gives `#head` and `#claudeHairBack` the same transform (with the sway animation
    on the inner group so it can't override it), left-clicks her
    head in the panel (her head leans toward the cursor, happy state, `CLAUDE_PACK.headpat` line,
-   bond up, fullness unchanged), checks that "plankton" in chat makes her decline without feeding
+   bond up, fullness unchanged, and her back hair inline transform is cleared so it stays anchored
+   with her body), checks that "plankton" in chat makes her decline without feeding
    and that saying "headpat" makes her lean, then switches back to Moe and confirms her Plankton
    button, prompt and cleared headpat state are restored), checks the
    Personality menu (six cards, Deredere selected by default, clicking Tsundere persists
@@ -471,7 +507,11 @@ The script:
    checks the resting `data-eyes`/`data-mouth`/`data-blush`/`data-brows` face for every personality
    — Tsundere's `tsun`/`pout`/`angry`, Kuudere's `cool`/`neutral`/`none`/`calm`, etc. — and that
    Deredere restores the classic `normal`/`open`/`soft`/no-brow face, a pat under Kuudere uses her
-   line, then back to Deredere), checks the Outfit menu (four cards
+   line and triggers her cool-smile reaction face, then exercises the personality interaction
+   reactions — Tsundere boop = `annoyed` mood with `tsun`/`pout`/`angry` face, Tsundere pat =
+   blushing flustered pout (`max` blush), Dandere boop = `wavy`/`max`/`worried`, Himedere boop =
+   `annoyed` mood with `cool`/`pout`/`arched` brows, Yandere boop = `yandere`/`grin`/`max`/`soft`
+   — then back to Deredere), checks the Outfit menu (four cards
    with Classic Maid selected by default; picking Cozy Winter, Summer Breeze and Magical Girl swaps
    the SVG garment layers and headwear, persists the choice, plays an outfit line and updates the
    AI prompt — and confirms the winter/summer hats hide her ahoge — before switching back to the
@@ -483,17 +523,18 @@ The script:
    (shortened) focus session, switches to compact mode, enters pixel pet mode (checks the 38 × 48
    canvas scaled on whole device pixels, that she starts on the ground, walks on command with her
    tail behind her, speaks, cycles every personality on the pixel sprite (capturing the Tsundere
-   pixel face), can be dragged, dropped from a height and lands back on the ground at
+   pixel face — classic eyes, pout mouth), can be dragged, dropped from a height and lands back on the ground at
    the exact 144 × 236 size, grabs her by the tail (the canvas grows to 38 × 58 for the longer
    tail handle while her body hangs upside down and sways, the window shifts so the fluke stays
    under the cursor, the bubble shows a compact tail line, and everything snaps back to 38 × 48
    after the drop), right-clicks her to check the pixel menu opens with all items, four outfits,
-   six personalities, both companions and the right radio checks, and exercises the menu's Feed
+   six personalities, both companions and the right radio checks, exercises the menu's Feed
    plankton and Outfit items end-to-end (nom + line + bubble + pixel mode still on, outfit
-   changes/persists with its line), then uses the Companion submenu to switch the pixel pet to
+   changes/persists with its line), checks a Tsundere pixel boop reaction (`reactFace` =
+   `pout` + `soft` blush, classic eyes unchanged), then uses the Companion submenu to switch the pixel pet to
    Claude (her sprite is redrawn in orange with the `claude` outfit, the switch line shows in her
    bubble, her menu drops the Outfit submenu and says "Chat with Claude"), checks a Yandere pixel
-   Claude face (captured to `docs/`), left-clicks Claude's
+   Claude face (captured to `docs/`; classic eyes with grin + max blush), left-clicks Claude's
    pixel head (her whole body leans toward the cursor, `headPat` is active, fullness unchanged, no
    nom pose, happy blush + hearts drawn, bubble shows one of her pixel headpat lines and bond
    rises),

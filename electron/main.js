@@ -1241,6 +1241,22 @@ async function runSmoke() {
       const kuPatOk = kuLast.who === 'moe' && kuPack.pat.includes(kuLast.text);
       const kuState = window.Moe.getPersonality();
       const kuText = kuLast.text;
+      const kuPatFace = window.Moe.faceState();
+      // personality-specific facial reactions to interactions (boop / pat)
+      const fireAct = async (id, act) => {
+        S.cooldowns = {};
+        window.Moe.setPersonality(id);
+        document.querySelector('[data-act="' + act + '"]').click();
+        await wait(140);
+        return window.Moe.faceState();
+      };
+      const tsBoopFace = await fireAct('tsundere', 'boop');
+      const tsPatFace = await fireAct('tsundere', 'pat');
+      const dandereBoopFace = await fireAct('dandere', 'boop');
+      const himedereBoopFace = await fireAct('himedere', 'boop');
+      const yandereBoopFace = await fireAct('yandere', 'boop');
+      // let the last reaction flash settle so deredere rests normally
+      await wait(1400);
       window.Moe.setPersonality('deredere');
       await wait(80);
       const backId = window.Moe.getPersonality();
@@ -1249,7 +1265,8 @@ async function runSmoke() {
       return {
         packCheck, tsReplyOk, tsText, tsFaceState: tsFace.state, faces, dereFace, kuFace,
         tsPromptTsundere: /tsundere/i.test(tsPrompt) && /baka/i.test(tsPrompt),
-        kuState, kuPatOk, kuText,
+        kuState, kuPatOk, kuText, kuPatFace,
+        tsBoopFace, tsPatFace, dandereBoopFace, himedereBoopFace, yandereBoopFace,
         kuPromptKuudere: /kuudere/i.test(kuPrompt) && !/tsundere/i.test(kuPrompt),
         backId, backPromptDeredere: /sweet, playful/i.test(backPrompt), storedBack: stored.personality,
       };
@@ -1428,6 +1445,9 @@ async function runSmoke() {
         bondUp: S.bond > bond0,
         fedSame: S.fed === fed0,
         planktonHidden: getComputedStyle(document.querySelector('[data-act="plankton"]')).display === 'none',
+        // her long back hair stays anchored with the body during a headpat so
+        // no hair/neck gap opens up between her arms and torso
+        backInlineAtPat: document.querySelector('#claudeHairBack').style.transform,
       };
       await wait(360);
       // "plankton" in chat no longer feeds Claude: she declines with a headpat line instead
@@ -1995,6 +2015,17 @@ async function runSmoke() {
     await js(`window.Moe.setOutfit('maid'); true`);
     await sleep(160);
     pxMenu.restored = await js(`window.Moe.getOutfit()`);
+    // personality facial reaction in pixel mode too (mouth + blush only;
+    // pixel eyes stay the classic chibi eyes): Tsundere boop -> "Hmph" pout
+    pxMenu.boopReact = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.Moe.setPersonality('tsundere');
+      window.Moe.pixelMenuAction('boop');
+      await wait(90);
+      const s = window.Moe.pixelState();
+      window.Moe.setPersonality('deredere');
+      return { reaction: s.reaction, personality: s.personality, character: s.character };
+    })()`);
 
     // Companion submenu: switch the pixel pet to Claude right from the menu,
     // then back to Moe. Claude has no whale tail/ahoge/outfits — her menu

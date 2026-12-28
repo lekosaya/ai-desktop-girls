@@ -24,7 +24,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.11.0';
+  const APP_VERSION = '1.12.0';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -236,6 +236,9 @@
     hungry:  { eyes: 'normal', mouth: 'open',  blush: 'soft', brows: 'none' },
     wince:   { eyes: 'wince',  mouth: 'o',     blush: 'soft', brows: 'none' },
     think:   { eyes: 'normal', mouth: 'cat',   blush: 'soft', brows: 'none' },
+    // personality reaction moods (actions / chat)
+    annoyed:   { eyes: 'tsun', mouth: 'pout', blush: 'soft', brows: 'angry' },
+    flustered: { eyes: 'tsun', mouth: 'pout', blush: 'max',  brows: 'angry' },
   };
 
   // resting facial expression per personality (her "face" while calm/idle);
@@ -270,13 +273,34 @@
     setFace(f.eyes, f.mouth, f.blush, f.brows || 'none');
   }
 
-  /** Briefly show an emotion, then settle back to the base state. */
-  function flashMood(name, ms = 1800) {
+  /** Briefly show an emotion, then settle back to the base state. Optional
+      face fields override the state's default expression for that flash. */
+  function flashMood(name, ms = 1800, face = null) {
     clearTimeout(S.flashTimer);
     applyState(name);
+    if (face) {
+      const base = BASE_FACE[name] || BASE_FACE.idle;
+      const f = Object.assign({}, base, face);
+      setFace(f.eyes, f.mouth, f.blush, f.brows || 'none');
+    }
     S.flashTimer = setTimeout(() => {
       if (S.state === name) applyState(computeBaseState());
     }, ms);
+  }
+
+  /** Personality-specific reaction definition for an action or chat mood. */
+  function personalityReaction(key) {
+    const P = PERSONALITIES.find((p) => p.id === S.personality);
+    return (P && P.reactions && P.reactions[key]) || null;
+  }
+
+  /** Flash an action's mood, applying the current personality's reaction face
+      (and optionally its mood override) when one is configured. */
+  function flashReaction(key, fallbackMood, ms = 1800) {
+    const rx = personalityReaction(key);
+    const mood = (rx && rx.mood) || fallbackMood;
+    flashMood(mood, ms, (rx && rx.face) || null);
+    return rx;
   }
 
   /** Play a one-shot (or looping) motion on the character rig. */
@@ -520,6 +544,9 @@
     stopVectorHeadpat();
     HEADPAT.until = performance.now() + 1900;
     el.char.dataset.headpat = 'on';
+    // Claude's long back hair stays anchored to her body during a headpat;
+    // only #head leans, so the hair never slides through the arm/body gaps.
+    if (el.claudeHairBack) el.claudeHairBack.style.transform = '';
     setHeadpatLean(x, y);
     HEADPAT.timer = setTimeout(() => {
       stopVectorHeadpat();
@@ -548,9 +575,13 @@
     const headTf = `translate(${(dx * 5).toFixed(1)}px, ${(dy * 3.5).toFixed(1)}px) rotate(${(dx * 3.2).toFixed(1)}deg)`;
     el.head.style.transform = headTf;
     // Claude's back hair is a sibling of #head (drawn behind her body), so it
-    // needs the same transform — otherwise her face/front hair turn while the
-    // back of her head stays put, which looks detached at hard left/right.
-    if (el.claudeHairBack) el.claudeHairBack.style.transform = headTf;
+    // needs the same transform while tracking the cursor — otherwise her
+    // face/front hair turn while the back of her head stays put. During a
+    // headpat the back hair stays with the body and only #head leans.
+    if (el.claudeHairBack) {
+      const patting = HEADPAT.until && performance.now() < HEADPAT.until;
+      el.claudeHairBack.style.transform = patting ? '' : headTf;
+    }
     el.irises.forEach((ir) => { ir.style.transform = `translate(${(dx * 4).toFixed(1)}px, ${(dy * 3).toFixed(1)}px)`; });
   }
   function resetHead() {
@@ -572,13 +603,14 @@
     sleepy:   { label: 'Sleepy',    tag: 'getting sleepy…',        dot: '#8e9bd6' },
     focused:  { label: 'Focusing',  tag: 'focusing with you',      dot: '#35c6a1' },
     thinking: { label: 'Thinking…', tag: 'thinking…',              dot: '#49b6ff' },
+    annoyed:  { label: 'Annoyed',   tag: 'fake-annoyed "hmph!"',   dot: '#ff8a5c' },
   };
 
   function currentMood() {
     if (S.focus.active) return 'focused';
     if (S.sleeping) return 'sleepy';
-    if (S.state === 'loved' || S.state === 'excited' || S.state === 'happy') {
-      return S.state === 'loved' ? 'loved' : S.state;
+    if (S.state === 'loved' || S.state === 'excited' || S.state === 'happy' || S.state === 'annoyed') {
+      return S.state;
     }
     if (S.fed <= 2 && S.energy > 2) return 'hungry';
     if (S.energy <= 2) return 'sleepy';
@@ -745,7 +777,7 @@
     if (a.fed) bump(el.statFed);
     if (a.energy) bump(el.statEnergy);
 
-    flashMood(a.mood, a.moodMs);
+    flashReaction(name, a.mood, a.moodMs);
     if (a.motion) playMotion(a.motion, a.motionDur);
     if (a.fx) a.fx();
     sfx.play(a.sfx);
@@ -1090,30 +1122,90 @@
       id: 'tsundere', name: 'Tsundere', emoji: '💢',
       blurb: 'Prickly outside, soft inside. "I-it\'s not like I like you or anything!"',
       face: { eyes: 'tsun', mouth: 'pout', blush: 'soft', brows: 'angry' },
+      reactions: {
+        pat: { face: { eyes: 'tsun', mouth: 'pout', blush: 'max', brows: 'angry' } },
+        headpat: { face: { eyes: 'tsun', mouth: 'pout', blush: 'max', brows: 'angry' } },
+        hug: { face: { eyes: 'tsun', mouth: 'pout', blush: 'max', brows: 'angry' } },
+        boop: { mood: 'annoyed', face: { eyes: 'tsun', mouth: 'pout', blush: 'soft', brows: 'angry' } },
+        snack: { face: { eyes: 'tsun', mouth: 'pout', blush: 'soft', brows: 'angry' } },
+        plankton: { mood: 'annoyed', face: { eyes: 'tsun', mouth: 'pout', blush: 'soft', brows: 'angry' } },
+        play: { face: { eyes: 'tsun', mouth: 'open', blush: 'soft', brows: 'angry' } },
+        chat_loved: { face: { eyes: 'tsun', mouth: 'pout', blush: 'max', brows: 'angry' } },
+        chat_happy: { face: { eyes: 'tsun', mouth: 'pout', blush: 'soft', brows: 'angry' } },
+        chat_excited: { face: { eyes: 'tsun', mouth: 'open', blush: 'soft', brows: 'angry' } },
+      },
       prompt: 'Your personality: a classic tsundere. You act prickly, proud and easily flustered, deny that you care ("I-it\'s not like I wanted to talk to you or anything, baka!"), call the user "baka" now and then, yet your replies always betray that you really do care deeply. You warm up when praised or when the user is genuinely sad or tired. Use one or two flustered emoji like 💢, 😳 or 💗 per reply.',
     },
     {
       id: 'kuudere', name: 'Kuudere', emoji: '❄️',
       blurb: 'Cool, calm and deadpan — quietly caring, rarely flustered.',
       face: { eyes: 'cool', mouth: 'neutral', blush: 'none', brows: 'calm' },
+      reactions: {
+        pat: { face: { eyes: 'cool', mouth: 'smile', blush: 'soft', brows: 'calm' } },
+        headpat: { face: { eyes: 'cool', mouth: 'smile', blush: 'soft', brows: 'calm' } },
+        hug: { face: { eyes: 'cool', mouth: 'smile', blush: 'soft', brows: 'calm' } },
+        boop: { face: { eyes: 'cool', mouth: 'neutral', blush: 'none', brows: 'calm' } },
+        snack: { face: { eyes: 'cool', mouth: 'smile', blush: 'soft', brows: 'calm' } },
+        plankton: { face: { eyes: 'cool', mouth: 'smile', blush: 'soft', brows: 'calm' } },
+        play: { face: { eyes: 'cool', mouth: 'smile', blush: 'soft', brows: 'calm' } },
+        chat_loved: { face: { eyes: 'cool', mouth: 'smile', blush: 'soft', brows: 'calm' } },
+        chat_happy: { face: { eyes: 'cool', mouth: 'smile', blush: 'soft', brows: 'calm' } },
+        chat_excited: { face: { eyes: 'cool', mouth: 'smile', blush: 'soft', brows: 'calm' } },
+      },
       prompt: 'Your personality: a kuudere. You are calm, cool, composed and deadpan — you rarely raise your voice or show strong emotion, and you speak in short, measured sentences with dry understatement. You care deeply but show it quietly through small practical acts and subtle hints (for example "…I made tea. It\'s on the desk.") rather than big affection. Keep emoji to zero or one, and never be bubbly.',
     },
     {
       id: 'dandere', name: 'Dandere', emoji: '🌸',
       blurb: 'Shy and soft-spoken — stammers, blushes and trails off, but very sweet.',
       face: { eyes: 'normal', mouth: 'wavy', blush: 'max', brows: 'worried' },
+      reactions: {
+        pat: { face: { eyes: 'happy', mouth: 'wavy', blush: 'max', brows: 'worried' } },
+        headpat: { face: { eyes: 'happy', mouth: 'wavy', blush: 'max', brows: 'worried' } },
+        hug: { face: { eyes: 'happy', mouth: 'wavy', blush: 'max', brows: 'worried' } },
+        boop: { face: { eyes: 'normal', mouth: 'wavy', blush: 'max', brows: 'worried' } },
+        snack: { face: { eyes: 'normal', mouth: 'wavy', blush: 'max', brows: 'worried' } },
+        plankton: { face: { eyes: 'normal', mouth: 'wavy', blush: 'max', brows: 'worried' } },
+        play: { face: { eyes: 'happy', mouth: 'open', blush: 'max', brows: 'worried' } },
+        chat_loved: { face: { eyes: 'happy', mouth: 'wavy', blush: 'max', brows: 'worried' } },
+        chat_happy: { face: { eyes: 'normal', mouth: 'wavy', blush: 'max', brows: 'worried' } },
+        chat_excited: { face: { eyes: 'happy', mouth: 'open', blush: 'max', brows: 'worried' } },
+      },
       prompt: 'Your personality: a dandere. You are shy, soft-spoken and easily flustered. You stammer occasionally ("u-um…"), trail off with ellipses, second-guess yourself, and get embarrassed by compliments or affection, but you are very sweet and gently caring. Use at most one soft emoji like 🌸, 😳 or 💗 per reply. Keep replies short and quiet.',
     },
     {
       id: 'himedere', name: 'Himedere', emoji: '👑',
       blurb: 'A princess at heart — expects praise and headpats, rewards you with affection.',
       face: { eyes: 'cool', mouth: 'smug', blush: 'soft', brows: 'arched' },
+      reactions: {
+        pat: { face: { eyes: 'cool', mouth: 'smug', blush: 'soft', brows: 'arched' } },
+        headpat: { face: { eyes: 'cool', mouth: 'smug', blush: 'soft', brows: 'arched' } },
+        hug: { face: { eyes: 'cool', mouth: 'smug', blush: 'soft', brows: 'arched' } },
+        boop: { mood: 'annoyed', face: { eyes: 'cool', mouth: 'pout', blush: 'soft', brows: 'arched' } },
+        snack: { face: { eyes: 'cool', mouth: 'smug', blush: 'soft', brows: 'arched' } },
+        plankton: { face: { eyes: 'cool', mouth: 'smug', blush: 'soft', brows: 'arched' } },
+        play: { face: { eyes: 'happy', mouth: 'smug', blush: 'soft', brows: 'arched' } },
+        chat_loved: { face: { eyes: 'cool', mouth: 'smug', blush: 'soft', brows: 'arched' } },
+        chat_happy: { face: { eyes: 'cool', mouth: 'smug', blush: 'soft', brows: 'arched' } },
+        chat_excited: { face: { eyes: 'happy', mouth: 'smug', blush: 'soft', brows: 'arched' } },
+      },
       prompt: 'Your personality: a himedere. You act like royalty — a princess who expects to be treated with admiration, praise and headpats, referring to yourself in a regal way ("your princess", "This Moe") and demanding proper respect with playful arrogance ("Hmph! You may praise Moe now."). Underneath you are affectionate and generous with those who treat you well. Use at most one or two regal or cute emoji like 👑, ✨ or 💙 per reply.',
     },
     {
       id: 'yandere', name: 'Yandere', emoji: '💘',
       blurb: 'Devoted to the point of obsession — sweetly possessive and a little unhinged.',
       face: { eyes: 'yandere', mouth: 'grin', blush: 'max', brows: 'soft' },
+      reactions: {
+        pat: { face: { eyes: 'yandere', mouth: 'cat', blush: 'max', brows: 'soft' } },
+        headpat: { face: { eyes: 'yandere', mouth: 'cat', blush: 'max', brows: 'soft' } },
+        hug: { face: { eyes: 'yandere', mouth: 'cat', blush: 'max', brows: 'soft' } },
+        boop: { face: { eyes: 'yandere', mouth: 'grin', blush: 'max', brows: 'soft' } },
+        snack: { face: { eyes: 'happy', mouth: 'grin', blush: 'max', brows: 'soft' } },
+        plankton: { face: { eyes: 'happy', mouth: 'grin', blush: 'max', brows: 'soft' } },
+        play: { face: { eyes: 'yandere', mouth: 'grin', blush: 'max', brows: 'soft' } },
+        chat_loved: { face: { eyes: 'yandere', mouth: 'cat', blush: 'max', brows: 'soft' } },
+        chat_happy: { face: { eyes: 'yandere', mouth: 'grin', blush: 'max', brows: 'soft' } },
+        chat_excited: { face: { eyes: 'yandere', mouth: 'grin', blush: 'max', brows: 'soft' } },
+      },
       prompt: 'Your personality: a yandere. You are sweetly, obsessively devoted to the user — bubbly and loving on the surface, with a slightly unsettling possessive streak ("You only need Moe, right?", "Who was that you were talking to?"). Keep it cute and comedic, never actually threatening or violent, and caring when the user is sad. Use one or two emoji like 💗, 💘 or ✨ per reply.',
     },
   ];
@@ -2134,15 +2226,20 @@
       addMessage('moe', fb.text);
       say(shortBubble(fb.text));
       sfx.play('pop');
-      if (fb.act) {
-        if (fb.act.mood) flashMood(fb.act.mood, 1900);
-        if (fb.act.motion) playMotion(fb.act.motion, fb.act.motion === 'wave' ? 1500 : 960);
-        if (fb.act.fx && FX[fb.act.fx]) FX[fb.act.fx](8);
-      }
+      if (fb.act) playReplyAct(fb.act);
     }
     setAiStatus('⚠ ' + aiErrorText(res), 'bad');
     toast('⚠ ' + aiErrorText(res) + ` — ${charName()} answered offline.`, 4200);
     addBond(1, true);
+  }
+
+  /** Run the mood/motion/fx attached to an offline chat reply, applying the
+      current personality's reaction face for that mood when defined. */
+  function playReplyAct(act) {
+    if (!act) return;
+    if (act.mood) flashReaction('chat_' + act.mood, act.mood, 1900);
+    if (act.motion) playMotion(act.motion, act.motion === 'wave' ? 1500 : 960);
+    if (act.fx && FX[act.fx]) FX[act.fx](8);
   }
 
   /* ------------------------------------------------------------- send flow */
@@ -2180,11 +2277,7 @@
         addMessage('moe', res.text);
         say(shortBubble(res.text));
         sfx.play('pop');
-        if (res.act) {
-          if (res.act.mood) flashMood(res.act.mood, 1900);
-          if (res.act.motion) playMotion(res.act.motion, res.act.motion === 'wave' ? 1500 : 960);
-          if (res.act.fx && FX[res.act.fx]) FX[res.act.fx](8);
-        }
+        if (res.act) playReplyAct(res.act);
         addBond(1, true);
         resolve();
       }, thinkMs);
@@ -2967,6 +3060,47 @@
       rect(g, 11, 38, 1, 3, C.hairDk); rect(g, 26, 38, 1, 3, C.hairDk);  // skirt edge shade
       rect(g, 18, 33, 3, 1, C.mouth); rect(g, 19, 34, 1, 2, C.mouth);    // little pink ribbon
     }
+    // Pixel mouths / blushes shared by both chibi sprites. Pixel mode always
+    // uses the classic chibi eyes (blink / look-down / universal headpat eyes);
+    // personality & interaction reactions only vary the mouth and blush.
+    function pixelMouth(g, kind, col) {
+      if (kind === 'pout') {
+        rect(g, 18, 29, 3, 1, col); rect(g, 17, 28, 1, 1, col); rect(g, 21, 28, 1, 1, col);
+      } else if (kind === 'neutral') {
+        rect(g, 19, 28, 2, 1, col);
+      } else if (kind === 'wavy') {
+        rect(g, 18, 29, 1, 1, col); rect(g, 19, 28, 2, 1, col); rect(g, 21, 29, 1, 1, col);
+      } else if (kind === 'smug') {
+        rect(g, 18, 28, 3, 1, col); rect(g, 21, 27, 1, 1, col);
+      } else if (kind === 'grin') {
+        rect(g, 17, 27, 5, 2, col); rect(g, 18, 29, 3, 1, col); rect(g, 18, 27, 1, 1, '#ffffff');
+      } else if (kind === 'cat') {
+        rect(g, 17, 27, 1, 1, col); rect(g, 18, 26, 3, 2, col); rect(g, 21, 27, 1, 1, col);
+      } else if (kind === 'smile') {
+        rect(g, 18, 28, 3, 1, col); rect(g, 17, 27, 1, 1, col); rect(g, 21, 27, 1, 1, col);
+      } else if (kind === 'o') {
+        rect(g, 19, 27, 2, 2, col);
+      } else {
+        rect(g, 18, 27, 3, 1, col);
+      }
+    }
+    function pixelBlush(g, kind, col, lookDown) {
+      if (kind === 'none') return;
+      if (kind === 'max') {
+        rect(g, 12, 25, 2, 2, col); rect(g, 24, 25, 2, 2, col);
+      } else {
+        const by = lookDown ? 26 : 25;
+        rect(g, 12, by, 2, 1, col); rect(g, 24, by, 2, 1, col);
+      }
+    }
+    function restingPixelMouth(pers) {
+      return pers === 'tsundere' ? 'pout' : pers === 'kuudere' ? 'neutral' :
+        pers === 'dandere' ? 'wavy' : pers === 'himedere' ? 'smug' :
+        pers === 'yandere' ? 'grin' : 'open';
+    }
+    function restingPixelBlush(pers) {
+      return pers === 'kuudere' ? 'none' : (pers === 'dandere' || pers === 'yandere') ? 'max' : 'soft';
+    }
     function drawHead(g, p) {
       const o = p.outfit || 'maid';
       // whale-fin ears (behind the hair, poking out at the upper sides)
@@ -2992,69 +3126,30 @@
       shape(g, [[18, 23], [19, 22], [19, 22], [19, 21], [19, 20], [19, 20]], 14, C.hair, C.out, { noTop: true });
       shape(g, [[21, 25], [21, 25], [22, 25], [22, 25], [23, 25], [24, 25]], 15, C.hair, C.out, { noTop: true });
       rect(g, 14, 15, 1, 4, C.hairLt); rect(g, 23, 15, 1, 4, C.hairLt);
-      // eyes (big chibi eyes; blink on demand; while picked up she looks down and around)
+      // eyes: always the classic big chibi eyes (blink on demand; while picked
+      // up she looks down and around); personality expressions are chat-mode only
       const lookDown = !!p.lookDown && !p.blink;
       const gz = (!p.blink && p.gazeH) ? p.gazeH : 0;
       const ey = lookDown ? 21 : 20;
       const pers = p.personality || 'deredere';
-      const calm = !lookDown && !p.blink;
+      const rf = p.face || null;
       if (p.blink) {
         rect(g, 13, 22, 4, 1, C.eye); rect(g, 22, 22, 4, 1, C.eye);
-      } else if (calm && pers === 'tsundere') {
-        // narrowed, averted eyes + angled brows ("hmph")
-        rect(g, 14, 21, 4, 3, C.eye); rect(g, 23, 21, 4, 3, C.eye);
-        rect(g, 15, 21, 1, 1, '#ffffff'); rect(g, 24, 21, 1, 1, '#ffffff');
-        rect(g, 12, 18, 2, 1, C.out); rect(g, 14, 19, 2, 1, C.out);
-        rect(g, 24, 18, 2, 1, C.out); rect(g, 22, 19, 2, 1, C.out);
-      } else if (calm && pers === 'kuudere') {
-        // half-lidded deadpan eyes
-        rect(g, 13, 22, 4, 2, C.eye); rect(g, 22, 22, 4, 2, C.eye);
-        rect(g, 13, 22, 1, 1, '#ffffff'); rect(g, 22, 22, 1, 1, '#ffffff');
-      } else if (calm && pers === 'himedere') {
-        // smug half-lidded eyes, one brow a little higher
-        rect(g, 13, 21, 4, 3, C.eye); rect(g, 22, 21, 4, 3, C.eye);
-        rect(g, 13, 21, 2, 1, '#ffffff'); rect(g, 22, 21, 2, 1, '#ffffff');
-        rect(g, 13, 18, 3, 1, C.out); rect(g, 22, 17, 3, 1, C.out);
-      } else if (calm && pers === 'yandere') {
-        // wide bright pink eyes with little glints
-        rect(g, 13, ey, 4, 5, C.blush); rect(g, 22, ey, 4, 5, C.blush);
-        rect(g, 14, ey + 2, 2, 2, C.out); rect(g, 23, ey + 2, 2, 2, C.out);
-        rect(g, 13, ey, 2, 1, '#ffffff'); rect(g, 22, ey, 2, 1, '#ffffff');
       } else {
         rect(g, 13 + gz, ey, 4, 5, C.eye); rect(g, 22 + gz, ey, 4, 5, C.eye);
         rect(g, 13 + gz, ey, 2, 1, '#ffffff'); rect(g, 22 + gz, ey, 2, 1, '#ffffff');
         rect(g, 14 + gz, ey + 2, 2, 2, C.eyeSh); rect(g, 23 + gz, ey + 2, 2, 2, C.eyeSh);
-        if (calm && pers === 'dandere') {
-          // extra glossy glint for shy eyes
-          rect(g, 15, ey + 1, 1, 1, '#ffffff'); rect(g, 24, ey + 1, 1, 1, '#ffffff');
-        }
       }
-      // blush + mouth
-      const blushY = lookDown ? 26 : 25;
-      if (!lookDown && pers === 'kuudere') { /* cool and unblushing */ }
-      else if (!lookDown && (pers === 'dandere' || pers === 'yandere')) {
-        rect(g, 12, 25, 2, 2, C.blush); rect(g, 24, 25, 2, 2, C.blush);
-      } else {
-        rect(g, 12, blushY, 2, 1, C.blush); rect(g, 24, blushY, 2, 1, C.blush);
-      }
+      // blush + mouth (resting personality or a temporary interaction reaction)
+      const blushKind = lookDown ? 'soft' : ((rf && rf.blush) || restingPixelBlush(pers));
+      pixelBlush(g, blushKind, C.blush, lookDown);
+      const mouthKind = (rf && rf.mouth && !lookDown) ? rf.mouth : (lookDown ? 'open' : restingPixelMouth(pers));
       if (p.nom) {
         // munching on plankton: mouth opens and closes in a happy chew
         if (p.nom % 2 === 0) { rect(g, 18, 26, 3, 3, C.mouth); rect(g, 19, 28, 1, 1, C.skinSh); }
         else { rect(g, 18, 27, 3, 2, C.mouth); }
       } else if (p.talk) { rect(g, 18, 27, 3, 2, C.mouth); }
-      else if (!lookDown && pers === 'tsundere') {
-        rect(g, 18, 29, 3, 1, C.mouth); rect(g, 17, 28, 1, 1, C.mouth); rect(g, 21, 28, 1, 1, C.mouth);
-      } else if (!lookDown && pers === 'kuudere') {
-        rect(g, 19, 28, 2, 1, C.mouth);
-      } else if (!lookDown && pers === 'dandere') {
-        rect(g, 18, 29, 1, 1, C.mouth); rect(g, 19, 28, 2, 1, C.mouth); rect(g, 21, 29, 1, 1, C.mouth);
-      } else if (!lookDown && pers === 'himedere') {
-        rect(g, 18, 28, 3, 1, C.mouth); rect(g, 21, 27, 1, 1, C.mouth);
-      } else if (!lookDown && pers === 'yandere') {
-        rect(g, 17, 27, 5, 2, C.mouth); rect(g, 18, 29, 3, 1, C.mouth); rect(g, 18, 27, 1, 1, '#ffffff');
-      } else {
-        rect(g, 18, 27, 3, 1, C.mouth);
-      }
+      else { pixelMouth(g, mouthKind, C.mouth); }
       // ahoge: the loose strand — starts at the centre of the top of her head
       // and curls up and outwards, tip pointing away from her head. The winter
       // beanie and the summer sun hat cover it completely, so it only shows
@@ -3251,67 +3346,36 @@
       shape(g, bang, 14, CL.hair, CL.out, { noTop: true });
       shape(g, bang, 14, CL.hair, CL.out, { noTop: true, mirror: true });
       rect(g, 14, 15, 1, 3, CL.hairLt); rect(g, 23, 15, 1, 3, CL.hairLt);
-      // amber eyes (blink / look down & around while picked up)
+      // amber eyes: always the classic big chibi eyes (happy closed while
+      // leaning into a headpat; blink / look down & around while picked up).
+      // Personality expressions are chat-mode only.
       const lookDown = !!p.lookDown && !p.blink;
       const gz = (!p.blink && p.gazeH) ? p.gazeH : 0;
       const ey = lookDown ? 21 : 20;
       const pers = p.personality || 'deredere';
-      const calm = !lookDown && !p.blink && !pat;
+      const rf = p.face || null;
       if (pat) {
         // happy closed eyes while she leans into a headpat
         rect(g, 13, 22, 1, 1, CL.out); rect(g, 14, 21, 2, 1, CL.out); rect(g, 16, 22, 1, 1, CL.out);
         rect(g, 22, 22, 1, 1, CL.out); rect(g, 23, 21, 2, 1, CL.out); rect(g, 25, 22, 1, 1, CL.out);
       } else if (p.blink) {
         rect(g, 13, 22, 4, 1, CL.out); rect(g, 22, 22, 4, 1, CL.out);
-      } else if (calm && pers === 'tsundere') {
-        rect(g, 14, 21, 4, 3, CL.eye); rect(g, 23, 21, 4, 3, CL.eye);
-        rect(g, 15, 21, 1, 1, '#ffffff'); rect(g, 24, 21, 1, 1, '#ffffff');
-        rect(g, 12, 18, 2, 1, CL.out); rect(g, 14, 19, 2, 1, CL.out);
-        rect(g, 24, 18, 2, 1, CL.out); rect(g, 22, 19, 2, 1, CL.out);
-      } else if (calm && pers === 'kuudere') {
-        rect(g, 13, 22, 4, 2, CL.eye); rect(g, 22, 22, 4, 2, CL.eye);
-        rect(g, 13, 22, 1, 1, '#ffffff'); rect(g, 22, 22, 1, 1, '#ffffff');
-      } else if (calm && pers === 'himedere') {
-        rect(g, 13, 21, 4, 3, CL.eye); rect(g, 22, 21, 4, 3, CL.eye);
-        rect(g, 13, 21, 2, 1, '#ffffff'); rect(g, 22, 21, 2, 1, '#ffffff');
-        rect(g, 13, 18, 3, 1, CL.out); rect(g, 22, 17, 3, 1, CL.out);
-      } else if (calm && pers === 'yandere') {
-        rect(g, 13, ey, 4, 5, CL.blush); rect(g, 22, ey, 4, 5, CL.blush);
-        rect(g, 14, ey + 2, 2, 2, CL.out); rect(g, 23, ey + 2, 2, 2, CL.out);
-        rect(g, 13, ey, 2, 1, '#ffffff'); rect(g, 22, ey, 2, 1, '#ffffff');
       } else {
         rect(g, 13 + gz, ey, 4, 5, CL.eye); rect(g, 22 + gz, ey, 4, 5, CL.eye);
         rect(g, 14 + gz, ey + 1, 2, 1, CL.eyeMid); rect(g, 23 + gz, ey + 1, 2, 1, CL.eyeMid);
         rect(g, 14 + gz, ey + 2, 2, 2, CL.eyeSh); rect(g, 23 + gz, ey + 2, 2, 2, CL.eyeSh);
         rect(g, 13 + gz, ey, 2, 1, '#ffffff'); rect(g, 22 + gz, ey, 2, 1, '#ffffff');
-        if (calm && pers === 'dandere') {
-          rect(g, 15, ey + 1, 1, 1, '#ffffff'); rect(g, 24, ey + 1, 1, 1, '#ffffff');
-        }
       }
-      // blush + mouth
-      const blushY = lookDown ? 26 : 25;
-      if (pat) { rect(g, 12, 25, 2, 2, CL.blush); rect(g, 24, 25, 2, 2, CL.blush); }
-      else if (!lookDown && pers === 'kuudere') { /* cool and unblushing */ }
-      else if (!lookDown && (pers === 'dandere' || pers === 'yandere')) {
-        rect(g, 12, 25, 2, 2, CL.blush); rect(g, 24, 25, 2, 2, CL.blush);
-      } else { rect(g, 12, blushY, 2, 1, CL.blush); rect(g, 24, blushY, 2, 1, CL.blush); }
+      // blush + mouth (resting personality or a temporary interaction reaction)
+      const blushKind = (rf && rf.blush) ? rf.blush : (pat ? 'max' : lookDown ? 'soft' : restingPixelBlush(pers));
+      pixelBlush(g, blushKind, CL.blush, lookDown);
       if (p.nom) {
         if (p.nom % 2 === 0) { rect(g, 18, 26, 3, 3, CL.mouth); rect(g, 19, 28, 1, 1, CL.skinSh); }
         else { rect(g, 18, 27, 3, 2, CL.mouth); }
       } else if (pat) {
-        rect(g, 17, 27, 1, 1, CL.mouth); rect(g, 18, 26, 3, 2, CL.mouth); rect(g, 21, 27, 1, 1, CL.mouth);
+        pixelMouth(g, (rf && rf.mouth && !lookDown) ? rf.mouth : 'cat', CL.mouth);
       } else if (p.talk) { rect(g, 18, 27, 3, 2, CL.mouth); }
-      else if (!lookDown && pers === 'tsundere') {
-        rect(g, 18, 29, 3, 1, CL.mouth); rect(g, 17, 28, 1, 1, CL.mouth); rect(g, 21, 28, 1, 1, CL.mouth);
-      } else if (!lookDown && pers === 'kuudere') {
-        rect(g, 19, 28, 2, 1, CL.mouth);
-      } else if (!lookDown && pers === 'dandere') {
-        rect(g, 18, 29, 1, 1, CL.mouth); rect(g, 19, 28, 2, 1, CL.mouth); rect(g, 21, 29, 1, 1, CL.mouth);
-      } else if (!lookDown && pers === 'himedere') {
-        rect(g, 18, 28, 3, 1, CL.mouth); rect(g, 21, 27, 1, 1, CL.mouth);
-      } else if (!lookDown && pers === 'yandere') {
-        rect(g, 17, 27, 5, 2, CL.mouth); rect(g, 18, 29, 3, 1, CL.mouth); rect(g, 18, 27, 1, 1, '#ffffff');
-      } else { rect(g, 18, 27, 3, 1, CL.mouth); }
+      else { pixelMouth(g, (rf && rf.mouth && !lookDown) ? rf.mouth : (lookDown ? 'open' : restingPixelMouth(pers)), CL.mouth); }
       // hair ornament on the viewer's right: orange asterisk flower, black
       // ribbon tails and a golden bead
       rect(g, 28, 10, 3, 5, CL.trim);
@@ -3533,8 +3597,17 @@
     tailOffset: 0, bodyLift: 0,
     talkUntil: 0, waveUntil: 0, nomUntil: 0, blinkAt: 0, blinkUntil: 0,
     headPatUntil: 0, headPatStart: 0, headPatPoint: null, headPatLeanX: 0, headPatLeanY: 0, menuPoint: null,
+    reactUntil: 0, reactFace: null,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
   };
+  /** Briefly show the current personality's reaction face in pixel mode
+      (mouth + blush only — pixel eyes always stay the classic chibi eyes). */
+  function pixelReact(action, ms = 1400) {
+    const rx = personalityReaction(action);
+    if (!rx || !rx.face) return;
+    PIX.reactFace = { mouth: rx.face.mouth || null, blush: rx.face.blush || null };
+    PIX.reactUntil = performance.now() + ms;
+  }
   const PIXEL_SLEEP_LINES = [
     'zzz… 💤',
     'napping on the taskbar~ 💤',
@@ -3713,6 +3786,7 @@
     const now = performance.now();
     PIX.headPatStart = now;
     PIX.headPatUntil = now + 1900;
+    pixelReact('headpat', 1900);
     if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
       PIX.headPatPoint = { x: clientX, y: clientY };
     } else if (!PIX.headPatPoint) {
@@ -3743,6 +3817,7 @@
     PIX.walking = false;
     PIX.waveUntil = 0;
     PIX.nomUntil = performance.now() + 1500;
+    pixelReact('plankton', 1600);
     const line = pick(personaList('pixelPlankton', PIXEL_PLANKTON_LINES));
     S.fed = clamp(S.fed + 2, 0, 10);
     S.lastAction = Date.now();
@@ -3771,6 +3846,7 @@
       const wasAsleep = PIX.sleeping;
       PIX.sleeping = false;
       PIX.waveUntil = now + 900;
+      pixelReact('boop', 1300);
       const line = wasAsleep ? pick(personaList('pixelWake', PIXEL_WAKE_LINES)) : pickPixelLine();
       pixelSay(line, { duration: 2600 });
       touch();
@@ -3903,6 +3979,7 @@
       character: claude ? 'claude' : 'moe',
       outfit: claude ? 'claude' : (S.outfit || 'maid'),
       personality: S.personality || 'deredere',
+      face: (PIX.reactUntil && now < PIX.reactUntil) ? PIX.reactFace : null,
       headPat: patting, headLeanX: PIX.headPatLeanX, headLeanY: PIX.headPatLeanY,
       headPatT: patting ? (now - PIX.headPatStart) : 0,
       walk: walking, step,
@@ -3964,6 +4041,7 @@
     PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
     PIX.talkUntil = 0; PIX.waveUntil = 0; PIX.nomUntil = 0; PIX.blinkUntil = 0; PIX.blinkAt = PIX.startedAt + 1700;
     PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0; PIX.menuPoint = null;
+    PIX.reactUntil = 0; PIX.reactFace = null;
     if (el.pixelBubble) el.pixelBubble.classList.remove('show');
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
@@ -3984,6 +4062,7 @@
     PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = ''; PIX.lookDown = false; PIX.gazeH = 0;
     PIX.nomUntil = 0;
     PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0; PIX.menuPoint = null;
+    PIX.reactUntil = 0; PIX.reactFace = null;
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
     if (el.pixelChat) el.pixelChat.hidden = true;
@@ -4154,6 +4233,7 @@
       PIX.hang = grab === 'ahoge';
       PIX.tailHang = false;   // flips once the drag actually starts (see pointermove)
       PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+      PIX.reactUntil = 0; PIX.reactFace = null;
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       PIX.held = true; PIX.walking = false; PIX.falling = false;
       hidePixelBubble();
@@ -4214,6 +4294,7 @@
             if (wasHead) { pixelHeadpatAt(clickX, clickY); return; }
             const line = wasAsleep ? pick(personaList('pixelWake', PIXEL_WAKE_LINES)) : pickPixelLine();
             PIX.waveUntil = performance.now() + 900;
+            pixelReact('boop', 1300);
             pixelSay(line, { duration: 2600 });
           }, 230);
         }
@@ -4615,7 +4696,7 @@
       aiActive, refreshAi: loadAiConfig, sendUserText,
       aiPickModel: pickAiModel, aiModelGone, aiProviders: () => AI_PROVIDERS,
       aiPrompt: () => aiSystemPrompt(),
-      personalities: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji, blurb: p.blurb, face: p.face || null })),
+      personalities: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji, blurb: p.blurb, face: p.face || null, reactions: p.reactions || null })),
       personalityPackage: (id) => {
         const pk = PERSONA_PACKS[id];
         return pk ? { greet: pk.greet, pat: pk.pat, idle: pk.idle, pixelIdle: pk.pixelIdle, switch: pk.switch } : null;
@@ -4647,6 +4728,7 @@
         active: PIX.active, walking: PIX.walking, dir: PIX.dir, held: PIX.held, falling: PIX.falling,
         sleeping: PIX.sleeping, chatOpen: PIX.chatOpen, outfit: PIX.outfit || 'maid',
         character: S.character || 'moe', personality: S.personality || 'deredere',
+        reaction: (PIX.reactUntil && performance.now() < PIX.reactUntil) ? PIX.reactFace : null,
         hang: !!PIX.hangPose, ahogeGrab: PIX.grab === 'ahoge', tailHang: !!PIX.tailHangPose, tailGrab: PIX.grab === 'tail', lookDown: !!PIX.lookDown, gazeH: PIX.gazeH || 0, tailSway: PIX.tailSway || 0,
         nom: !!(PIX.nomUntil && performance.now() < PIX.nomUntil),
         headPat: !!(PIX.headPatUntil && performance.now() < PIX.headPatUntil),

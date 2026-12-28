@@ -5,6 +5,15 @@
 (() => {
   'use strict';
 
+  /* Query-string modes used by the Electron shell:
+     ?prop=shelf  -> tiny click-through overlay that draws only the bookshelf
+     ?buddy=claude|moe -> second pixel companion window (duo mode) */
+  const QUERY = new URLSearchParams(location.search);
+  const PROP_KIND = QUERY.get('prop') || '';
+  const BUDDY_CHAR = QUERY.get('buddy') || '';
+  const IS_BUDDY = BUDDY_CHAR === 'moe' || BUDDY_CHAR === 'claude';
+  let PRIMARY_SAVED_CHAR = '';
+
   /* ------------------------------------------------------------------ utils */
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -24,7 +33,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.15.0';
+  const APP_VERSION = '1.16.0';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -152,7 +161,7 @@
       alwaysOnTop: S.alwaysOnTop, startCompact: S.startCompact,
       mischief: !!S.mischief,
       bookshelf: !!S.bookshelf, pool: !!S.pool, book: Math.round(Number(S.book) || 0),
-      character: S.character, personality: S.personality, outfit: S.outfit,
+      character: (IS_BUDDY && PRIMARY_SAVED_CHAR) ? PRIMARY_SAVED_CHAR : S.character, personality: S.personality, outfit: S.outfit,
       bond: S.bond, fed: S.fed, energy: S.energy, focusDur: S.focusDur,
       messages: S.messages.slice(-40), lastSeen: Date.now(),
     });
@@ -2453,8 +2462,10 @@
       she taps the taskbar with a little cursor/click animation and opens an app
       or browser tab (or closes the foreground app/tab) to get your attention.
       Rate-limited so she is endearing, not a menace. */
+  /** Let the pixel mischief timer run only while idle and not chatting with the other companion. */
   function pixelMischiefTick(now) {
     if (!PIX.active || !S.mischief) return;
+    if (PIX.duo) return;
     if (PIX.held || PIX.falling || PIX.sleeping || PIX.chatOpen || PIX.walking) return;
     if (now < PIX.talkUntil || now < PIX.waveUntil) return;
     if (PIX.headPatUntil && now < PIX.headPatUntil) return;
@@ -2468,6 +2479,7 @@
   }
 
   function applyCharacter(id, opts = {}) {
+    if (IS_BUDDY && id !== BUDDY_CHAR) return;
     const C = CHARACTERS.find((c) => c.id === id) || CHARACTERS[0];
     const changed = S.character !== C.id;
     S.character = C.id;
@@ -2480,10 +2492,11 @@
     syncCharacterGrid();
     syncCharacterUi();
     saveState();
-    if (window.desktop && typeof window.desktop.setCharacter === 'function') {
+    if (!IS_BUDDY && window.desktop && typeof window.desktop.setCharacter === 'function') {
       try { window.desktop.setCharacter({ id: C.id, name: C.name, title: C.title }); } catch (e) { /* ignore */ }
     }
     if (PIX.active) {
+      syncPixelProps();
       PIX.hang = false; PIX.hangPose = false; PIX.tailHang = false; PIX.tailHangPose = false; PIX.grab = '';
       PIX.headPatUntil = 0; PIX.headPatStart = 0; PIX.headPatPoint = null; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
       if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
@@ -2827,6 +2840,71 @@
     if (cmd === 'pixel-action') {
       const a = arg || {};
       pixelMenuAction(a.act, a.arg);
+      return;
+    }
+    if (cmd === 'pixel-pull') {
+      // main walked Claude to her bookshelf and asks for the pull animation
+      if (!isClaude() || !S.bookshelf) return;
+      PIX.atShelf = true;
+      PIX.dir = -1;
+      startShelfPull({ auto: true });
+      return;
+    }
+    if (cmd === 'pixel-at-shelf') {
+      PIX.atShelf = !!(arg && arg.on);
+      return;
+    }
+    if (cmd === 'pixel-talk') {
+      // duo mode: the other companion is saying a line to her
+      const a = arg || {};
+      if (!a.text) return;
+      wake(false);
+      cancelGreeting();
+      stopPixelRead();
+      PIX.sleeping = false;
+      PIX.walking = false;
+      PIX.falling = false;
+      PIX.nomUntil = 0;
+      PIX.annoyUntil = 0;
+      PIX.duo = true;
+      PIX.duoTalking = true;
+      if (a.dir === -1 || a.dir === 1) PIX.dir = a.dir;
+      pixelSay(a.text, { duration: a.duration || 2700 });
+      return;
+    }
+    if (cmd === 'pixel-listen') {
+      // duo mode: the other companion is talking — face them and listen
+      const a = arg || {};
+      wake(false);
+      stopPixelRead();
+      PIX.sleeping = false;
+      PIX.walking = false;
+      PIX.nomUntil = 0;
+      PIX.annoyUntil = 0;
+      PIX.duo = true;
+      PIX.duoTalking = false;
+      if (a.dir === -1 || a.dir === 1) PIX.dir = a.dir;
+      hidePixelBubble();
+      return;
+    }
+    if (cmd === 'pixel-duo') {
+      const a = arg || {};
+      PIX.duo = !!(a && a.active);
+      if (PIX.duo) {
+        stopPixelRead();
+        PIX.walking = false;
+        PIX.nomUntil = 0;
+        PIX.annoyUntil = 0;
+        PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+        PIX.duoTalking = false;
+      } else {
+        PIX.duoTalking = false;
+      }
+      return;
+    }
+    if (cmd === 'pixel-face') {
+      const a = arg || {};
+      if (a.dir === -1 || a.dir === 1) { PIX.dir = a.dir; PIX.walking = false; }
       return;
     }
     if (cmd === 'pixel-mischief') {
@@ -3652,6 +3730,8 @@
       const hop = (annoyT >= 500 && annoyT < 720) ? -1 : 0;
       const book = p.book || CL;
       const shelf = !!p.shelf;
+      // p.shelf is true only while she is standing at / pulling from her
+      // bookshelf (the shelf itself is a separate world-anchored overlay window)
       const tx = shelf ? 2 : 0;   // make room for her bookshelf on the left
       const bob = up ? 0 : (p.bob ? 1 : 0);
       const step = p.step || 0;
@@ -3933,7 +4013,13 @@
       if (p.flip) g.restore();
       if (annoyT >= 0) drawMischiefOverlay(g, annoyT, C.out, outfit === 'magic' ? C.pink : C.eyeSh);
     }
-    return { W, H, draw };
+    /** Draw a standalone world-anchored prop onto an empty 38x48 canvas
+        (used by the click-through ?prop=shelf overlay window). */
+    function drawProp(g, kind) {
+      g.clearRect(0, 0, W, H);
+      if (kind === 'shelf') drawClaudeShelf(g);
+    }
+    return { W, H, draw, drawProp };
   })();
   /* PIXEL-ART-END */
 
@@ -3958,6 +4044,7 @@
     pullUntil: 0, pullStart: 0, pullAt: 0, pullBook: 0,
     poolHoldAt: 0,
     reactUntil: 0, reactFace: null,
+    atShelf: false, duo: false, duoTalking: false,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
   };
   /** Briefly show the current personality's reaction face in pixel mode
@@ -4175,6 +4262,9 @@
     PIX.reading = false;
     PIX.readUntil = 0;
     PIX.readStart = 0;
+    if (window.desktop && typeof window.desktop.pixelHoldClear === 'function') {
+      try { window.desktop.pixelHoldClear(); } catch (e) { /* ignore */ }
+    }
     if (!opts.noSchedule && PIX.active) {
       PIX.readAt = performance.now() + 15000 + Math.random() * 12000;
     }
@@ -4221,8 +4311,23 @@
   }
   function pixelPoolLine() { return pick(personaList('pixelPool', PIXEL_POOL_LINES)); }
 
-  /** Spawn / put away Claude's little bookshelf. When it appears she reaches
-      up to pull a new book, then settles down to read it. */
+  /** Tell main which props this pixel companion has out and where the
+      world-anchored bookshelf overlay should exist. */
+  function syncPixelProps() {
+    if (!window.desktop) return;
+    try {
+      if (typeof window.desktop.pixelPropState === 'function') {
+        window.desktop.pixelPropState({ pool: !isClaude() && !!S.pool, bookshelf: isClaude() && !!S.bookshelf });
+      }
+      if (typeof window.desktop.pixelShelf === 'function') {
+        window.desktop.pixelShelf(isClaude() && !!S.bookshelf);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  /** Spawn / put away Claude's little bookshelf. The shelf is a world-anchored
+      overlay window in main, so it stays put until despawned; Claude walks over
+      to it to pull out a new book. */
   function pixelSetBookshelf(on) {
     on = !!on;
     S.bookshelf = on;
@@ -4236,8 +4341,14 @@
     PIX.waveUntil = now + 1100;
     stopPixelRead();
     PIX.pullUntil = 0; PIX.pullStart = 0;
+    if (!on) PIX.atShelf = false;
+    if (window.desktop && typeof window.desktop.pixelShelf === 'function') {
+      try { window.desktop.pixelShelf(on); } catch (e) { /* ignore */ }
+    }
     if (on) {
-      PIX.pullAt = now + 700;
+      // in the desktop app main schedules the walk-to-shelf + pull itself;
+      // the browser preview keeps the local auto-pull timer
+      PIX.pullAt = (window.desktop && window.desktop.isDesktop) ? 0 : now + 700;
       pixelSay(pick(PIXEL_SHELF_LINES), { duration: 2300 });
     } else {
       PIX.pullAt = 0;
@@ -4287,6 +4398,9 @@
   function pixelSetPool(on) {
     on = !!on;
     S.pool = on;
+    if (window.desktop && typeof window.desktop.pixelPropState === 'function') {
+      try { window.desktop.pixelPropState({ pool: on, bookshelf: false }); } catch (e) { /* ignore */ }
+    }
     if (!PIX.active) { saveState(); return; }
     const now = performance.now();
     wake(false);
@@ -4477,7 +4591,12 @@
     if (act === 'book') {
       if (!isClaude() || !S.bookshelf) return;
       touch();
-      startShelfPull({ touch: true });
+      if (window.desktop && typeof window.desktop.pixelPullBook === 'function') {
+        // main walks her to the shelf first, then sends `pixel-pull`
+        try { window.desktop.pixelPullBook(); } catch (e) { /* ignore */ }
+      } else {
+        startShelfPull({ touch: true });
+      }
       return;
     }
     if (act === 'pool') {
@@ -4543,6 +4662,10 @@
   function pixelAmbientSay() {
     if (!PIX.active) return;
     clearTimeout(PIX.sayTimer);
+    if (PIX.duo) {
+      PIX.sayTimer = setTimeout(pixelAmbientSay, 5000);
+      return;
+    }
     if (PIX.sleeping) {
       if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pick(personaList('pixelSleep', PIXEL_SLEEP_LINES)), { duration: 1900 });
       PIX.sayTimer = setTimeout(pixelAmbientSay, 8000 + Math.random() * 7000);
@@ -4576,17 +4699,19 @@
     if (PIX.pullUntil && now >= PIX.pullUntil) { PIX.pullUntil = 0; PIX.pullStart = 0; }
     if (!claude && PIX.pullUntil) { PIX.pullUntil = 0; PIX.pullStart = 0; }
     // With her bookshelf out, Claude periodically reaches up, pulls a new book
-    // off the shelf, and settles down to read it.
-    if (claude && S.bookshelf && !pulling && !PIX.reading && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking &&
+    // off the shelf, and settles down to read it. In the desktop app main owns
+    // the shelf location and walks her over to it (sending `pixel-pull`), so
+    // the local timer is only used by the browser preview.
+    if (!(window.desktop && window.desktop.isDesktop) && !PIX.duo && claude && S.bookshelf && !pulling && !PIX.reading && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking &&
         now >= (PIX.pullAt || 0) && now >= PIX.talkUntil && now >= PIX.headPatUntil) {
       startShelfPull({ auto: true });
     }
     // Claude occasionally sits down on her own for a reading break when idle,
     // and stands back up / stops reading as soon as anything else happens.
     if (claude) {
-      if (PIX.reading && (held || falling || sleeping || PIX.chatOpen || now < PIX.headPatUntil || now >= PIX.readUntil)) {
+      if (PIX.reading && (PIX.duo || held || falling || sleeping || PIX.chatOpen || now < PIX.headPatUntil || now >= PIX.readUntil)) {
         stopPixelRead();
-      } else if (!PIX.reading && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking && !pulling &&
+      } else if (!PIX.reading && !PIX.duo && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking && !pulling &&
                  now >= PIX.readAt && now >= PIX.talkUntil && now >= PIX.headPatUntil) {
         startPixelRead({ auto: true });
       }
@@ -4663,7 +4788,7 @@
       headPat: patting, headLeanX: PIX.headPatLeanX, headLeanY: PIX.headPatLeanY,
       headPatT: patting ? (now - PIX.headPatStart) : 0,
       read: reading, readT: reading ? (now - PIX.readStart) : 0,
-      shelf: claude && !!S.bookshelf,
+      shelf: claude && !!S.bookshelf && (pulling || !!PIX.atShelf),
       pull: pulling ? Math.max(0, Math.round(now - PIX.pullStart)) : -1,
       book: currentBook(),
       pool: !claude && !!S.pool,
@@ -4736,6 +4861,7 @@
     PIX.pullUntil = 0; PIX.pullStart = 0; PIX.pullBook = 0;
     PIX.pullAt = PIX.startedAt + (S.bookshelf ? 5000 : 0);
     PIX.poolHoldAt = 0;
+    PIX.atShelf = false; PIX.duo = false; PIX.duoTalking = false;
     PIX.reactUntil = 0; PIX.reactFace = null;
     if (el.pixelBubble) el.pixelBubble.classList.remove('show');
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
@@ -4761,7 +4887,11 @@
     PIX.annoyUntil = 0; PIX.annoyStart = 0;
     PIX.pullUntil = 0; PIX.pullStart = 0; PIX.pullAt = 0;
     PIX.poolHoldAt = 0;
+    PIX.atShelf = false; PIX.duo = false; PIX.duoTalking = false;
     PIX.reactUntil = 0; PIX.reactFace = null;
+    if (window.desktop && typeof window.desktop.pixelShelf === 'function') {
+      try { window.desktop.pixelShelf(false); } catch (e) { /* ignore */ }
+    }
     if (el.pixelPet) el.pixelPet.classList.remove('tail-hang');
     el.body.classList.remove('chat-open');
     if (el.pixelChat) el.pixelChat.hidden = true;
@@ -4769,6 +4899,12 @@
 
   function applyPixel(on, opts = {}) {
     on = !!on;
+    if (!on && IS_BUDDY) {
+      if (window.desktop && typeof window.desktop.pixelLeave === 'function') {
+        try { window.desktop.pixelLeave(); } catch (e) { /* ignore */ }
+      }
+      return;
+    }
     const was = el.body.classList.contains('pixel');
     if (on === was) return;
     if (on) {
@@ -4780,6 +4916,7 @@
       if (window.desktop && typeof window.desktop.setPixel === 'function' && !opts.noBridge) {
         try { window.desktop.setPixel(true); } catch (e) { /* ignore */ }
       }
+      syncPixelProps();
       if (!opts.silent) {
         setTimeout(() => {
           if (el.body.classList.contains('pixel')) pixelSay(`Pixel mode! Tiny ${charName()} will patrol the bottom of your screen — drag her around if you like! ✨`, { duration: 4200 });
@@ -5277,6 +5414,10 @@
         if (!el.settingsModal.hidden) { closeSettings(); return; }
         if (el.body.classList.contains('pixel')) {
           if (PIX.chatOpen) { closePixelChat(); return; }
+          if (IS_BUDDY) {
+            if (window.desktop && typeof window.desktop.pixelLeave === 'function') { try { window.desktop.pixelLeave(); } catch (e) { /* ignore */ } }
+            return;
+          }
           applyPixel(false); return;
         }
         if (el.body.classList.contains('compact')) { applyCompact(false); return; }
@@ -5337,6 +5478,12 @@
   async function boot() {
     grabDom();
     loadState();
+    if (IS_BUDDY) {
+      // second pixel companion window: show the other character, but keep
+      // persisting the primary window's chosen character in shared storage
+      PRIMARY_SAVED_CHAR = S.character;
+      S.character = BUDDY_CHAR;
+    }
 
     // move the character SVG into the stage host
     el.stageHost.appendChild(el.moeSvg);
@@ -5366,24 +5513,30 @@
     wirePixelPet();
     loadAiConfig();
 
-    // restore chat or greet
-    const restored = restoreChat();
-    if (!restored) greetUser(true);
-    else if (!S.sleeping) {
-      setTimeout(() => { playMotion('wave', 1500); sfx.play('pop'); }, 500);
+    // restore chat or greet (the buddy window stays quiet and shares storage)
+    if (!IS_BUDDY) {
+      const restored = restoreChat();
+      if (!restored) greetUser(true);
+      else if (!S.sleeping) {
+        setTimeout(() => { playMotion('wave', 1500); sfx.play('pop'); }, 500);
+      }
     }
 
     // Start in the mode the user chose (pixel pet / compact / full panel). The
     // desktop shell keeps the saved window mode; the full panel is the fallback
     // when the page is opened directly in a browser.
     let modeInfo = null;
-    if (window.desktop && typeof window.desktop.getMode === 'function') {
-      try { modeInfo = await window.desktop.getMode(); } catch (e) { modeInfo = null; }
-    }
-    if (modeInfo && modeInfo.pixel) {
+    if (IS_BUDDY) {
       applyPixel(true, { silent: true, noBridge: true });
     } else {
-      applyCompact(!!S.startCompact && !!window.desktop, { silent: true });
+      if (window.desktop && typeof window.desktop.getMode === 'function') {
+        try { modeInfo = await window.desktop.getMode(); } catch (e) { modeInfo = null; }
+      }
+      if (modeInfo && modeInfo.pixel) {
+        applyPixel(true, { silent: true, noBridge: true });
+      } else {
+        applyCompact(!!S.startCompact && !!window.desktop, { silent: true });
+      }
     }
 
     // desktop bridge may want to know we're ready
@@ -5396,7 +5549,7 @@
     refreshStats();
     S.lastDecay = Date.now();
     S.lastFedDecay = Date.now();
-    S.idleTimer = setInterval(idleTick, 1000);
+    if (!IS_BUDDY) S.idleTimer = setInterval(idleTick, 1000);
 
     // expose a tiny API for the desktop shell / debugging
     window.Moe = {
@@ -5438,7 +5591,14 @@
       pixelShelfLines: PIXEL_SHELF_LINES,
       currentBook: () => currentBook().short,
       pixelSetBookshelf, pixelSetPool,
-      pixelPullBook: () => startShelfPull({ touch: true }),
+      pixelPullBook: () => {
+        if (window.desktop && typeof window.desktop.pixelPullBook === 'function') {
+          try { window.desktop.pixelPullBook(); } catch (e) { /* ignore */ }
+        } else {
+          startShelfPull({ touch: true });
+        }
+      },
+      isBuddy: IS_BUDDY,
       headpatState: () => ({ active: performance.now() < HEADPAT.until, until: HEADPAT.until }),
       faceState: () => ({
         eyes: C.face.eyes, mouth: C.face.mouth, blush: C.face.blush, brows: C.face.brows,
@@ -5472,6 +5632,8 @@
         swim: isPixelSwimming(performance.now()),
         swimT: isPixelSwimming(performance.now()) ? Math.round(performance.now() - PIX.startedAt) : 0,
         prop: isClaude() ? (S.bookshelf ? 'bookshelf' : '') : (S.pool ? 'pool' : ''),
+        atShelf: !!PIX.atShelf, shelfDraw: !!(isClaude() && S.bookshelf && (PIX.pullUntil && performance.now() < PIX.pullUntil || PIX.atShelf)),
+        duo: !!PIX.duo, duoTalking: !!PIX.duoTalking, buddy: IS_BUDDY,
         hover: PIX.hover, scale: PIX.scale, flip: !!PIX.flip,
         bubble: !!(el.pixelBubble && el.pixelBubble.classList.contains('show')),
         bubbleText: el.pixelBubble ? el.pixelBubble.textContent : '',
@@ -5479,6 +5641,26 @@
     };
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  /** Click-through overlay window that draws only a world-anchored prop
+      (Claude's bookshelf) at the same pixel scale as the pet canvases. */
+  function bootProp() {
+    document.documentElement.classList.add('is-desktop');
+    document.body.classList.add('prop');
+    const cv = document.getElementById('pixelCanvas');
+    if (!cv) return;
+    const dpr = window.devicePixelRatio || 1;
+    const n = Math.max(2, Math.round(10 * dpr / 3));
+    cv.width = PIXEL_ART.W;
+    cv.height = PIXEL_ART.H;
+    cv.style.width = (PIXEL_ART.W * n / dpr) + 'px';
+    cv.style.height = (PIXEL_ART.H * n / dpr) + 'px';
+    cv.style.pointerEvents = 'none';
+    const ctx = cv.getContext('2d');
+    if (ctx) ctx.imageSmoothingEnabled = false;
+    PIXEL_ART.drawProp(ctx, PROP_KIND);
+  }
+
+  if (PROP_KIND) bootProp();
+  else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

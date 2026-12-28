@@ -1408,6 +1408,15 @@ body.pixel #app,
 body.pixel #stage { display: none !important; }
 body.pixel .pixel-pet { display: block; }
 body.pixel .toast { display: none !important; }
+/* world-anchored prop overlay window (?prop=shelf): fully transparent + click-through */
+html.is-desktop body.prop { background: transparent; overflow: hidden; }
+body.prop #app,
+body.prop #stage,
+body.prop .pixel-bubble,
+body.prop .pixel-chat,
+body.prop .toast { display: none !important; }
+body.prop .pixel-pet { display: block; }
+body.prop .pixel-canvas { pointer-events: none; cursor: default; }
 .pixel-pet { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 70; }
 .pixel-canvas {
   position: absolute;

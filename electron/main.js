@@ -36,6 +36,23 @@ const PIXEL_CHAT = { width: 320, height: SIZES.pixel.height + PIXEL_CHAT_EXTRA }
 
 let win = null;
 let tray = null;
+const smokeConsoleErrors = [];
+function watchSmokeConsole(wc, tag) {
+  if (!SMOKE || !wc) return;
+  wc.on('console-message', (...args) => {
+    try {
+      const ev = args[0] && typeof args[0] === 'object' && 'message' in args[0] ? args[0] : null;
+      const level = ev ? ev.level : args[1];
+      const message = ev ? ev.message : args[2];
+      const lvl = String(level);
+      if (lvl === '3' || lvl === 'error') {
+        const rec = tag + ' [' + lvl + ']: ' + message;
+        smokeConsoleErrors.push(rec);
+        console.error('RENDERER ' + rec);
+      }
+    } catch (e) { /* ignore */ }
+  });
+}
 let drag = null;
 let quitting = false;
 let moveTimer = null;
@@ -47,17 +64,54 @@ const winState = {
   positions: {},
 };
 
-// Pixel pet walking state (alive while winState.pixel is true)
-const PIXEL = {
-  timer: 0, last: 0, x: 0, y: 0, vy: 0,
-  walking: false, dir: 1, speed: 46, targetX: 0, nextAt: 0,
-  mode: 'idle',          // 'idle' | 'drag' | 'fall'
-  holdUntil: 0,
-  sleeping: false,       // napping on the bottom of the screen after a quiet stretch
-  sleepAt: 0,            // timestamp when the next nap begins
-  chatOpen: false,       // mini chat box open: window is taller and fully interactive
-  mischiefOn: false,     // opt-in: she taps the taskbar to open/close apps for attention
+// Pixel pet walking state (alive while the pet's window is in pixel mode)
+function newPixelState() {
+  return {
+    timer: 0, last: 0, x: 0, y: 0, vy: 0,
+    walking: false, dir: 1, speed: 46, targetX: 0, nextAt: 0,
+    mode: 'idle',          // 'idle' | 'drag' | 'fall'
+    holdUntil: 0,
+    sleeping: false,       // napping on the bottom of the screen after a quiet stretch
+    sleepAt: 0,            // timestamp when the next nap begins
+    chatOpen: false,       // mini chat box open: window is taller and fully interactive
+    mischiefOn: false,     // opt-in: she taps the taskbar to open/close apps for attention
+    charId: 'moe', buddy: false, ready: false,
+    shelfX: null,          // world-anchored x of Claude's bookshelf (window x where she pulls)
+    pullAt: 0,             // next walk-to-shelf + pull time
+    walkGoal: '',          // '' | 'shelf' | 'duo' (main-driven walk destination)
+    pullUntilMain: 0,      // while a pull animation is playing
+    props: { pool: false, bookshelf: false },
+  };
+}
+const PIXEL = newPixelState();
+// Both pixel companions share the same per-pet API: the primary window can be
+// either character, the invited buddy is always the other one.
+const primaryPet = {
+  buddy: false, state: PIXEL,
+  get win() { return win; },
+  get id() { return (currentCharacter && currentCharacter.id) || 'moe'; },
 };
+let buddyPet = null;       // { buddy: true, win, state, id, ready } when both are spawned
+let shelfWin = null;       // click-through overlay that keeps Claude's bookshelf in place
+let shelfOwner = null;
+
+function petActive(pet) {
+  if (!pet) return false;
+  const w = pet.win;
+  if (!w || w.isDestroyed()) return false;
+  return pet.buddy ? !!buddyPet && buddyPet === pet : !!winState.pixel;
+}
+function petOfEvent(e) {
+  if (!e || !e.sender) return null;
+  if (win && !win.isDestroyed() && e.sender === win.webContents) return primaryPet;
+  if (buddyPet && buddyPet.win && !buddyPet.win.isDestroyed() && e.sender === buddyPet.win.webContents) return buddyPet;
+  return null;
+}
+function petSend(pet, cmd, arg) {
+  const w = pet && pet.win;
+  if (!w || w.isDestroyed()) return;
+  w.webContents.send('moe:command', cmd, arg);
+}
 
 // ---- pixel mischief (opt-in "annoy me for attention")
 // Opening: a random Windows app (Start-menu App Paths), a web page in the
@@ -440,10 +494,13 @@ function sendCommand(cmd, arg) {
 let lastPixelMenu = null;
 let pixelMenuPopup = null;
 let currentCharacter = { id: 'moe', name: 'Moe', title: 'DeepSeek Moe' };
-function openPixelMenu(payload) {
-  if (!win || win.isDestroyed()) return;
+function openPixelMenu(pet, payload) {
+  if (!pet || !petActive(pet)) return;
   const st = payload && typeof payload === 'object' ? payload : {};
-  const send = (act, arg) => sendCommand('pixel-action', { act, arg });
+  const send = (act, arg) => petSend(pet, 'pixel-action', { act, arg });
+  const isBuddy = !!pet.buddy;
+  const otherId = st.character === 'claude' ? 'moe' : 'claude';
+  const otherLabel = otherId === 'claude' ? 'Claude' : 'Moe';
   const charName = (st.name && String(st.name).slice(0, 40)) || currentCharacter.name || 'Moe';
   const characters = (Array.isArray(st.characters) ? st.characters : []).slice(0, 8).map((c) => ({
     id: String((c && c.id) || ''),
@@ -460,12 +517,25 @@ function openPixelMenu(payload) {
     name: String((p && p.name) || (p && p.id) || 'Personality').slice(0, 60),
     emoji: String((p && p.emoji) || '').slice(0, 4),
   }));
-  const characterItems = characters.length ? characters.map((c) => ({
+  const characterItems = (!isBuddy && characters.length) ? characters.map((c) => ({
     label: (c.emoji ? c.emoji + ' ' : '') + c.title,
     type: 'radio',
     checked: c.id === st.character,
-    click: () => send('character', c.id),
+    click: () => {
+      // don't allow the same character in both pixel windows
+      if (buddyPet && buddyPet.id === c.id) dismissBuddy();
+      send('character', c.id);
+    },
   })) : [];
+  const duoItems = isBuddy ? [] : [
+    ...(buddyPet && petActive(buddyPet)
+      ? [
+          { label: 'Chat with ' + otherLabel + ' 👋', click: () => startDuoChat({ manual: true }) },
+          { label: 'Send ' + otherLabel + ' home 🏠', click: () => dismissBuddy() },
+        ]
+      : [{ label: 'Invite ' + otherLabel + ' to pixel mode 🐾', click: () => inviteBuddy(otherId) }]),
+    { type: 'separator' },
+  ];
   const outfitItems = outfits.map((o) => ({
     label: (o.emoji ? o.emoji + ' ' : '') + o.name,
     type: 'radio',
@@ -480,7 +550,8 @@ function openPixelMenu(payload) {
   }));
   const isClaude = st.character === 'claude';
   const template = [
-    ...(characterItems.length ? [{ label: 'Companion', submenu: characterItems }, { type: 'separator' }] : []),
+    ...(characterItems.length ? [{ label: 'Companion', submenu: characterItems }] : []),
+    ...duoItems,
     { label: 'Boop her 👆', click: () => send('boop') },
     ...(isClaude
       ? [
@@ -512,11 +583,17 @@ function openPixelMenu(payload) {
     ...(personaItems.length ? [{ label: 'Personality', submenu: personaItems }] : []),
     { type: 'separator' },
     { label: 'Open full panel & chat', click: () => { showWindow(); sendCommand('panel'); } },
-    { label: 'Hide to tray', click: () => { if (win && !win.isDestroyed()) { win.hide(); saveWinState(); refreshTray(); } } },
+    ...(isBuddy
+      ? [{ label: 'Send ' + charName + ' home 🏠', click: () => dismissBuddy() }]
+      : [{ label: 'Hide to tray', click: () => { if (win && !win.isDestroyed()) { win.hide(); saveWinState(); refreshTray(); } } }]),
   ];
   lastPixelMenu = {
     template,
+    buddy: isBuddy,
     labels: template.filter((i) => i.label).map((i) => i.label),
+    inviteLabel: (template.find((i) => /^Invite /.test(i.label || '')) || {}).label || '',
+    duoChatLabel: (template.find((i) => /^Chat with /.test(i.label || '')) || {}).label || '',
+    sendHomeLabel: (template.find((i) => /^Send /.test(i.label || '')) || {}).label || '',
     characterItems: characterItems.map((i) => ({ label: i.label, checked: !!i.checked })),
     outfitItems: outfitItems.map((i) => ({ label: i.label, checked: !!i.checked })),
     personaItems: personaItems.map((i) => ({ label: i.label, checked: !!i.checked })),
@@ -534,7 +611,7 @@ function openPixelMenu(payload) {
   const menu = Menu.buildFromTemplate(template);
   pixelMenuPopup = menu;   // keep a reference while the native menu is open
   menu.once('menu-will-close', () => { pixelMenuPopup = null; });
-  menu.popup({ window: win });
+  menu.popup({ window: pet.win });
 }
 
 function refreshTray() {
@@ -643,7 +720,10 @@ function clampNum(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
 function setCompact(compact) {
   if (!win || win.isDestroyed()) return;
   if (compact) {
-    stopPixelLoop();
+    stopPixelLoop(primaryPet);
+    dismissBuddy();
+    closeShelfFor(null);
+    stopDuoChat(true);
     winState.pixel = false;
     try { win.setIgnoreMouseEvents(false); } catch (e) { /* ignore */ }
   }
@@ -673,204 +753,329 @@ function setCompact(compact) {
 // leak a pixel into the window's size on every call (so a walking pet slowly
 // stretches — and while falling her feet end up below the screen). Passing the
 // full rect to setBounds() and pinning thickFrame:false keeps the size stable.
-function movePixelWin(x, y) {
-  if (!win || win.isDestroyed()) return;
-  win.setBounds({ x: Math.round(x), y: Math.round(y), width: SIZES.pixel.width, height: SIZES.pixel.height });
+function movePixelWin(pet, x, y) {
+  const w = pet && pet.win;
+  if (!w || w.isDestroyed()) return;
+  w.setBounds({ x: Math.round(x), y: Math.round(y), width: SIZES.pixel.width, height: SIZES.pixel.height });
 }
 
-function pixelNotifyWalk() {
-  sendCommand('pixel-walk', { walking: !!(PIXEL.walking && PIXEL.mode === 'idle' && !PIXEL.sleeping && !PIXEL.chatOpen), dir: PIXEL.dir });
+function pixelNotifyWalk(pet) {
+  const st = pet.state;
+  petSend(pet, 'pixel-walk', { walking: !!(st.walking && st.mode === 'idle' && !st.sleeping && !st.chatOpen), dir: st.dir });
 }
 
-function pixelGround() {
+function pixelGround(pet) {
+  const st = pet.state;
   const W = SIZES.pixel.width, H = SIZES.pixel.height;
-  const probe = { x: Math.round(PIXEL.x), y: Math.round(PIXEL.y), width: W, height: H };
+  const probe = { x: Math.round(st.x), y: Math.round(st.y), width: W, height: H };
   const wa = screen.getDisplayMatching(probe).workArea;
   return { W, H, wa, groundY: wa.y + wa.height - H, minX: wa.x, maxX: wa.x + wa.width - W };
 }
 
 // Wake her from the nap (if she was asleep) and let her stroll again soon.
-function wakePixel() {
+function wakePixel(pet) {
+  const st = pet.state;
   const now = Date.now();
-  if (!PIXEL.sleeping) return false;
-  PIXEL.sleeping = false;
-  PIXEL.sleepAt = now + PIXEL_NAP_MS;
-  PIXEL.nextAt = now + 1400 + Math.random() * 1400;
-  PIXEL.holdUntil = now + 900;
-  sendCommand('pixel-sleep', { sleeping: false, woke: true });
+  if (!st.sleeping) return false;
+  st.sleeping = false;
+  st.sleepAt = now + PIXEL_NAP_MS;
+  st.nextAt = now + 1400 + Math.random() * 1400;
+  st.holdUntil = now + 900;
+  petSend(pet, 'pixel-sleep', { sleeping: false, woke: true });
   return true;
 }
 
 // Any user interaction (click, drag, chat) resets the 40 s nap timer.
-function pixelTouch() {
-  if (!win || win.isDestroyed() || !winState.pixel) return;
+function pixelTouch(pet) {
+  if (!petActive(pet)) return;
   const now = Date.now();
-  PIXEL.sleepAt = now + PIXEL_NAP_MS;
-  wakePixel();
+  pet.state.sleepAt = now + PIXEL_NAP_MS;
+  wakePixel(pet);
 }
 
 // Put the window back to its tight 144x236 pet rect around where she stands.
-function restorePixelBounds() {
-  if (!win || win.isDestroyed()) return;
-  const g = pixelGround();
-  const x = clampNum(PIXEL.x, g.minX, g.maxX);
+function restorePixelBounds(pet) {
+  const w = pet && pet.win;
+  if (!w || w.isDestroyed()) return;
+  const st = pet.state;
+  const g = pixelGround(pet);
+  const x = clampNum(st.x, g.minX, g.maxX);
   const y = g.groundY;
-  PIXEL.x = x; PIXEL.y = y;
-  win.setBounds({ x, y, width: g.W, height: g.H });
+  st.x = x; st.y = y;
+  w.setBounds({ x, y, width: g.W, height: g.H });
 }
 
 // Double-clicking the sprite opens a little chat box above her: the window
 // grows upward around her center (she stays right where she is on the desktop)
 // and becomes fully interactive so the chat input works.
-function setPixelChat(open) {
-  if (!win || win.isDestroyed() || !winState.pixel) return;
+function setPixelChat(pet, open) {
+  if (!petActive(pet)) return;
+  const w = pet.win, st = pet.state;
   open = !!open;
-  if (open === PIXEL.chatOpen) return;
+  if (open === st.chatOpen) return;
   const now = Date.now();
   if (open) {
-    if (PIXEL.mode === 'drag') return;
-    PIXEL.chatOpen = true;
-    PIXEL.walking = false;
-    PIXEL.vy = 0;
-    PIXEL.sleeping = false;
-    PIXEL.sleepAt = now + PIXEL_NAP_MS;
-    const g = pixelGround();
-    const cx = PIXEL.x + g.W / 2;
-    const w = PIXEL_CHAT.width, h = PIXEL_CHAT.height;
-    const x = clampNum(Math.round(cx - w / 2), g.wa.x, g.wa.x + g.wa.width - w);
-    const y = g.wa.y + g.wa.height - h;
-    PIXEL.x = clampNum(Math.round(cx - g.W / 2), g.minX, g.maxX);
-    PIXEL.y = g.groundY;
-    PIXEL.mode = 'idle';
-    win.setBounds({ x, y, width: w, height: h });
-    try { win.setIgnoreMouseEvents(false); } catch (e) { /* ignore */ }
-    pixelNotifyWalk();
-    sendCommand('pixel-land');
-    sendCommand('pixel-chat', { open: true });
-    try { win.focus(); } catch (e) { /* ignore */ }
+    if (st.mode === 'drag') return;
+    st.chatOpen = true;
+    st.walking = false;
+    st.walkGoal = '';
+    st.vy = 0;
+    st.sleeping = false;
+    st.sleepAt = now + PIXEL_NAP_MS;
+    const g = pixelGround(pet);
+    const cx = st.x + g.W / 2;
+    const cw = PIXEL_CHAT.width, ch = PIXEL_CHAT.height;
+    const x = clampNum(Math.round(cx - cw / 2), g.wa.x, g.wa.x + g.wa.width - cw);
+    const y = g.wa.y + g.wa.height - ch;
+    st.x = clampNum(Math.round(cx - g.W / 2), g.minX, g.maxX);
+    st.y = g.groundY;
+    st.mode = 'idle';
+    w.setBounds({ x, y, width: cw, height: ch });
+    try { w.setIgnoreMouseEvents(false); } catch (e) { /* ignore */ }
+    pixelNotifyWalk(pet);
+    petSend(pet, 'pixel-land');
+    petSend(pet, 'pixel-chat', { open: true });
+    try { w.focus(); } catch (e) { /* ignore */ }
   } else {
-    PIXEL.chatOpen = false;
-    restorePixelBounds();
-    try { win.setIgnoreMouseEvents(true, { forward: true }); } catch (e) { /* ignore */ }
-    PIXEL.nextAt = now + 1200 + Math.random() * 1400;
-    PIXEL.holdUntil = now + 600;
-    pixelNotifyWalk();
-    sendCommand('pixel-chat', { open: false });
-    saveWinState();
+    st.chatOpen = false;
+    restorePixelBounds(pet);
+    try { w.setIgnoreMouseEvents(true, { forward: true }); } catch (e) { /* ignore */ }
+    st.nextAt = now + 1200 + Math.random() * 1400;
+    st.holdUntil = now + 600;
+    pixelNotifyWalk(pet);
+    petSend(pet, 'pixel-chat', { open: false });
+    if (!pet.buddy) saveWinState();
   }
 }
 
-function startPixelLoop() {
-  stopPixelLoop();
-  if (!win || win.isDestroyed()) return;
-  const b = win.getBounds();
-  PIXEL.x = b.x; PIXEL.y = b.y; PIXEL.vy = 0;
-  PIXEL.mode = 'idle'; PIXEL.walking = false;
-  PIXEL.dir = Math.random() < 0.5 ? -1 : 1;
-  PIXEL.last = Date.now();
-  PIXEL.nextAt = PIXEL.last + 2000 + Math.random() * 1200;
-  PIXEL.holdUntil = 0;
-  PIXEL.sleeping = false;
-  PIXEL.sleepAt = PIXEL.last + PIXEL_NAP_MS;
-  PIXEL.chatOpen = false;
-  PIXEL.timer = setInterval(pixelTick, 16);
+function startPixelLoop(pet) {
+  stopPixelLoop(pet);
+  const w = pet && pet.win;
+  if (!w || w.isDestroyed()) return;
+  const st = pet.state;
+  const b = w.getBounds();
+  st.x = b.x; st.y = b.y; st.vy = 0;
+  st.mode = 'idle'; st.walking = false;
+  st.dir = Math.random() < 0.5 ? -1 : 1;
+  st.last = Date.now();
+  st.nextAt = st.last + 2000 + Math.random() * 1200;
+  st.holdUntil = 0;
+  st.sleeping = false;
+  st.sleepAt = st.last + PIXEL_NAP_MS;
+  st.chatOpen = false;
+  st.walkGoal = ''; st.pullAt = 0; st.pullUntilMain = 0;
+  st.shelfX = null; st.shelfNear = false;
+  st.timer = setInterval(() => pixelTick(pet), 16);
 }
 
-function stopPixelLoop() {
-  if (PIXEL.timer) clearInterval(PIXEL.timer);
-  PIXEL.timer = 0;
-  PIXEL.walking = false;
-  PIXEL.mode = 'idle';
-  PIXEL.sleeping = false;
-  PIXEL.chatOpen = false;
+function stopPixelLoop(pet) {
+  const st = pet && pet.state;
+  if (!st) return;
+  if (st.timer) clearInterval(st.timer);
+  st.timer = 0;
+  st.walking = false;
+  st.mode = 'idle';
+  st.sleeping = false;
+  st.chatOpen = false;
+  st.walkGoal = '';
 }
 
-function pixelTick() {
-  if (!win || win.isDestroyed() || !winState.pixel) { stopPixelLoop(); return; }
+function pixelUpdateShelfNear(pet) {
+  const st = pet.state;
+  const near = !!(shelfWin && !shelfWin.isDestroyed() && shelfOwner === pet && st.shelfX != null && Math.abs(st.x - st.shelfX) <= 4);
+  if (near !== !!st.shelfNear) {
+    st.shelfNear = near;
+    petSend(pet, 'pixel-at-shelf', { on: near });
+  }
+}
+
+// Claude has arrived at her world-anchored bookshelf: start the pull animation
+// and schedule the next visit.
+function petReachedShelf(pet) {
+  const st = pet.state;
   const now = Date.now();
-  const dt = Math.min(0.05, Math.max(0.001, (now - PIXEL.last) / 1000));
-  PIXEL.last = now;
-  if (PIXEL.mode === 'drag' || PIXEL.chatOpen) return;
-  const { W, H, wa, groundY, minX, maxX } = pixelGround();
+  if (!shelfWin || shelfWin.isDestroyed() || shelfOwner !== pet || st.shelfX == null) return;
+  if (now < st.pullUntilMain) return;
+  const g = pixelGround(pet);
+  st.x = clampNum(Math.round(st.shelfX), g.minX, g.maxX);
+  st.y = g.groundY;
+  st.walking = false;
+  st.walkGoal = '';
+  st.mode = 'idle';
+  st.vy = 0;
+  movePixelWin(pet, st.x, st.y);
+  pixelUpdateShelfNear(pet);
+  pixelNotifyWalk(pet);
+  petSend(pet, 'pixel-pull');
+  st.pullUntilMain = now + 2200;
+  st.holdUntil = Math.max(st.holdUntil, now + 2400);
+  st.nextAt = Math.max(st.nextAt, now + 2200);
+  st.pullAt = now + 26000 + Math.random() * 14000;
+  st.sleepAt = now + PIXEL_NAP_MS;
+}
 
-  if (PIXEL.mode === 'fall') {
-    PIXEL.vy += 2400 * dt;                       // gravity pulls her back to the ground
-    PIXEL.y += PIXEL.vy * dt;
-    PIXEL.x = clampNum(PIXEL.x, minX, maxX);
-    if (PIXEL.y >= groundY) {
-      PIXEL.y = groundY; PIXEL.vy = 0; PIXEL.mode = 'idle';
-      PIXEL.walking = false;
-      PIXEL.nextAt = now + 900 + Math.random() * 1400;
-      movePixelWin(PIXEL.x, PIXEL.y);
-      pixelNotifyWalk();
-      sendCommand('pixel-land');
-      saveWinState();
+// Walk Claude over to her shelf; once she reaches it petTick triggers the pull.
+function shelfPullJourney(pet) {
+  const st = pet.state;
+  if (!shelfWin || shelfWin.isDestroyed() || shelfOwner !== pet || st.shelfX == null) { st.walkGoal = ''; return false; }
+  const g = pixelGround(pet);
+  const sx = clampNum(Math.round(st.shelfX), g.minX, g.maxX);
+  if (Math.abs(st.x - sx) <= 4) {
+    st.walkGoal = '';
+    petReachedShelf(pet);
+    return true;
+  }
+  st.walkGoal = 'shelf';
+  st.sleeping = false;
+  st.sleepAt = Date.now() + PIXEL_NAP_MS;
+  st.dir = sx > st.x ? 1 : -1;
+  st.targetX = sx;
+  st.speed = 64;
+  st.mode = 'idle';
+  st.vy = 0;
+  st.walking = true;
+  pixelNotifyWalk(pet);
+  return true;
+}
+
+// Manual "Pull a new book": immediately (or after walking over) fetch a new book.
+function requestShelfPull(pet) {
+  if (!pet || pet.id !== 'claude' || !petActive(pet)) return false;
+  const st = pet.state;
+  const now = Date.now();
+  if (!shelfWin || shelfWin.isDestroyed() || shelfOwner !== pet || st.shelfX == null) return false;
+  if (st.chatOpen || st.mode !== 'idle' || now < st.pullUntilMain) return false;
+  st.pullAt = 0;
+  st.sleeping = false;
+  st.sleepAt = now + PIXEL_NAP_MS;
+  return shelfPullJourney(pet);
+}
+
+function pixelTick(pet) {
+  if (!petActive(pet)) { stopPixelLoop(pet); return; }
+  const st = pet.state;
+  const now = Date.now();
+  const dt = Math.min(0.05, Math.max(0.001, (now - st.last) / 1000));
+  st.last = now;
+  if (st.mode === 'drag' || st.chatOpen) return;
+  const { W, H, wa, groundY, minX, maxX } = pixelGround(pet);
+
+  if (st.mode === 'fall') {
+    st.vy += 2400 * dt;                       // gravity pulls her back to the ground
+    st.y += st.vy * dt;
+    st.x = clampNum(st.x, minX, maxX);
+    if (st.y >= groundY) {
+      st.y = groundY; st.vy = 0; st.mode = 'idle';
+      st.walking = false;
+      st.walkGoal = '';
+      st.nextAt = now + 900 + Math.random() * 1400;
+      movePixelWin(pet, st.x, st.y);
+      pixelUpdateShelfNear(pet);
+      pixelNotifyWalk(pet);
+      petSend(pet, 'pixel-land');
+      if (!pet.buddy) saveWinState();
       return;
     }
-    movePixelWin(PIXEL.x, PIXEL.y);
+    movePixelWin(pet, st.x, st.y);
     return;
   }
 
   // idle: keep her feet glued to the ground of whichever display she is on
-  if (PIXEL.y !== groundY) {
-    PIXEL.y = Math.min(groundY, PIXEL.y + Math.max(2, 240 * dt));
-    movePixelWin(PIXEL.x, PIXEL.y);
+  if (st.y !== groundY) {
+    st.y = Math.min(groundY, st.y + Math.max(2, 240 * dt));
+    movePixelWin(pet, st.x, st.y);
+    pixelUpdateShelfNear(pet);
     return;
   }
-  if (PIXEL.sleeping) return;
+  if (st.sleeping) return;
   // a long quiet stretch without any interaction: she curls up and naps right
   // where she is standing on the bottom of the screen
-  if (now >= PIXEL.sleepAt) {
-    PIXEL.walking = false;
-    PIXEL.vy = 0;
-    PIXEL.sleeping = true;
-    PIXEL.y = groundY;
-    movePixelWin(PIXEL.x, PIXEL.y);
-    pixelNotifyWalk();
-    sendCommand('pixel-sleep', { sleeping: true });
-    saveWinState();
+  if (now >= st.sleepAt && !st.walkGoal) {
+    st.walking = false;
+    st.vy = 0;
+    st.sleeping = true;
+    st.y = groundY;
+    movePixelWin(pet, st.x, st.y);
+    pixelNotifyWalk(pet);
+    petSend(pet, 'pixel-sleep', { sleeping: true });
+    if (!pet.buddy) saveWinState();
     return;
   }
-  if (PIXEL.walking) {
-    PIXEL.x += PIXEL.dir * PIXEL.speed * dt;
+  if (st.walking) {
+    st.x += st.dir * st.speed * dt;
     let done = false;
-    if (PIXEL.dir > 0 ? PIXEL.x >= PIXEL.targetX : PIXEL.x <= PIXEL.targetX) { PIXEL.x = PIXEL.targetX; done = true; }
-    if (PIXEL.x <= minX) { PIXEL.x = minX; done = true; }
-    if (PIXEL.x >= maxX) { PIXEL.x = maxX; done = true; }
-    PIXEL.x = clampNum(PIXEL.x, minX, maxX);
+    if (st.dir > 0 ? st.x >= st.targetX : st.x <= st.targetX) { st.x = st.targetX; done = true; }
+    if (st.x <= minX) { st.x = minX; done = true; }
+    if (st.x >= maxX) { st.x = maxX; done = true; }
+    st.x = clampNum(st.x, minX, maxX);
     if (done) {
-      PIXEL.walking = false;
-      PIXEL.nextAt = Math.max(now + 900 + Math.random() * 3000, PIXEL.holdUntil);
-      pixelNotifyWalk();
+      st.walking = false;
+      if (st.walkGoal === 'shelf') {
+        // handled below (needs the shelf window to still exist)
+        if (shelfWin && !shelfWin.isDestroyed() && shelfOwner === pet) {
+          movePixelWin(pet, st.x, st.y);
+          pixelUpdateShelfNear(pet);
+          petReachedShelf(pet);
+          return;
+        }
+        st.walkGoal = '';
+      } else if (st.walkGoal === 'duo') {
+        st.walkGoal = '';
+      }
+      st.nextAt = Math.max(now + 900 + Math.random() * 3000, st.holdUntil);
+      pixelNotifyWalk(pet);
     }
-    movePixelWin(PIXEL.x, PIXEL.y);
+    movePixelWin(pet, st.x, st.y);
+    pixelUpdateShelfNear(pet);
     return;
   }
-  if (now < PIXEL.nextAt || now < PIXEL.holdUntil) return;
+  if (now < st.holdUntil) return;
+  const shelfReady = pet.id === 'claude' && shelfWin && !shelfWin.isDestroyed() && shelfOwner === pet && st.shelfX != null;
+
+  // Claude's bookshelf routine: when it is time for a new book she walks to the
+  // shelf (which stays put where it was spawned) and then pulls one out.
+  if (shelfReady && st.pullAt && now >= st.pullAt && !DUO.active && now >= st.pullUntilMain) {
+    st.pullAt = 0;
+    shelfPullJourney(pet);
+    return;
+  }
+  // resume a walk to the shelf if a bubble/hold interrupted it
+  if (st.walkGoal === 'shelf' && shelfReady && now >= st.pullUntilMain) {
+    shelfPullJourney(pet);
+    return;
+  }
+  if (now < st.nextAt) return;
+  // don't wander off just before it is time to fetch a new book — wait for the
+  // shelf timer instead (otherwise a fresh stroll can postpone the pull)
+  if (shelfReady && st.pullAt && !DUO.active && st.pullAt > now && st.pullAt - now < 1200) {
+    st.nextAt = st.pullAt;
+    return;
+  }
 
   // decide what to do next: mostly stroll somewhere, sometimes just turn or wait
   const roll = Math.random();
   if (roll < 0.72) {
-    let dir = PIXEL.dir;
+    let dir = st.dir;
     if (Math.random() < 0.45) dir = -dir;
-    let room = dir > 0 ? maxX - PIXEL.x : PIXEL.x - minX;
-    if (room < 40) { dir = -dir; room = dir > 0 ? maxX - PIXEL.x : PIXEL.x - minX; }
+    let room = dir > 0 ? maxX - st.x : st.x - minX;
+    if (room < 40) { dir = -dir; room = dir > 0 ? maxX - st.x : st.x - minX; }
     if (room > 24) {
       const dist = Math.min(room, 40 + Math.random() * 180);
-      PIXEL.dir = dir;
-      PIXEL.speed = 34 + Math.random() * 22;
-      PIXEL.targetX = PIXEL.x + dir * dist;
-      PIXEL.walking = true;
-      pixelNotifyWalk();
+      st.dir = dir;
+      st.speed = 34 + Math.random() * 22;
+      st.targetX = st.x + dir * dist;
+      st.walkGoal = '';
+      st.walking = true;
+      pixelNotifyWalk(pet);
     } else {
-      PIXEL.nextAt = now + 1400;
+      st.nextAt = now + 1400;
     }
   } else if (roll < 0.9) {
-    PIXEL.dir = -PIXEL.dir;
-    pixelNotifyWalk();
-    PIXEL.nextAt = now + 600 + Math.random() * 1800;
+    st.dir = -st.dir;
+    pixelNotifyWalk(pet);
+    st.nextAt = now + 600 + Math.random() * 1800;
   } else {
-    PIXEL.nextAt = now + 800 + Math.random() * 2200;
+    st.nextAt = now + 800 + Math.random() * 2200;
   }
 }
 
@@ -881,7 +1086,7 @@ function setPixel(on) {
   if (on) {
     winState.compact = false;
     winState.pixel = true;
-    stopPixelLoop();
+    stopPixelLoop(primaryPet);
     const size = SIZES.pixel;
     const old = win.getBounds();
     const display = screen.getDisplayMatching(old);
@@ -894,20 +1099,423 @@ function setPixel(on) {
     // desktop; the renderer turns this off while the pointer is on the sprite
     win.setIgnoreMouseEvents(true, { forward: true });
     win.setBounds({ x, y, width: size.width, height: size.height });
-    startPixelLoop();
-    pixelNotifyWalk();
+    startPixelLoop(primaryPet);
+    pixelNotifyWalk(primaryPet);
   } else {
     const wasChat = PIXEL.chatOpen;
     PIXEL.chatOpen = false;
     PIXEL.sleeping = false;
-    stopPixelLoop();
-    if (wasChat) restorePixelBounds();
+    stopPixelLoop(primaryPet);
+    dismissBuddy();
+    closeShelfFor(null);
+    stopDuoChat(true);
+    if (wasChat) restorePixelBounds(primaryPet);
     winState.pixel = false;
     try { win.setIgnoreMouseEvents(false); } catch (e) { /* ignore */ }
   }
   saveWinState();
   refreshTray();
 }
+
+/* ------------------------------------------------- bookshelf overlay + duo
+   v1.16.0: Claude's bookshelf is a separate world-anchored click-through
+   window, so it stays put until despawned and she walks over to it to pull a
+   new book. Both companions can be spawned together (primary pixel pet +
+   an invited buddy pixel window) and hold little scripted conversations. */
+
+const DUO_TALKS = [
+  [
+    { who: 'moe', text: 'Claude! You\'re here too! ✨' },
+    { who: 'claude', text: 'Hello, Moe. Taking a break from your patrol? 📖' },
+    { who: 'moe', text: 'Yep! Wanna walk together? 🐾' },
+    { who: 'claude', text: 'Gladly. Lead the way. 🧡' },
+  ],
+  [
+    { who: 'claude', text: 'What have you been up to, Moe?' },
+    { who: 'moe', text: 'Swimming and snacking! 🦐 You? 🐋' },
+    { who: 'claude', text: 'Reading Hegel. The dialectic is surprisingly relaxing.' },
+    { who: 'moe', text: '…I\'ll take your word for it! 😅' },
+  ],
+  [
+    { who: 'moe', text: 'Claude, your book has a new cover again!' },
+    { who: 'claude', text: 'I just pulled it from my shelf. 📚' },
+    { who: 'moe', text: 'You have so many books! Can I borrow one?' },
+    { who: 'claude', text: 'Only if you promise to keep it dry. 💧' },
+  ],
+  [
+    { who: 'claude', text: 'Your tail is wagging, Moe.' },
+    { who: 'moe', text: 'I\'m happy! It\'s nice seeing you down here. 💙' },
+    { who: 'claude', text: '…It\'s nice seeing you too, Moe. 🧡' },
+    { who: 'moe', text: 'Awww, come here! 🤗' },
+  ],
+  [
+    { who: 'moe', text: 'Do you ever nap down here, Claude?' },
+    { who: 'claude', text: 'Sometimes, between chapters. 💤' },
+    { who: 'moe', text: 'We should start a reading-and-swimming club!' },
+    { who: 'claude', text: 'I\'m listening. Mostly to the swimming part. 📖' },
+  ],
+  [
+    { who: 'claude', text: 'Moe, what is that rubber duck doing in your pool?' },
+    { who: 'moe', text: 'That\'s Captain Quack! He supervises. 🦆' },
+    { who: 'claude', text: 'A very qualified supervisor, I\'m sure.' },
+    { who: 'moe', text: 'He is! He never leaves his post! ✨' },
+  ],
+  [
+    { who: 'moe', text: 'Psst, Claude. If I get the zoomies, will you keep up?' },
+    { who: 'claude', text: 'Moe, I\'m a scholar, not a sprinter.' },
+    { who: 'moe', text: 'That\'s okay! I\'ll do a lap around you! 🐋' },
+    { who: 'claude', text: 'Please do — carefully. 🧡' },
+  ],
+  [
+    { who: 'claude', text: 'We make a good pair down here.' },
+    { who: 'moe', text: 'The best pixel duo! ✨' },
+    { who: 'claude', text: 'You walk, I read.' },
+    { who: 'moe', text: 'And we both keep an eye on the desktop! 🐾' },
+  ],
+];
+
+const DUO = {
+  active: false, manual: false, talkIdx: -1, queue: [], idx: 0,
+  turn: null, turnStartedAt: 0, nextTurnAt: 0, approachUntil: 0, started: false,
+  startAt: 0, nextAt: 0, holdUntil: 0, last: null, history: [],
+};
+
+// ---- world-anchored bookshelf overlay
+function openShelfFor(pet) {
+  if (!pet || pet.id !== 'claude' || !petActive(pet)) return;
+  const st = pet.state;
+  if (st.shelfX == null) {
+    const g = pixelGround(pet);
+    st.shelfX = clampNum(Math.round(st.x), g.minX, g.maxX);
+  }
+  st.props.bookshelf = true;
+  if (shelfWin && !shelfWin.isDestroyed()) {
+    shelfOwner = pet;
+    pixelUpdateShelfNear(pet);
+    return;
+  }
+  const g = pixelGround(pet);
+  shelfOwner = pet;
+  shelfWin = new BrowserWindow({
+    x: Math.round(st.shelfX), y: g.groundY, width: SIZES.pixel.width, height: SIZES.pixel.height,
+    frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
+    resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    skipTaskbar: true, show: false, focusable: false, alwaysOnTop: true,
+    roundedCorners: false, thickFrame: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: false,
+      backgroundThrottling: false, spellcheck: false,
+    },
+  });
+  shelfWin.setMenuBarVisibility(false);
+  watchSmokeConsole(shelfWin.webContents, 'shelf');
+  if (winState.alwaysOnTop) shelfWin.setAlwaysOnTop(true, 'floating');
+  shelfWin.setIgnoreMouseEvents(true);
+  shelfWin.loadFile(path.join(ROOT, 'index.html'), { query: { prop: 'shelf' } });
+  shelfWin.webContents.on('did-finish-load', () => {
+    if (shelfWin && !shelfWin.isDestroyed()) shelfWin.showInactive();
+    keepPetAboveShelf();
+  });
+  shelfWin.on('closed', () => { shelfWin = null; shelfOwner = null; });
+  st.pullAt = Date.now() + 2400;
+  st.pullUntilMain = 0;
+  if (petActive(pet)) pixelUpdateShelfNear(pet);
+}
+function keepPetAboveShelf() {
+  if (!shelfWin || shelfWin.isDestroyed()) return;
+  try {
+    if (buddyPet && buddyPet.win && !buddyPet.win.isDestroyed()) buddyPet.win.moveTop();
+    if (win && !win.isDestroyed() && winState.pixel) win.moveTop();
+  } catch (e) { /* ignore */ }
+}
+function closeShelfFor(pet) {
+  if (pet && shelfOwner !== pet) return;
+  if (shelfOwner) {
+    const st = shelfOwner.state;
+    st.shelfX = null; st.pullAt = 0; st.walkGoal = '';
+    st.props.bookshelf = false; st.shelfNear = false;
+    st.walking = false;
+    pixelNotifyWalk(shelfOwner);
+  }
+  if (shelfWin && !shelfWin.isDestroyed()) { try { shelfWin.destroy(); } catch (e) { /* ignore */ } }
+  shelfWin = null;
+  shelfOwner = null;
+}
+
+// ---- second companion (duo pixel mode)
+function inviteBuddy(requested) {
+  if (!win || win.isDestroyed() || !winState.pixel || buddyPet) return false;
+  const other = (requested === 'moe' || requested === 'claude') ? requested : (primaryPet.id === 'claude' ? 'moe' : 'claude');
+  if (other === primaryPet.id) return false;
+  const g = pixelGround(primaryPet);
+  const W = SIZES.pixel.width, H = SIZES.pixel.height;
+  const st = newPixelState();
+  st.buddy = true;
+  st.charId = other;
+  st.last = Date.now();
+  st.sleepAt = Date.now() + PIXEL_NAP_MS;
+  let bx = primaryPet.state.x + 150;
+  if (bx > g.maxX) bx = primaryPet.state.x - 150;
+  bx = clampNum(Math.round(bx), g.minX, g.maxX);
+  st.x = bx; st.y = g.groundY;
+  const bwin = new BrowserWindow({
+    x: bx, y: g.groundY, width: W, height: H,
+    frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
+    resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    skipTaskbar: true, show: false,
+    title: other === 'claude' ? 'Claude' : APP_NAME,
+    icon: fs.existsSync(ICON_ICO) ? ICON_ICO : ICON_PNG,
+    alwaysOnTop: winState.alwaysOnTop, roundedCorners: false, thickFrame: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: false,
+      backgroundThrottling: false, spellcheck: false,
+    },
+  });
+  bwin.setMenuBarVisibility(false);
+  watchSmokeConsole(bwin.webContents, 'buddy');
+  if (winState.alwaysOnTop) bwin.setAlwaysOnTop(true, 'floating');
+  bwin.setIgnoreMouseEvents(true, { forward: true });
+  const pet = { buddy: true, win: bwin, state: st, id: other, ready: false };
+  buddyPet = pet;
+  bwin.loadFile(path.join(ROOT, 'index.html'), { query: { buddy: other } });
+  startPixelLoop(pet);
+  bwin.on('close', (e) => { if (!quitting) { e.preventDefault(); dismissBuddy(); } });
+  bwin.on('closed', () => {
+    if (buddyPet === pet) { stopPixelLoop(pet); buddyPet = null; }
+    stopDuoChat(true);
+    closeShelfFor(pet);
+  });
+  bwin.webContents.on('will-navigate', (e) => e.preventDefault());
+  bwin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  DUO.nextAt = Date.now() + (SMOKE ? 45000 : 4500);
+  return true;
+}
+function dismissBuddy() {
+  const pet = buddyPet;
+  if (!pet) return;
+  stopDuoChat(true);
+  closeShelfFor(pet);
+  stopPixelLoop(pet);
+  buddyPet = null;
+  try { if (pet.win && !pet.win.isDestroyed()) pet.win.destroy(); } catch (e) { /* ignore */ }
+}
+function petForChar(id) {
+  if (primaryPet.id === id && petActive(primaryPet)) return primaryPet;
+  if (buddyPet && buddyPet.id === id && petActive(buddyPet)) return buddyPet;
+  return null;
+}
+function duoPair() {
+  if (!winState.pixel || !buddyPet || !petActive(buddyPet) || !petActive(primaryPet)) return null;
+  if (primaryPet.id === buddyPet.id) return null;
+  return [primaryPet, buddyPet];
+}
+function chooseDuoTalk() {
+  let i = Math.floor(Math.random() * DUO_TALKS.length);
+  if (DUO_TALKS.length > 1 && i === DUO.talkIdx) i = (i + 1) % DUO_TALKS.length;
+  return i;
+}
+function duoFace(pair) {
+  const [a, b] = pair;
+  const da = a.state.x <= b.state.x ? 1 : -1;
+  petSend(a, 'pixel-face', { dir: da });
+  petSend(b, 'pixel-face', { dir: -da });
+}
+function startDuoChat(opts = {}) {
+  if (DUO.active) return false;
+  const pair = duoPair();
+  if (!pair) return false;
+  const [a, b] = pair;
+  const now = Date.now();
+  for (const p of pair) {
+    const st = p.state;
+    if (!petActive(p) || st.chatOpen || st.mode !== 'idle' || now < st.pullUntilMain) {
+      if (!opts.manual) DUO.nextAt = now + 1800;
+      return false;
+    }
+  }
+  const ga = pixelGround(a).wa, gb = pixelGround(b).wa;
+  if (ga.x !== gb.x || ga.y !== gb.y || ga.width !== gb.width || ga.height !== gb.height) {
+    DUO.nextAt = now + 6000;
+    return false;
+  }
+  if (!opts.manual && (a.state.sleeping || b.state.sleeping)) {
+    DUO.nextAt = now + 4500;
+    return false;
+  }
+  if (a.state.sleeping) wakePixel(a);
+  if (b.state.sleeping) wakePixel(b);
+  for (const p of pair) {
+    const st = p.state;
+    if (st.walkGoal === 'shelf') {
+      st.walkGoal = '';
+      st.walking = false;
+      st.pullAt = Math.max(st.pullAt, now + 12000);
+      pixelNotifyWalk(p);
+    }
+    if (st.walkGoal === 'duo') { st.walkGoal = ''; st.walking = false; }
+    st.sleepAt = now + PIXEL_NAP_MS;
+  }
+  const talkIdx = chooseDuoTalk();
+  const lines = DUO_TALKS[talkIdx];
+  DUO.active = true;
+  DUO.manual = !!opts.manual;
+  DUO.talkIdx = talkIdx;
+  DUO.queue = lines.map((l) => ({ who: l.who, text: l.text }));
+  DUO.idx = 0;
+  DUO.turn = null;
+  DUO.turnStartedAt = 0;
+  DUO.started = false;
+  DUO.startAt = now;
+  DUO.approachUntil = now + 6500;
+  DUO.nextTurnAt = now + 650;
+  const totalHold = lines.length * 3600 + 4500;
+  for (const p of pair) {
+    const st = p.state;
+    st.holdUntil = Math.max(st.holdUntil, now + totalHold);
+    st.nextAt = Math.max(st.nextAt, now + totalHold);
+    petSend(p, 'pixel-duo', { active: true });
+  }
+  // walk together to a comfy talking gap unless one of them is pinned by a prop
+  const dist = Math.abs(a.state.x - b.state.x);
+  const pinned = a.state.props.pool || b.state.props.pool;
+  if (dist > 170 && !pinned) {
+    const left = a.state.x <= b.state.x ? a : b;
+    const right = left === a ? b : a;
+    const gap = 150;
+    const mid = (left.state.x + right.state.x) / 2;
+    const gl = pixelGround(left), gr = pixelGround(right);
+    const lt = clampNum(Math.round(mid - gap / 2), gl.minX, gl.maxX);
+    const rt = clampNum(Math.round(mid + gap / 2), gr.minX, gr.maxX);
+    for (const [p, t] of [[left, lt], [right, rt]]) {
+      const st = p.state;
+      const dx = t - st.x;
+      if (Math.abs(dx) > 4) {
+        st.mode = 'idle';
+        st.vy = 0;
+        st.walkGoal = 'duo';
+        st.dir = dx > 0 ? 1 : -1;
+        st.targetX = t;
+        st.speed = 62;
+        st.walking = true;
+        pixelNotifyWalk(p);
+      }
+    }
+  } else {
+    DUO.approachUntil = 0;
+  }
+  return true;
+}
+function endDuoChat(aborted) {
+  const wasActive = DUO.active;
+  if (!wasActive && !aborted) return;
+  DUO.active = false;
+  DUO.turn = null;
+  const now = Date.now();
+  const seen = [];
+  for (const p of [primaryPet, buddyPet]) {
+    if (!p || !petActive(p)) continue;
+    if (seen.includes(p)) continue;
+    seen.push(p);
+    const st = p.state;
+    petSend(p, 'pixel-duo', { active: false });
+    petSend(p, 'pixel-walk', { walking: false, dir: st.dir });
+    if (st.walkGoal === 'duo') st.walkGoal = '';
+    st.walking = false;
+    st.holdUntil = now + 1100;
+    st.nextAt = now + 1300;
+    st.sleepAt = now + PIXEL_NAP_MS;
+  }
+  if (wasActive) {
+    DUO.last = {
+      talkIdx: DUO.talkIdx, manual: DUO.manual, aborted: !!aborted,
+      lines: DUO.queue.slice(), turns: DUO.idx, startedAt: DUO.startAt, endedAt: now,
+      duration: now - DUO.startAt,
+    };
+    DUO.history.push(DUO.last);
+    if (DUO.history.length > 10) DUO.history.shift();
+  }
+  DUO.queue = [];
+  DUO.idx = 0;
+  DUO.started = false;
+  DUO.nextAt = now + 38000 + Math.random() * 22000;
+}
+function stopDuoChat(aborted) {
+  if (DUO.active || aborted) endDuoChat(!!aborted);
+}
+function duoTick() {
+  const now = Date.now();
+  const pair = duoPair();
+  if (!pair) {
+    if (DUO.active) endDuoChat(true);
+    return;
+  }
+  if (DUO.active) {
+    const [a, b] = pair;
+    for (const p of pair) {
+      const st = p.state;
+      st.sleepAt = now + PIXEL_NAP_MS;
+      if (st.chatOpen || st.mode === 'drag' || st.mode === 'fall') { endDuoChat(true); return; }
+    }
+    if (!DUO.started) {
+      const gap = Math.abs(a.state.x - b.state.x);
+      const walking = (a.state.walking && a.state.walkGoal === 'duo') || (b.state.walking && b.state.walkGoal === 'duo');
+      if (!walking || gap <= 168 || now >= DUO.approachUntil) {
+        for (const p of pair) {
+          if (p.state.walking && p.state.walkGoal === 'duo') {
+            p.state.walking = false;
+            p.state.walkGoal = '';
+            pixelNotifyWalk(p);
+          }
+        }
+        duoFace(pair);
+        DUO.started = true;
+        DUO.nextTurnAt = now + 350;
+      }
+      return;
+    }
+    for (const p of pair) {
+      const st = p.state;
+      if (!st.walking) {
+        st.holdUntil = Math.max(st.holdUntil, now + 2800);
+        st.nextAt = Math.max(st.nextAt, now + 2800);
+      }
+    }
+    if (now < DUO.nextTurnAt) return;
+    if (DUO.idx >= DUO.queue.length) {
+      endDuoChat(false);
+      return;
+    }
+    const line = DUO.queue[DUO.idx++];
+    const speaker = petForChar(line.who);
+    const listener = speaker === a ? b : a;
+    if (!speaker || !listener) { endDuoChat(true); return; }
+    const dirS = speaker.state.x <= listener.state.x ? 1 : -1;
+    const dur = clampNum(2400 + String(line.text).length * 28, 2600, 3600);
+    petSend(speaker, 'pixel-talk', { text: line.text, duration: dur, dir: dirS });
+    petSend(listener, 'pixel-listen', { dir: -dirS });
+    DUO.turn = { who: line.who, text: line.text, duration: dur, startedAt: now, index: DUO.idx - 1 };
+    DUO.turnStartedAt = now;
+    DUO.nextTurnAt = now + dur + 240;
+    speaker.state.holdUntil = Math.max(speaker.state.holdUntil, now + dur + 900);
+    listener.state.holdUntil = Math.max(listener.state.holdUntil, now + dur + 900);
+    speaker.state.nextAt = Math.max(speaker.state.nextAt, now + dur + 1100);
+    listener.state.nextAt = Math.max(listener.state.nextAt, now + dur + 1100);
+    return;
+  }
+  if (now < DUO.nextAt) return;
+  const [a, b] = pair;
+  for (const p of pair) {
+    const st = p.state;
+    if (st.chatOpen || st.mode !== 'idle' || st.sleeping || now < st.holdUntil || now < st.pullUntilMain) {
+      DUO.nextAt = now + 2000;
+      return;
+    }
+  }
+  startDuoChat({ auto: true });
+}
+setInterval(duoTick, 200);
 
 function createWindow() {
   loadWinState();
@@ -949,11 +1557,12 @@ function createWindow() {
   });
 
   win.setMenuBarVisibility(false);
+  watchSmokeConsole(win.webContents, 'primary');
   if (winState.alwaysOnTop) win.setAlwaysOnTop(true, 'floating');
   if (winState.pixel) win.setIgnoreMouseEvents(true, { forward: true });
 
   win.loadFile(path.join(ROOT, 'index.html'));
-  if (winState.pixel) startPixelLoop();
+  if (winState.pixel) startPixelLoop(primaryPet);
 
   // The renderer calls `moe:ready` once it has applied the saved layout
   // (pixel pet / compact / full panel), so the window appears in the right
@@ -964,7 +1573,12 @@ function createWindow() {
   }, 3000);
 
   win.on('show', refreshTray);
-  win.on('hide', refreshTray);
+  win.on('hide', () => {
+    dismissBuddy();
+    closeShelfFor(null);
+    stopDuoChat(true);
+    refreshTray();
+  });
   win.on('moved', () => {
     clearTimeout(moveTimer);
     moveTimer = setTimeout(saveWinState, 350);
@@ -994,7 +1608,16 @@ function createWindow() {
 }
 
 /* -------------------------------------------------------------------- IPC */
-ipcMain.on('moe:ready', (_e, payload) => {
+ipcMain.on('moe:ready', (e, payload) => {
+  const pet = petOfEvent(e);
+  if (pet && pet.buddy) {
+    pet.state.ready = true;
+    if (!pet.win.isDestroyed() && !pet.win.isVisible()) {
+      try { pet.win.showInactive(); } catch (err) { /* ignore */ }
+    }
+    DUO.nextAt = Date.now() + (SMOKE ? 45000 : 4500);
+    return;
+  }
   if (!win || win.isDestroyed()) return;
   if (payload && typeof payload === 'object') {
     if (payload.alwaysOnTop !== undefined) {
@@ -1018,123 +1641,193 @@ ipcMain.on('moe:set-compact', (_e, compact) => setCompact(!!compact));
 // ---- pixel pet mode
 ipcMain.on('moe:set-pixel', (_e, on) => setPixel(!!on));
 
-ipcMain.handle('moe:get-mode', () => ({
-  compact: winState.compact,
-  pixel: winState.pixel,
-  alwaysOnTop: winState.alwaysOnTop,
-}));
+ipcMain.handle('moe:get-mode', (e) => {
+  const pet = petOfEvent(e);
+  if (pet && pet.buddy) return { compact: false, pixel: true, alwaysOnTop: winState.alwaysOnTop };
+  return { compact: winState.compact, pixel: winState.pixel, alwaysOnTop: winState.alwaysOnTop };
+});
 
 // pause the stroll while she says something / gets picked up
-ipcMain.on('moe:pixel-hold', (_e, ms) => {
-  if (!winState.pixel) return;
+ipcMain.on('moe:pixel-hold', (e, ms) => {
+  const pet = petOfEvent(e);
+  if (!petActive(pet)) return;
+  const st = pet.state;
   const dur = Math.min(8000, Math.max(200, Number(ms) || 2000));
   const now = Date.now();
-  PIXEL.holdUntil = Math.max(PIXEL.holdUntil, now + dur);
-  PIXEL.nextAt = Math.max(PIXEL.nextAt, PIXEL.holdUntil);
-  if (PIXEL.walking) {
-    PIXEL.walking = false;
-    pixelNotifyWalk();
+  st.holdUntil = Math.max(st.holdUntil, now + dur);
+  st.nextAt = Math.max(st.nextAt, st.holdUntil);
+  if (st.walking) {
+    st.walking = false;
+    pixelNotifyWalk(pet);
   }
+});
+
+// the renderer finished a long hold early (e.g. she stood up from reading before
+// the planned reading break ran out) — let the walker resume normally
+ipcMain.on('moe:pixel-hold-clear', (e) => {
+  const pet = petOfEvent(e);
+  if (!petActive(pet)) return;
+  const st = pet.state;
+  const now = Date.now();
+  st.holdUntil = 0;
+  if (st.nextAt > now + 1400) st.nextAt = now + 1400;
 });
 
 // only the sprite itself catches the mouse; the rest of the tiny window stays click-through
 // (while the mini chat is open the whole window stays interactive)
-ipcMain.on('moe:pixel-interactive', (_e, on) => {
-  if (!win || win.isDestroyed() || !winState.pixel || PIXEL.chatOpen) return;
-  win.setIgnoreMouseEvents(!on, { forward: true });
+ipcMain.on('moe:pixel-interactive', (e, on) => {
+  const pet = petOfEvent(e);
+  if (!petActive(pet) || pet.state.chatOpen) return;
+  try { pet.win.setIgnoreMouseEvents(!on, { forward: true }); } catch (err) { /* ignore */ }
+  if (on) keepPetAboveShelf();
 });
 
 // any user interaction (boop, drag, chat) resets the 40 s nap timer and wakes her
-ipcMain.on('moe:pixel-touch', () => pixelTouch());
+ipcMain.on('moe:pixel-touch', (e) => {
+  const pet = petOfEvent(e);
+  if (petActive(pet)) pixelTouch(pet);
+});
 
 // open / close the little chat box above her
-ipcMain.on('moe:pixel-chat', (_e, open) => setPixelChat(!!open));
+ipcMain.on('moe:pixel-chat', (e, open) => {
+  const pet = petOfEvent(e);
+  if (petActive(pet)) setPixelChat(pet, !!open);
+});
 
 // right-click menu of pixel-pet interactions
-ipcMain.on('moe:set-character', (_e, info) => {
+ipcMain.on('moe:set-character', (e, info) => {
   if (!info || typeof info !== 'object') return;
+  const pet = petOfEvent(e);
+  if (!pet) return;
   const id = String(info.id || 'moe').slice(0, 24);
   const name = String(info.name || (id === 'claude' ? 'Claude' : 'Moe')).slice(0, 40);
   const title = String(info.title || (id === 'claude' ? 'Claude' : APP_NAME)).slice(0, 60);
+  if (pet.buddy) { pet.id = id; pet.state.charId = id; return; }
   currentCharacter = { id, name, title };
+  // a second window already playing this companion would duplicate her
+  if (buddyPet && buddyPet.id === id) dismissBuddy();
   refreshTray();
 });
-ipcMain.on('moe:pixel-menu', (_e, payload) => {
-  if (!win || win.isDestroyed() || !winState.pixel) return;
-  openPixelMenu(payload);
+ipcMain.on('moe:pixel-menu', (e, payload) => {
+  const pet = petOfEvent(e);
+  if (!petActive(pet)) return;
+  openPixelMenu(pet, payload);
+});
+
+// ---- world-anchored props / shelf walking (v1.16.0)
+ipcMain.on('moe:pixel-props', (e, st) => {
+  const pet = petOfEvent(e);
+  if (!petActive(pet)) return;
+  const a = st && typeof st === 'object' ? st : {};
+  if (a.pool !== undefined) pet.state.props.pool = !!a.pool;
+  if (a.bookshelf !== undefined) pet.state.props.bookshelf = !!a.bookshelf;
+});
+ipcMain.on('moe:pixel-shelf', (e, on) => {
+  const pet = petOfEvent(e);
+  if (!petActive(pet)) return;
+  if (on) {
+    if (pet.id === 'claude') openShelfFor(pet);
+  } else {
+    closeShelfFor(pet);
+    pet.state.props.bookshelf = false;
+    petSend(pet, 'pixel-at-shelf', { on: false });
+  }
+});
+ipcMain.on('moe:pixel-pull-book', (e) => {
+  const pet = petOfEvent(e);
+  if (petActive(pet)) requestShelfPull(pet);
+});
+ipcMain.on('moe:pixel-leave', (e) => {
+  const pet = petOfEvent(e);
+  if (!pet) return;
+  if (pet.buddy) dismissBuddy();
+  else setPixel(false);
 });
 
 // opt-in pixel mischief: she taps the taskbar to open an app/tab or close the
 // foreground app/tab when she wants attention
-ipcMain.on('moe:set-mischief', (_e, on) => {
-  PIXEL.mischiefOn = !!on;
-  if (!winState.pixel) return;
-  if (PIXEL.mischiefOn) {
-    sendCommand('pixel-mischief', { on: true });
-  } else {
-    sendCommand('pixel-mischief', { on: false });
-  }
+ipcMain.on('moe:set-mischief', (e, on) => {
+  const pet = petOfEvent(e);
+  if (!pet) return;
+  pet.state.mischiefOn = !!on;
+  if (!petActive(pet)) return;
+  petSend(pet, 'pixel-mischief', { on: !!on });
 });
-ipcMain.on('moe:pixel-mischief', (_e, kind, delayMs) => {
-  if (!winState.pixel) return;
+ipcMain.on('moe:pixel-mischief', (e, kind, delayMs) => {
+  const pet = petOfEvent(e);
+  if (!petActive(pet)) return;
+  const st = pet.state;
   const delay = Math.min(4000, Math.max(0, Number(delayMs) || 0));
-  if (PIXEL.walking) { PIXEL.walking = false; pixelNotifyWalk(); }
-  PIXEL.sleepAt = Date.now() + PIXEL_NAP_MS;
+  if (st.walking) { st.walking = false; pixelNotifyWalk(pet); }
+  st.sleepAt = Date.now() + PIXEL_NAP_MS;
   setTimeout(() => {
-    if (!winState.pixel || !PIXEL.mischiefOn) return;
+    if (!petActive(pet) || !pet.state.mischiefOn) return;
     performMischief(kind === 'close' ? 'close' : 'open');
   }, delay);
 });
 
 // test hook: make her nap `ms` from now (used by the self-test; 0 = right away)
-ipcMain.on('moe:pixel-nap', (_e, ms) => {
-  if (!win || win.isDestroyed() || !winState.pixel) return;
+ipcMain.on('moe:pixel-nap', (e, ms) => {
+  const pet = petOfEvent(e);
+  if (!petActive(pet)) return;
   const delay = Math.min(120000, Math.max(0, Number(ms) || 0));
-  PIXEL.sleepAt = Date.now() + delay;
+  pet.state.sleepAt = Date.now() + delay;
 });
 
 // test hook: send her walking right now (used by the self-test; harmless otherwise)
-ipcMain.on('moe:pixel-walk', (_e, dir, dist, speed) => {
-  if (!win || win.isDestroyed() || !winState.pixel || PIXEL.chatOpen) return;
-  if (PIXEL.sleeping) { PIXEL.sleeping = false; PIXEL.sleepAt = Date.now() + PIXEL_NAP_MS; sendCommand('pixel-sleep', { sleeping: false, woke: false }); }
+ipcMain.on('moe:pixel-walk', (e, dir, dist, speed) => {
+  const pet = petOfEvent(e);
+  if (!petActive(pet) || pet.state.chatOpen) return;
+  const st = pet.state;
+  if (st.sleeping) { st.sleeping = false; st.sleepAt = Date.now() + PIXEL_NAP_MS; petSend(pet, 'pixel-sleep', { sleeping: false, woke: false }); }
   const W = SIZES.pixel.width, H = SIZES.pixel.height;
-  const probe = { x: Math.round(PIXEL.x), y: Math.round(PIXEL.y), width: W, height: H };
+  const probe = { x: Math.round(st.x), y: Math.round(st.y), width: W, height: H };
   const wa = screen.getDisplayMatching(probe).workArea;
   const d = dir === -1 ? -1 : 1;
-  const room = d > 0 ? (wa.x + wa.width - W) - PIXEL.x : PIXEL.x - wa.x;
+  const room = d > 0 ? (wa.x + wa.width - W) - st.x : st.x - wa.x;
   const distance = Math.min(Math.max(Number(dist) || 100, 8), Math.max(0, room));
   if (distance < 4) return;
-  PIXEL.dir = d;
-  PIXEL.speed = clampNum(Number(speed) || 46, 24, 320);
-  PIXEL.targetX = PIXEL.x + d * distance;
-  PIXEL.mode = 'idle'; PIXEL.vy = 0;
-  PIXEL.holdUntil = 0;
-  PIXEL.walking = true;
-  pixelNotifyWalk();
+  st.dir = d;
+  st.speed = clampNum(Number(speed) || 46, 24, 320);
+  st.targetX = st.x + d * distance;
+  st.mode = 'idle'; st.vy = 0;
+  st.holdUntil = 0;
+  st.walkGoal = '';
+  st.walking = true;
+  pixelNotifyWalk(pet);
 });
 
 // test hook: lift her `dy` px and let gravity drop her back down (used by the self-test)
-ipcMain.on('moe:pixel-drop', (_e, dy) => {
-  if (!win || win.isDestroyed() || !winState.pixel || PIXEL.chatOpen) return;
+ipcMain.on('moe:pixel-drop', (e, dy) => {
+  const pet = petOfEvent(e);
+  if (!petActive(pet) || pet.state.chatOpen) return;
+  const st = pet.state;
   const W = SIZES.pixel.width, H = SIZES.pixel.height;
-  const probe = { x: Math.round(PIXEL.x), y: Math.round(PIXEL.y), width: W, height: H };
+  const probe = { x: Math.round(st.x), y: Math.round(st.y), width: W, height: H };
   const wa = screen.getDisplayMatching(probe).workArea;
   const groundY = wa.y + wa.height - H;
-  PIXEL.walking = false;
-  PIXEL.vy = 0;
-  PIXEL.holdUntil = 0;
-  PIXEL.sleeping = false;
-  PIXEL.sleepAt = Date.now() + PIXEL_NAP_MS;
-  PIXEL.y = Math.max(wa.y - H, groundY - clampNum(Number(dy) || 280, 20, 1200));
-  PIXEL.x = clampNum(PIXEL.x, wa.x, wa.x + wa.width - W);
-  movePixelWin(PIXEL.x, PIXEL.y);
-  PIXEL.mode = 'fall';
-  pixelNotifyWalk();
+  st.walking = false;
+  st.walkGoal = '';
+  st.vy = 0;
+  st.holdUntil = 0;
+  st.sleeping = false;
+  st.sleepAt = Date.now() + PIXEL_NAP_MS;
+  st.y = Math.max(wa.y - H, groundY - clampNum(Number(dy) || 280, 20, 1200));
+  st.x = clampNum(st.x, wa.x, wa.x + wa.width - W);
+  movePixelWin(pet, st.x, st.y);
+  st.mode = 'fall';
+  pixelNotifyWalk(pet);
 });
 
 ipcMain.on('moe:set-top', (_e, on) => {
   winState.alwaysOnTop = !!on;
   if (win && !win.isDestroyed()) win.setAlwaysOnTop(winState.alwaysOnTop, 'floating');
+  if (buddyPet && buddyPet.win && !buddyPet.win.isDestroyed()) {
+    try { buddyPet.win.setAlwaysOnTop(winState.alwaysOnTop, 'floating'); } catch (e) { /* ignore */ }
+  }
+  if (shelfWin && !shelfWin.isDestroyed()) {
+    try { shelfWin.setAlwaysOnTop(winState.alwaysOnTop, 'floating'); } catch (e) { /* ignore */ }
+  }
   saveWinState();
   refreshTray();
 });
@@ -1145,53 +1838,64 @@ ipcMain.on('moe:hide', () => {
 
 ipcMain.on('moe:quit', () => quitApp());
 
-ipcMain.on('moe:drag-start', (_e, shiftX, shiftY) => {
-  if (!win || win.isDestroyed()) return;
-  if (winState.pixel && PIXEL.chatOpen) return;
+ipcMain.on('moe:drag-start', (e, shiftX, shiftY) => {
+  const pet = petOfEvent(e);
+  if (!pet || !pet.win || pet.win.isDestroyed()) return;
+  const isPixel = pet.buddy || winState.pixel;
+  if (isPixel && pet.state.chatOpen) return;
+  const w = pet.win;
+  const st = pet.state;
   const p = screen.getCursorScreenPoint();
-  const b = win.getBounds();
+  const b = w.getBounds();
   // shiftX / shiftY: the renderer redrew the grabbed part at a new spot in the
   // canvas after a pose change (grabbing her tail flips her upside down and
   // redraws the tail centred at the top), so move the window by that offset to
   // keep the grabbed part (her tail) exactly under the cursor while dragging
   const sx = Number.isFinite(shiftX) ? shiftX : 0;
   const sy = Number.isFinite(shiftY) ? shiftY : 0;
-  drag = { dx: p.x - b.x - sx, dy: p.y - b.y - sy };
-  if (winState.pixel) {
-    PIXEL.mode = 'drag'; PIXEL.walking = false; PIXEL.vy = 0;
-    PIXEL.x = b.x; PIXEL.y = b.y;
-    pixelTouch();
-    pixelNotifyWalk();
+  drag = { dx: p.x - b.x - sx, dy: p.y - b.y - sy, pet };
+  if (isPixel) {
+    st.mode = 'drag'; st.walking = false; st.walkGoal = ''; st.vy = 0;
+    st.x = b.x; st.y = b.y;
+    pixelTouch(pet);
+    pixelNotifyWalk(pet);
   }
-  winState.positions[modeKey()] = { x: b.x, y: b.y };
+  if (!pet.buddy) winState.positions[modeKey()] = { x: b.x, y: b.y };
 });
 
-ipcMain.on('moe:drag-move', () => {
-  if (!win || win.isDestroyed() || !drag) return;
+ipcMain.on('moe:drag-move', (e) => {
+  if (!drag || !drag.pet || !drag.pet.win || drag.pet.win.isDestroyed()) return;
+  const pet = drag.pet;
+  const w = pet.win;
+  const st = pet.state;
   const p = screen.getCursorScreenPoint();
   const nx = Math.round(p.x - drag.dx), ny = Math.round(p.y - drag.dy);
-  if (winState.pixel) {
-    movePixelWin(nx, ny);
-    PIXEL.x = nx; PIXEL.y = ny;
+  if (pet.buddy || winState.pixel) {
+    movePixelWin(pet, nx, ny);
+    st.x = nx; st.y = ny;
   } else {
     // full rect (not setPosition) so the window can't creep larger while dragged
     const sz = winState.compact ? SIZES.compact : SIZES.normal;
-    win.setBounds({ x: nx, y: ny, width: sz.width, height: sz.height });
+    w.setBounds({ x: nx, y: ny, width: sz.width, height: sz.height });
   }
-  winState.positions[modeKey()] = { x: nx, y: ny };
+  if (!pet.buddy) winState.positions[modeKey()] = { x: nx, y: ny };
 });
 
 ipcMain.on('moe:drag-end', () => {
+  const pet = drag && drag.pet;
   drag = null;
-  if (winState.pixel && win && !win.isDestroyed()) {
+  if (!pet || !pet.win || pet.win.isDestroyed()) return;
+  if ((pet.buddy || winState.pixel) && petActive(pet)) {
     // dropped: gravity takes over in pixelTick until she lands on the ground
-    const b = win.getBounds();
-    PIXEL.x = b.x; PIXEL.y = b.y; PIXEL.vy = 0;
-    movePixelWin(PIXEL.x, PIXEL.y);
-    PIXEL.mode = 'fall';
-    PIXEL.walking = false;
+    const b = pet.win.getBounds();
+    const st = pet.state;
+    st.x = b.x; st.y = b.y; st.vy = 0;
+    movePixelWin(pet, st.x, st.y);
+    st.mode = 'fall';
+    st.walking = false;
+    st.walkGoal = '';
   }
-  saveWinState();
+  if (!pet.buddy) saveWinState();
 });
 
 // ---- optional DeepSeek AI chat (internet is only ever used when this is on)
@@ -2427,7 +3131,86 @@ async function runSmoke() {
         reading: s.reading, held: s.held, pixel: document.body.classList.contains('pixel'),
       };
     })()`);
+    pxRead.bookshelf.window = {
+      exists: !!(shelfWin && !shelfWin.isDestroyed()),
+      visible: !!(shelfWin && !shelfWin.isDestroyed() && shelfWin.isVisible()),
+      bounds: shelfWin && !shelfWin.isDestroyed() ? shelfWin.getBounds() : null,
+      owner: shelfOwner ? shelfOwner.id : '',
+      shelfX: primaryPet.state.shelfX,
+      petX: PIXEL.x,
+      target: PIXEL.targetX,
+      propPixels: shelfWin && !shelfWin.isDestroyed() ? await shelfWin.webContents.executeJavaScript(`(() => {
+        const cv = document.querySelector('#pixelCanvas');
+        const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        const cols = [[185, 119, 72], [138, 82, 46], [221, 176, 124], [207, 148, 96], [143, 90, 52]];
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 200) continue;
+          if (cols.some((c) => d[i] === c[0] && d[i + 1] === c[1] && d[i + 2] === c[2])) n++;
+        }
+        return n;
+      })()`, true) : 0,
+    };
     await capture('24-pixel-claude-bookshelf.png');
+    // ---- the bookshelf stays fixed where it was spawned; Claude walks away,
+    // then walks back to it to pull another book
+    const shelfBookBeforeWalk = await js(`window.Moe.pixelState().book`);
+    await sleep(1900);
+    const walkStartX = PIXEL.x;
+    const waWalk = screen.getDisplayMatching({ x: Math.round(PIXEL.x), y: Math.round(PIXEL.y), width: SIZES.pixel.width, height: SIZES.pixel.height }).workArea;
+    const roomRight = waWalk.x + waWalk.width - SIZES.pixel.width - PIXEL.x;
+    const roomLeft = PIXEL.x - waWalk.x;
+    const dirAway = roomRight >= 160 ? 1 : -1;
+    const distAway = Math.min(150, dirAway > 0 ? roomRight : roomLeft);
+    await js(`window.desktop.pixelWalk(${dirAway}, ${distAway}, 150); true`);
+    await sleep(1220);
+    const shelfAway = await js(`(() => {
+      const s = window.Moe.pixelState();
+      const cv = document.querySelector('#pixelCanvas');
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      const cols = [[185, 119, 72], [138, 82, 46], [221, 176, 124], [207, 148, 96], [143, 90, 52]];
+      let wood = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 200) continue;
+        if (cols.some((c) => d[i] === c[0] && d[i + 1] === c[1] && d[i + 2] === c[2])) wood++;
+      }
+      return { atShelf: s.atShelf, wood: wood, prop: s.prop, shelf: s.shelf, walking: s.walking, character: s.character };
+    })()`);
+    const shelfAwayBounds = shelfWin && !shelfWin.isDestroyed() ? shelfWin.getBounds() : null;
+    const shelfAwayPet = { x: PIXEL.x, y: PIXEL.y, walking: PIXEL.walking, targetX: PIXEL.targetX, shelfX: PIXEL.shelfX };
+    if (shelfWin && !shelfWin.isDestroyed()) {
+      const img = await shelfWin.webContents.capturePage();
+      fs.writeFileSync(path.join(outDir, '24b-pixel-shelf-fixed.png'), img.toPNG());
+    }
+    await js(`window.Moe.pixelPullBook(); true`);
+    await sleep(480);
+    const shelfBackMid = { x: PIXEL.x, walking: PIXEL.walking, targetX: PIXEL.targetX, shelfX: PIXEL.shelfX, walkGoal: PIXEL.walkGoal, dir: PIXEL.dir, bounds: shelfWin && !shelfWin.isDestroyed() ? shelfWin.getBounds() : null };
+    await sleep(2250);
+    pxRead.bookshelf.walk = {
+      away: shelfAway, awayPet: shelfAwayPet, awayBounds: shelfAwayBounds,
+      back: shelfBackMid,
+      state: await js(`(() => {
+        const s = window.Moe.pixelState();
+        const books = window.Moe.pixelBooks || [];
+        const book = books.find((b) => b.id === s.book) || {};
+        return {
+          x: 0, pull: s.pull, pullT: s.pullT, book: s.book, bookTitle: s.bookTitle,
+          changedAgain: s.book !== ${JSON.stringify(shelfBookBeforeWalk)},
+          bubble: s.bubbleText,
+          lineOk: s.bubble === true && (s.bubbleText.includes(s.bookTitle) || s.bubbleText.includes(book.author || '')),
+          atShelf: s.atShelf,
+        };
+      })()`),
+      petX: PIXEL.x, shelfX: PIXEL.shelfX,
+      bounds: shelfWin && !shelfWin.isDestroyed() ? shelfWin.getBounds() : null,
+    };
+    pxRead.bookshelf.walk.shelfFixed = !!(shelfAwayBounds && shelfBackMid && shelfBackMid.bounds &&
+      shelfAwayBounds.x === shelfBackMid.bounds.x && shelfAwayBounds.y === shelfBackMid.bounds.y &&
+      pxRead.bookshelf.window.bounds && shelfAwayBounds.x === pxRead.bookshelf.window.bounds.x);
+    pxRead.bookshelf.walk.walkedAway = Math.abs(shelfAwayPet.x - walkStartX) > 40 && !shelfAwayPet.walking;
+    pxRead.bookshelf.walk.walkedBack = shelfBackMid.walking === true && shelfBackMid.targetX === shelfBackMid.shelfX &&
+      Math.abs(shelfBackMid.x - shelfBackMid.shelfX) < Math.abs(shelfAwayPet.x - shelfBackMid.shelfX) - 4;
+    pxRead.bookshelf.walk.pulledAgain = !!(pxRead.bookshelf.walk.state.pull && pxRead.bookshelf.walk.state.changedAgain && pxRead.bookshelf.walk.state.lineOk);
     await js(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const cv = document.querySelector('#pixelCanvas');
@@ -2448,6 +3231,7 @@ async function runSmoke() {
         prop: s.prop, pull: s.pull, reading: s.reading, character: s.character,
       };
     })()`);
+    pxRead.bookshelf.off.windowGone = !shelfWin && !shelfOwner && PIXEL.shelfX === null;
     await sleep(120);
     await js(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2575,6 +3359,137 @@ async function runSmoke() {
         prop: s.prop, swim: s.swim, character: s.character,
       };
     })()`);
+    // ---- duo pixel mode: invite Claude, verify she spawns as a second pixel
+    // companion with her own window, have the two of them talk to each other
+    // (all four lines appear in the right window's speech bubble, both face
+    // each other, listener hides her bubble), then send Claude home
+    pxMenu.duo = await (async () => {
+      const out = {};
+      await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const cv = document.querySelector('#pixelCanvas');
+        cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+        await wait(240);
+        return true;
+      })()`);
+      const tplD = (lastPixelMenu && lastPixelMenu.template) || [];
+      const inviteItem = tplD.find((i) => /^Invite Claude to pixel mode/i.test(i.label || ''));
+      out.inviteLabel = (lastPixelMenu && lastPixelMenu.inviteLabel) || '';
+      out.hasInvite = !!inviteItem;
+      const histBefore = DUO.history.length;
+      const t0 = Date.now();
+      if (inviteItem && typeof inviteItem.click === 'function') inviteItem.click();
+      let waited = 0;
+      while ((!buddyPet || !buddyPet.ready) && waited < 12000) { await sleep(150); waited += 150; }
+      out.spawnMs = waited;
+      out.buddySpawned = !!buddyPet;
+      if (!buddyPet) return out;
+      await sleep(500);
+      out.duoToken = buddyPet.state.ready === true;
+      out.buddyBounds = buddyPet.win.getBounds();
+      out.moeBounds = win.getBounds();
+      out.autoScheduled = DUO.nextAt > Date.now();
+      out.buddy = await buddyPet.win.webContents.executeJavaScript(`(() => {
+        const s = window.Moe.pixelState();
+        const cv = document.querySelector('#pixelCanvas');
+        const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        let orange = 0, blue = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
+          if (a < 200) continue;
+          if (r > 200 && g > 90 && g < 180 && b < 110) orange++;
+          if (b > 170 && r < 130) blue++;
+        }
+        return {
+          pixel: document.body.classList.contains('pixel'), busyClass: document.body.classList.contains('compact'),
+          character: s.character, active: s.active, buddy: s.buddy, isBuddy: window.Moe.isBuddy === true,
+          outfit: s.outfit, bubble: s.bubbleText, walking: s.walking, sleeping: s.sleeping,
+          orange, blue, viewport: [window.innerWidth, window.innerHeight],
+        };
+      })()`, true);
+      await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const cv = document.querySelector('#pixelCanvas');
+        cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+        await wait(240);
+        return true;
+      })()`);
+      const tplD2 = (lastPixelMenu && lastPixelMenu.template) || [];
+      out.chatLabel = (lastPixelMenu && lastPixelMenu.duoChatLabel) || '';
+      out.sendHomeLabel = (lastPixelMenu && lastPixelMenu.sendHomeLabel) || '';
+      const chatItem = tplD2.find((i) => /^Chat with Claude/i.test(i.label || ''));
+      out.hasChatItem = !!chatItem;
+      if (chatItem && typeof chatItem.click === 'function') chatItem.click();
+      let actWait = 0;
+      while (!DUO.active && actWait < 3000) { await sleep(100); actWait += 100; }
+      out.started = DUO.active;
+      out.startMs = actWait;
+      const seen = [];
+      let hidListener = false;
+      let captured = false;
+      while (Date.now() - t0 < 34000) {
+        if (DUO.active && DUO.turn) {
+          const cur = DUO.turn;
+          const speaker = petForChar(cur.who);
+          const listener = speaker === primaryPet ? buddyPet : primaryPet;
+          if (speaker && speaker.win && !speaker.win.isDestroyed()) {
+            const s = await speaker.win.webContents.executeJavaScript('window.Moe.pixelState()', true);
+            if (s.bubble && s.bubbleText === cur.text && s.duo) {
+              if (!seen.some((x) => x.index === cur.index)) {
+                seen.push({ index: cur.index, who: cur.who, text: cur.text, bubble: s.bubbleText, dir: s.dir, duo: s.duo });
+              }
+              if (listener && listener.win && !listener.win.isDestroyed() && !hidListener) {
+                const ls = await listener.win.webContents.executeJavaScript('window.Moe.pixelState()', true);
+                if (!ls.bubble) hidListener = true;
+              }
+              if (!captured && seen.length === 1) {
+                captured = true;
+                try {
+                  const pi = await win.webContents.capturePage();
+                  fs.writeFileSync(path.join(outDir, '26-pixel-duo-moe.png'), pi.toPNG());
+                  const bi = await buddyPet.win.webContents.capturePage();
+                  fs.writeFileSync(path.join(outDir, '27-pixel-duo-claude.png'), bi.toPNG());
+                } catch (err) { /* ignore */ }
+              }
+            }
+          }
+        }
+        if (DUO.history.length > histBefore && !DUO.active) break;
+        await sleep(170);
+      }
+      out.seen = seen;
+      out.hiddenListener = hidListener;
+      out.last = DUO.last ? {
+        talkIdx: DUO.last.talkIdx, turns: DUO.last.turns, lines: DUO.last.lines,
+        aborted: DUO.last.aborted, duration: DUO.last.duration, manual: DUO.last.manual,
+      } : null;
+      out.allSpoke = !!(DUO.last && DUO.last.turns === 4 && seen.length === 4 &&
+        seen.every((x) => x.bubble === DUO.last.lines[x.index].text && (x.dir === 1 || x.dir === -1)));
+      await sleep(400);
+      out.afterMoe = await win.webContents.executeJavaScript(`(() => { const s = window.Moe.pixelState(); return { duo: s.duo, character: s.character, bubble: s.bubbleText, active: s.active }; })()`, true);
+      out.afterClaude = await buddyPet.win.webContents.executeJavaScript(`(() => { const s = window.Moe.pixelState(); return { duo: s.duo, character: s.character, bubble: s.bubbleText, active: s.active }; })()`, true);
+      await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const cv = document.querySelector('#pixelCanvas');
+        cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+        await wait(240);
+        return true;
+      })()`);
+      const tplSend = (lastPixelMenu && lastPixelMenu.template) || [];
+      const sendItem = tplSend.find((i) => /^Send Claude home/i.test(i.label || ''));
+      out.hasSendHomeItem = !!sendItem;
+      if (sendItem && typeof sendItem.click === 'function') sendItem.click();
+      await sleep(520);
+      out.home = await js(`(() => {
+        const s = window.Moe.pixelState();
+        return { character: s.character, active: s.active, pixel: s.pixel, shelf: s.shelf };
+      })()`);
+      out.home.buddyGone = !buddyPet;
+      out.home.duoActive = DUO.active;
+      out.home.remaining = PIXEL.timer !== 0 && win.isVisible();
+      return out;
+    })();
+
     pxMenu.backMoe = pxBackMoe;
 
     // back to the full panel
@@ -2665,6 +3580,7 @@ async function runSmoke() {
       step: 'files',
       userData: app.getPath('userData'),
       windowState: fs.existsSync(statePath()) ? JSON.parse(fs.readFileSync(statePath(), 'utf8')) : null,
+      consoleErrors: smokeConsoleErrors.slice(),
     });
   } catch (err) {
     steps.push({ error: String((err && err.stack) || err) });

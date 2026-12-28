@@ -54,6 +54,16 @@ book has its own cover colour, she announces the title, and then sits down to re
 spawn a little inflatable **pool** — she stays put and paddles around in the water with her tail
 wagging, drifting ripples, pink ring sides and a bobbing rubber duck. Each prop is shown only with
 its companion, stays out until you put it away, and is remembered between sessions.
+**v1.16.0:** the **bookshelf now stays where it was spawned** until you put it away, and Claude
+walks over to it whenever it is time to pull out a new book — her right-click *Pull a new book 📖*
+also sends her trotting to the shelf. And the two companions can now **spawn together in pixel
+mode**: right-click either girl → *Invite Claude to pixel mode 🐾* / *Invite Moe to pixel mode 🐾*
+spawns the other one beside her as a second little pixel pet. When both are out they wander the
+taskbar together, walk close and **talk to each other** in turn (one speaks while the other listens
+and turns toward her), either on their own about every 38–60 s or any time from the *Chat with
+Claude 👋* / *Chat with Moe 👋* menu item. *Send Claude home 🏠* / *Send Moe home 🏠* dismisses the
+guest again. They have eight little scripted conversations about books, the pool, snacks and
+desktop life.
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
@@ -72,6 +82,10 @@ its companion, stays out until you put it away, and is remembered between sessio
 | Claude's spawnable bookshelf | Moe's spawnable paddling pool |
 | --- | --- |
 | ![Claude's pixel bookshelf](docs/screenshot-pixel-bookshelf.png) | ![Moe's pixel pool](docs/screenshot-pixel-pool.png) |
+
+| Moe and Claude chatting in pixel mode |
+| --- |
+| ![Moe and Claude duo pixel chat](docs/screenshot-pixel-duo.png) |
 
 | Floating on your desktop | Midnight theme | Pixel pet (walks the bottom of your desktop) |
 | --- | --- | --- |
@@ -170,8 +184,10 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | Headpat (Claude) | Left-click her **head** in panel/compact mode or on the pixel pet, or say "pat" / "headpat" in chat; pixel right-click → *Headpat her* | `P` / `K` |
 | Read her book (Claude, pixel) | Right-click the pixel pet → *Read her book 📖* / *Stop reading 📖* (she also sits down to read on her own when idle; a click or drag stands her back up) | – |
 | Annoy me for attention (pixel) | Settings → **Annoy me for attention 😜**, or right-click the pixel pet → checkbox / *Tap the taskbar now 👆* | – |
-| Spawn bookshelf (Claude, pixel) | Right-click the pixel pet → *Spawn bookshelf 📚* / *Put bookshelf away 📚*; *Pull a new book 📖* pulls one immediately | – |
+| Spawn bookshelf (Claude, pixel) | Right-click the pixel pet → *Spawn bookshelf 📚* / *Put bookshelf away 📚*; *Pull a new book 📖* walks her to the shelf and pulls one immediately | – |
 | Spawn pool (Moe, pixel) | Right-click the pixel pet → *Spawn pool 🏊* / *Drain pool 🏊*; *Go for a swim 🏊* makes her splash and say a pool line | – |
+| Pixel duo — invite / send home | Right-click the pixel pet → *Invite Claude to pixel mode 🐾* / *Invite Moe to pixel mode 🐾*, then *Send Claude home 🏠* / *Send Moe home 🏠* to dismiss the guest | – |
+| Pixel duo — chat | Right-click → *Chat with Claude 👋* / *Chat with Moe 👋*; when both are spawned they also chat on their own every ~38–60 s | – |
 | Focus timer on/off | Focus button (right-click to change length) | `F` |
 | Chat | "💬 Chat" button or tray menu | – |
 | Compact ↔ full panel | `◀` / `Esc` | `C` |
@@ -365,6 +381,50 @@ dist/                    Build output (git-ignored; created by the build script)
     / **Drain pool 🏊**, and **Go for a swim 🏊** (`act: 'pool'` / `'swim'`).
   - `pixelState()` adds `shelf`, `pull`, `pullT`, `book`, `bookTitle`, `bookIdx`, `pool`, `swim`,
     `swimT` and `prop` (`'bookshelf'` / `'pool'` / `''`).
+* **World-anchored bookshelf & pixel duo (v1.16.0):**
+  - **Fixed bookshelf:** the shelf is no longer painted into Claude's pet canvas while she is away.
+    Instead main opens a click-through transparent overlay window (`shelfWin`, 144 × 236,
+    `index.html?prop=shelf`, always-on-top, mouse-ignored, focusable: false) at the shelf's world x
+    on the taskbar line, showing only the wooden shelf via `PIXEL_ART.drawProp('shelf')` /
+    `body.prop` CSS. `openShelfFor(pet)` stores `state.shelfX` and schedules the next automatic
+    pull (`pullAt`); `closeShelfFor(pet)` destroys the overlay and clears the props. Claude walks to
+    the shelf (`shelfPullJourney`, `walkGoal: 'shelf'`, 64 px/s), snaps to it, gets the
+    `pixel-pull` command (`petReachedShelf`), and draws the pull animation at the shelf before
+    walking off again; while away `PIXEL.atShelf` is false and no shelf is drawn on her canvas.
+    `requestShelfPull(pet)` (menu *Pull a new book 📖* via `moe:pixel-pull-book`) walks her over on
+    demand. `keepPetAboveShelf()` keeps both pet windows above the overlay; the overlay bounds follow
+    the primary display's taskbar line. Props are still mirrored via `moe:pixel-props` so the pool
+    (Moe's, drawn under her) and the shelf (Claude's, a separate window) work at the same time.
+    Main's shelf timer is checked before random-stroll timers and briefly pauses wandering just
+    before a pull is due, so a fresh stroll cannot postpone the walk to the shelf. When Claude
+    stands up from reading early, the renderer sends `moe:pixel-hold-clear` (preload
+    `pixelHoldClear`) so the walker resumes immediately instead of waiting out the old reading
+    hold.
+  - **Two pixel companions:** the pixel engine in main was refactored from one global `PIXEL` state
+    to per-pet state (`newPixelState()`), with `primaryPet` wrapping the main window and
+    `buddyPet` wrapping a second frameless transparent `BrowserWindow` (`inviteBuddy`). Helpers take
+    a `pet` and resolve the right window/state (`petActive`, `petOfEvent`, `petSend`,
+    `movePixelWin`, `pixelNotifyWalk`, `pixelGround`, `wakePixel`, `pixelTouch`,
+    `restorePixelBounds`, `setPixelChat`, `startPixelLoop`/`stopPixelLoop`, `pixelTick`). The guest
+    window loads `index.html?buddy=<other id>`; the renderer boots in buddy mode (sets its
+    character to the guest without overwriting the saved primary character, no greet/chat/idle
+    panel, skips panel bridge, `applyPixel(true)` directly) and exposes `window.Moe.isBuddy`.
+    Menu items for the primary are populated dynamically: *Invite Claude/Moe to pixel mode 🐾*,
+    *Chat with Claude/Moe 👋*, *Send Claude/Moe home 🏠*; the buddy's own menu offers only
+    *Send <primary> home 🏠*. Dismissing the primary, compacting, hiding to tray or switching the
+    companion all call `dismissBuddy()` and `closeShelfFor(null)`.
+  - **Duo conversations:** `DUO_TALKS` in main holds eight four-line scripts alternating Moe and
+    Claude. A 200 ms `duoTick()` approaches (`approachUntil`, `walkGoal: 'duo'`) until the two pets
+    are within 168 px (enlarging gaps > 170 px by walking both to a 150 px gap), sends
+    `pixel-talk {text, duration, dir}` to the speaker and `pixel-listen {dir}` to the listener
+    (listener clears her bubble and faces the speaker; speaker faces the listener, stops reading,
+    shows the bubble), waits for the line duration + 240 ms, then swaps. Conversations end after
+    four lines and record `DUO.last`/`DUO.history`; automatic chats are scheduled 38–60 s apart
+    (`DUO.nextAt`, 45 s initial delay in smoke), manual chats start from the menu. Both renderers
+    handle `pixel-duo {active}`, `pixel-talk`, `pixel-listen`, `pixel-face`; during a chat the
+    renderer suppresses ambient chatter, reading and mischief. `pixelState()` adds `duo` (and the
+    buddy reports `buddy: true`), `window.Moe.pixelPullBook()` triggers the shelf walk, and
+    `window.desktop.pixelLeave()` lets a buddy ask main to dismiss itself on Esc.
 * **Personalities** – `PERSONALITIES` in `app.js` lists the six dere types (id, name, emoji, blurb
   and the paragraph used for the optional AI chat system prompt). They apply to both companions:
   for Claude, every pack line is run through `localizeCharacter()`, her deredere pools are
@@ -644,22 +704,31 @@ The script:
    end-to-end, invokes the Claude-only *Read her book 📖* item (her sitting reading pose draws the
    open book pages, the canvas animates over time as the page turns, the reading line shows in her
    bubble, the menu flips to *Stop reading 📖*, and a click stands her back up to the *Read her
-   book* label) and spawns her bookshelf from the *Spawn bookshelf 📚* menu item (wooden shelf
-   pixels drawn, she shifts over, pulls out a different book from the ten-book library with a pull
-   animation and a title line, the menu offers *Put bookshelf away* + *Pull a new book*, and putting
-   it away clears the persisted flag), switches back to Moe through the same submenu, turns on *Annoy me for attention*
+   book* label) and spawns her bookshelf from the *Spawn bookshelf 📚* menu item (a separate
+   click-through overlay window appears at her position on the taskbar showing the wooden shelf,
+   which stays fixed while Claude walks away and back; she pulls out a different book from the
+   ten-book library with a pull animation and a title line, the menu offers *Put bookshelf away* +
+   *Pull a new book*, and putting it away closes the overlay window and clears the persisted flag),
+   switches back to Moe through the same submenu, turns on *Annoy me for attention*
    (the setting and localStorage save, the right-click menu shows the checked item, her pixel
    taskbar-tap animation draws with a mischief line in her bubble, main's simulated open action is
    recorded, and turning it off blocks further mischief), spawns Moe's pool from *Spawn pool 🏊*
    (water/pink-ring/duck pixels drawn, she stays put and paddles — animation frames differ, a pool
    line shows, the menu offers *Go for a swim* + *Drain pool*, and draining clears the persisted
-   flag), naps in place when the nap timer fires and wakes on click with a wake-up
+   flag), exercises the **pixel duo**: invites Claude from the menu (a second buddy pixel window
+   appears with Claude's sprite, orange pixels and a 144 × 236 viewport, independent from Moe's
+   window, and the primary menu gains *Chat with Claude* + *Send Claude home*), starts a chat and
+   waits for all four spoken turns (each bubble matches the scripted line, the listener's bubble is
+   hidden and she turns toward the speaker, captures `26-pixel-duo-moe.png` /
+   `27-pixel-duo-claude.png`, both renderers report `duo: false` afterwards), then clicks *Send
+   Claude home* (buddy window closes, primary stays in pixel mode and Moe's character survives),
+   naps in place when the nap timer fires and wakes on click with a wake-up
    line, and that double-clicking her opens the mini chat box above her — window grown upward around
    her, input focused, a message sent and answered in the box without leaving pixel mode — and
    closes back to the exact pet window; the panel is restored afterwards), toggles the night theme,
    checks the Settings AI buttons aren't clipped, exercises the ✕ close prompt (tray vs quit options,
    Cancel / ✕ / Esc, Alt+F4 routing, the background option hiding to the tray and showing again),
-   hides/shows to the tray and verifies all 27 checks, saving captures to `docs/`.
+   hides/shows to the tray and verifies all 28 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 

@@ -552,19 +552,36 @@
           <circle r="2.4" fill="#f58f3f" stroke="none"/>
         </g>
 
-        <!-- puffed ivory sleeves with orange stripes -->
-        <path d="M160 300 C 134 312 114 342 118 372 C 122 392 144 404 168 398 C 170 388 168 380 162 374 C 150 360 148 336 162 314 Z" fill="#fffaf0" stroke="#4a2c24" stroke-width="3.6" stroke-linejoin="round"/>
-        <path d="M150 314 C 134 330 126 350 126 370" fill="none" stroke="#f28a3c" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
-        <path d="M142 330 C 134 342 130 354 129 366" fill="none" stroke="#ffd0a0" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
-        <path d="M260 300 C 286 312 306 342 302 372 C 298 392 276 404 252 398 C 250 388 252 380 258 374 C 270 360 272 336 258 314 Z" fill="#fffaf0" stroke="#4a2c24" stroke-width="3.6" stroke-linejoin="round"/>
-        <path d="M270 314 C 286 330 294 350 294 370" fill="none" stroke="#f28a3c" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
-        <path d="M278 330 C 286 342 290 354 291 366" fill="none" stroke="#ffd0a0" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
-
-        <!-- ruffled cuffs -->
-        <path d="M142 392 C 150 384 164 384 176 392 C 180 402 174 412 164 416 C 152 416 142 408 140 400 Z" fill="#fffdf8" stroke="#4a2c24" stroke-width="3" stroke-linejoin="round"/>
-        <path d="M148 394 C 152 400 152 406 150 410 M 160 390 C 164 396 164 404 162 412" fill="none" stroke="#e6d3ba" stroke-width="2.2" stroke-linecap="round"/>
-        <path d="M278 392 C 270 384 256 384 244 392 C 240 402 246 412 256 416 C 268 416 278 408 280 400 Z" fill="#fffdf8" stroke="#4a2c24" stroke-width="3" stroke-linejoin="round"/>
-        <path d="M272 394 C 268 400 268 406 270 410 M 260 390 C 256 396 256 404 258 412" fill="none" stroke="#e6d3ba" stroke-width="2.2" stroke-linecap="round"/>
+        <!-- puffed ivory sleeves: one continuous puff from her shoulder to her
+             ruffled wrist cuff, hugging the bodice edge so there is no gap and
+             no separate cuff blob at the end -->
+        <path d="M170 300
+                 C 150 296 126 308 114 332
+                 C 104 350 105 370 115 386
+                 C 123 399 138 410 155 412
+                 C 168 414 180 407 179 393
+                 C 178 384 173 380 172 370
+                 C 170 354 174 334 178 318
+                 C 180 308 176 302 170 300 Z"
+              fill="#fffaf0" stroke="#4a2c24" stroke-width="3.6" stroke-linejoin="round"/>
+        <path d="M154 314 C 140 328 132 346 130 366 C 129 378 132 390 140 398" fill="none" stroke="#f28a3c" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
+        <path d="M146 330 C 138 344 134 356 133 368" fill="none" stroke="#ffd0a0" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+        <!-- ruffled wrist cuff folds drawn into the sleeve end -->
+        <path d="M126 386 C 138 398 156 404 174 399" fill="none" stroke="#e6d3ba" stroke-width="2.4" stroke-linecap="round" opacity="0.9"/>
+        <path d="M136 392 C 140 398 146 403 153 406 M 150 390 C 154 397 160 402 167 404" fill="none" stroke="#e6d3ba" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+        <path d="M250 300
+                 C 270 296 294 308 306 332
+                 C 316 350 315 370 305 386
+                 C 297 399 282 410 265 412
+                 C 252 414 240 407 241 393
+                 C 242 384 247 380 248 370
+                 C 250 354 246 334 242 318
+                 C 240 308 244 302 250 300 Z"
+              fill="#fffaf0" stroke="#4a2c24" stroke-width="3.6" stroke-linejoin="round"/>
+        <path d="M266 314 C 280 328 288 346 290 366 C 291 378 288 390 280 398" fill="none" stroke="#f28a3c" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
+        <path d="M274 330 C 282 344 286 356 287 368" fill="none" stroke="#ffd0a0" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+        <path d="M294 386 C 282 398 264 404 246 399" fill="none" stroke="#e6d3ba" stroke-width="2.4" stroke-linecap="round" opacity="0.9"/>
+        <path d="M284 392 C 280 398 274 403 267 406 M 270 390 C 266 397 260 402 253 404" fill="none" stroke="#e6d3ba" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
 
         <!-- the orange book she hugs against her chest -->
         <g transform="rotate(-5 210 392)">
@@ -1337,7 +1354,7 @@
       </div>
     </div>
     <div class="modal-foot">
-      <span class="modal-note" id="modalNote">v1.12.2 · made with 💙 · offline by default — nothing leaves this device</span>
+      <span class="modal-note" id="modalNote">v1.12.3 · made with 💙 · offline by default — nothing leaves this device</span>
       <button class="primary-btn" id="btnSettingsDone">Done</button>
     </div>
   </div>

@@ -237,7 +237,9 @@ dist/                    Build output (git-ignored; created by the build script)
 * **Companion characters** – two characters live in the same SVG: Moe (`class="char-moe"` parts:
   back/front hair, fin ears, whale tail, body/outfits, ahoge, headdress, side bow) and Claude
   (`class="char-claude"` parts: `#claudeHairBack`, `#claudeBody` with cape, ruffled ivory dress,
-  corset lacing, black collar bow with orange asterisk brooch and the orange hardcover book, and
+  continuous puffed ivory sleeves with orange stripes that hug the bodice edge (no gap at the
+  torso) and flow into integrated ruffled wrist-cuff fold lines, corset lacing, black collar bow
+  with orange asterisk brooch and the orange hardcover book, and
   `#claudeHairFront` with centre-parted wavy bangs, long side locks and `#claudeHairOrnament` — black
   ribbon bow, golden beads/tassels and a 12-petal orange asterisk flower). `#char[data-character]`
   in `styles.css` reveals one character and hides the other; `html[data-character="claude"]` swaps

@@ -314,15 +314,21 @@ body > .moe-svg { display: none; }
 #char[data-outfit="winter"] .ahoge,
 #char[data-outfit="summer"] .ahoge { display: none; }
 
-/* ---------- companion switch: DeepSeek Moe (default) or Claude ----------
-   Claude is a second hand-built vector character using the same rig and
-   animation hooks; #char[data-character="claude"] hides Moe's hair, ears, tail,
-   outfits and accessories and reveals Claude's hair, ornament and outfit. */
-#char .char-claude { display: none; }
+/* ---------- companion switch: DeepSeek Moe (default), Claude or Gemini ----------
+   Claude and Gemini are hand-built vector characters using the same rig and
+   animation hooks; #char[data-character=...] hides Moe's hair, ears, tail,
+   outfits and accessories and reveals the active companion's own hair,
+   accessories and signature outfit. */
+#char .char-claude, #char .char-gemini { display: none; }
 #char[data-character="claude"] .char-claude { display: inline; }
+#char[data-character="gemini"] .char-gemini { display: inline; }
 #char[data-character="claude"] .char-moe,
 #char[data-character="claude"] .outfit,
-#char[data-character="claude"] .o-maid { display: none !important; }
+#char[data-character="claude"] .o-maid,
+#char[data-character="gemini"] .char-moe,
+#char[data-character="gemini"] .outfit,
+#char[data-character="gemini"] .o-maid,
+#char[data-character="gemini"] .char-claude { display: none !important; }
 html[data-character="claude"] .moe-svg { filter: drop-shadow(0 14px 18px rgba(150, 80, 30, 0.18)); }
 #char[data-character="claude"] #shadow { fill: #5a2c1c; }
 #char[data-character="claude"] #faceBase { fill: #fff0e4; stroke: #4a2c24; }
@@ -345,24 +351,49 @@ html[data-character="claude"] .moe-svg { filter: drop-shadow(0 14px 18px rgba(15
 #char[data-character="claude"] .mouths ellipse[fill="#e2526e"] { fill: #d95b63; }
 #char[data-character="claude"] #blushLines { stroke: #ff9a7a; }
 
-/* Claude's back hair (crown + long locks) turns with her head so the whole
-   head moves together when she follows the pointer; the swaying itself lives
-   on the inner .claude-hair-sway group so the two transforms compose. */
-#claudeHairBack {
+/* Gemini's cool silver-and-blue theme */
+html[data-character="gemini"] .moe-svg { filter: drop-shadow(0 14px 18px rgba(60, 90, 150, 0.18)); }
+#char[data-character="gemini"] #shadow { fill: #2b3a63; }
+#char[data-character="gemini"] #faceBase { fill: #ffe9dc; stroke: #2b3248; }
+#char[data-character="gemini"] #faceShade { fill: #ffd9c7; }
+#char[data-character="gemini"] .eyes .iris ellipse:nth-of-type(1),
+#char[data-character="gemini"] .face-eyes .iris ellipse:nth-of-type(1) { fill: url(#geminiIrisGrad); }
+#char[data-character="gemini"] .eyes .iris ellipse:nth-of-type(2),
+#char[data-character="gemini"] .face-eyes .iris ellipse:nth-of-type(2) { fill: #17357a; }
+#char[data-character="gemini"] .eyes .iris ellipse:nth-of-type(3),
+#char[data-character="gemini"] .face-eyes .iris ellipse:nth-of-type(3) { fill: #a8ecff; }
+#char[data-character="gemini"] .eyes path,
+#char[data-character="gemini"] .happy-eyes path,
+#char[data-character="gemini"] .wince-eyes path,
+#char[data-character="gemini"] .face-eyes .eye-line,
+#char[data-character="gemini"] .brow-set path,
+#char[data-character="gemini"] .mouths path,
+#char[data-character="gemini"] .mouths ellipse { stroke: #2b3248; }
+#char[data-character="gemini"] .sleep-eyes path { stroke: #2b3248; }
+#char[data-character="gemini"] .mouths path[fill="#e2526e"],
+#char[data-character="gemini"] .mouths ellipse[fill="#e2526e"] { fill: #e2566f; }
+#char[data-character="gemini"] #blushLines { stroke: #ff8fa8; }
+
+/* Claude's and Gemini's back hair turn with the head so the whole head moves
+   together when they follow the pointer; the swaying itself lives on the inner
+   .hair-sway group so the two transforms compose. */
+#claudeHairBack, #geminiHairBack {
   transform-origin: 210px 276px;
   transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
-/* Claude leans her whole head — face, front hair and long back hair — toward
-   the cursor when she is given a headpat, so the hair never looks detached.
-   The hidden high-collar backing in #claudeBody keeps the neck connected. */
+/* Claude/Gemini lean their whole head — face, front hair, glasses and back
+   hair — toward the cursor when given a headpat, so the hair never looks
+   detached. The collar backing in their bodies keeps the neck connected. */
 #char[data-headpat="on"] #head,
-#char[data-headpat="on"] #claudeHairBack {
+#char[data-headpat="on"] #claudeHairBack,
+#char[data-headpat="on"] #geminiHairBack {
   transform: translate(var(--pat-x, 0px), var(--pat-y, 0px)) rotate(var(--pat-r, 0deg)) !important;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
   transform-origin: 210px 276px;
 }
-/* Claude's dock has no plankton interaction — her replacement is the headpat */
-html[data-character="claude"] .action-btn[data-act="plankton"] { display: none; }
+/* Claude's and Gemini's docks have no plankton interaction — headpats instead */
+html[data-character="claude"] .action-btn[data-act="plankton"],
+html[data-character="gemini"] .action-btn[data-act="plankton"] { display: none; }
 
 @keyframes shadow-pulse {
   0%, 100% { transform: scaleX(1); opacity: 0.16; }
@@ -583,7 +614,8 @@ html[data-character="claude"] .action-btn[data-act="plankton"] { display: none; 
 }
 #char.motion-sleep .ahoge { animation-duration: 6s; }
 #char.motion-sleep #head,
-#char.motion-sleep #claudeHairBack { transform: rotate(-5deg) translateY(6px) !important; }
+#char.motion-sleep #claudeHairBack,
+#char.motion-sleep #geminiHairBack { transform: rotate(-5deg) translateY(6px) !important; }
 
 /* wave: the right arm lifts and wiggles */
 .arm-r { transform-box: view-box; transform-origin: 258px 318px; }
@@ -1200,6 +1232,13 @@ html[data-theme="night"] .persona-card.active strong { color: #a8c8ff; }
 }
 .char-grid .persona-card[data-v="claude"].active strong { color: #c95a1e; }
 html[data-theme="night"] .char-grid .persona-card[data-v="claude"].active strong { color: #ffb677; }
+/* Gemini gets a cool silver-and-sky-blue accent */
+.char-grid .persona-card[data-v="gemini"].active {
+  background: linear-gradient(135deg, rgba(74, 134, 247, 0.16), rgba(155, 198, 240, 0.2));
+  box-shadow: inset 0 0 0 1.5px #4a86f7, 0 8px 18px -12px rgba(60, 110, 220, 0.8);
+}
+.char-grid .persona-card[data-v="gemini"].active strong { color: #3568c9; }
+html[data-theme="night"] .char-grid .persona-card[data-v="gemini"].active strong { color: #a9d4ff; }
 .char-grid .persona-card { min-height: 68px; }
 
 .danger-btn {

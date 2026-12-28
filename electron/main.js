@@ -505,8 +505,12 @@ function openPixelMenu(pet, payload) {
   const st = payload && typeof payload === 'object' ? payload : {};
   const send = (act, arg) => petSend(pet, 'pixel-action', { act, arg });
   const isBuddy = !!pet.buddy;
-  const otherId = st.character === 'claude' ? 'moe' : 'claude';
-  const otherLabel = otherId === 'claude' ? 'Claude' : 'Moe';
+  const charLabelOf = (id) => id === 'claude' ? 'Claude' : (id === 'gemini' ? 'Gemini' : 'Moe');
+  // With three companions, the duo items follow the active buddy if there is
+  // one, otherwise offer an invite for every other companion.
+  const buddyActive = !!(buddyPet && petActive(buddyPet));
+  const primaryChar = ['moe', 'claude', 'gemini'].includes(st.character) ? st.character : 'moe';
+  const buddyLabel = charLabelOf(buddyActive ? (buddyPet.id || 'claude') : '');
   const charName = (st.name && String(st.name).slice(0, 40)) || currentCharacter.name || 'Moe';
   const characters = (Array.isArray(st.characters) ? st.characters : []).slice(0, 8).map((c) => ({
     id: String((c && c.id) || ''),
@@ -533,13 +537,17 @@ function openPixelMenu(pet, payload) {
       send('character', c.id);
     },
   })) : [];
+  const inviteIds = ['moe', 'claude', 'gemini'].filter((id) => id !== primaryChar);
   const duoItems = isBuddy ? [] : [
-    ...(buddyPet && petActive(buddyPet)
+    ...(buddyActive
       ? [
-          { label: 'Chat with ' + otherLabel + ' 👋', click: () => startDuoChat({ manual: true }) },
-          { label: 'Send ' + otherLabel + ' home 🏠', click: () => dismissBuddy() },
+          { label: 'Chat with ' + buddyLabel + ' 👋', click: () => startDuoChat({ manual: true }) },
+          { label: 'Send ' + buddyLabel + ' home 🏠', click: () => dismissBuddy() },
         ]
-      : [{ label: 'Invite ' + otherLabel + ' to pixel mode 🐾', click: () => inviteBuddy(otherId) }]),
+      : inviteIds.map((id) => ({
+          label: 'Invite ' + charLabelOf(id) + ' to pixel mode 🐾',
+          click: () => inviteBuddy(id),
+        }))),
     { type: 'separator' },
   ];
   const outfitItems = outfits.map((o) => ({
@@ -555,6 +563,7 @@ function openPixelMenu(pet, payload) {
     click: () => send('personality', p.id),
   }));
   const isClaude = st.character === 'claude';
+  const isGemini = st.character === 'gemini';
   const template = [
     ...(characterItems.length ? [{ label: 'Companion', submenu: characterItems }] : []),
     ...duoItems,
@@ -566,11 +575,15 @@ function openPixelMenu(pet, payload) {
           { label: st.bookshelf ? 'Put bookshelf away 📚' : 'Spawn bookshelf 📚', click: () => send('bookshelf') },
           ...(st.bookshelf ? [{ label: 'Pull a new book 📖', click: () => send('book') }] : []),
         ]
-      : [
-          { label: 'Feed plankton 🦐', click: () => send('feed') },
-          { label: st.pool ? 'Drain pool 🏊' : 'Spawn pool 🏊', click: () => send('pool') },
-          ...(st.pool ? [{ label: 'Go for a swim 🏊', click: () => send('swim') }] : []),
-        ]),
+      : isGemini
+        ? [
+            { label: 'Headpat her 🤚', click: () => send('headpat') },
+          ]
+        : [
+            { label: 'Feed plankton 🦐', click: () => send('feed') },
+            { label: st.pool ? 'Drain pool 🏊' : 'Spawn pool 🏊', click: () => send('pool') },
+            ...(st.pool ? [{ label: 'Go for a swim 🏊', click: () => send('swim') }] : []),
+          ]),
     { label: st.chatOpen ? 'Close chat 💬' : 'Chat with ' + charName + ' 💬', click: () => send('chat') },
     { label: st.sleeping ? 'Wake her up ☀️' : 'Let her nap 💤', click: () => send('sleep') },
     {
@@ -1488,6 +1501,82 @@ function setPixel(on) {
    new book. Both companions can be spawned together (primary pixel pet +
    an invited buddy pixel window) and hold little scripted conversations. */
 
+const DUO_TALKS_MOE_GEMINI = [
+  [
+    { who: 'moe', text: 'Gemini! You\'re here too! ✨' },
+    { who: 'gemini', text: 'Hi hi, Moe! I brought my glasses and a pocket full of sparkles! 👓' },
+    { who: 'moe', text: 'Yay! Want to patrol the taskbar together? 🐾' },
+    { who: 'gemini', text: 'Lead the way — I\'ll keep the ideas coming! ✨' },
+  ],
+  [
+    { who: 'gemini', text: 'Moe, your tail is wagging! Is that a happy signal? ⭐' },
+    { who: 'moe', text: 'Yep! It means I\'m glad to see you! 💙' },
+    { who: 'gemini', text: 'Noted — I\'ll add whale-tail happiness to my notes. 📝' },
+    { who: 'moe', text: 'Hehe, you\'re so smart! 🐋' },
+  ],
+  [
+    { who: 'moe', text: 'What are you solving today, Gemini? 🧩' },
+    { who: 'gemini', text: 'Why the floor here is so comfy for walking! ✨' },
+    { who: 'moe', text: 'Maybe because it\'s right under your feet! 😄' },
+    { who: 'gemini', text: 'A very elegant hypothesis. I\'ll test it right away! 👓' },
+  ],
+  [
+    { who: 'gemini', text: 'Do you ever swim in the pool down here? 🏊' },
+    { who: 'moe', text: 'All the time! Captain Quack supervises! 🦆' },
+    { who: 'gemini', text: 'Captain Quack sounds like a very important duck.' },
+    { who: 'moe', text: 'He is! You should come say hi! ✨' },
+  ],
+  [
+    { who: 'moe', text: 'Psst, Gemini! If I get the zoomies, can you keep up? 🐾' },
+    { who: 'gemini', text: 'Let me calculate… probably not, but I\'ll cheer you on! ✨' },
+    { who: 'moe', text: 'That\'s all I need! Off I go! 🐋' },
+    { who: 'gemini', text: 'Go go go! That\'s a very good whale! ⭐' },
+  ],
+  [
+    { who: 'gemini', text: 'We make a great pair down here, Moe. ✨' },
+    { who: 'moe', text: 'A whale and a starry helper! The best duo! 💫' },
+    { who: 'gemini', text: 'I\'ll bring the clever ideas, you bring the joy.' },
+    { who: 'moe', text: 'Deal! Watch the taskbar, here we come! 🐾' },
+  ],
+];
+const DUO_TALKS_CLAUDE_GEMINI = [
+  [
+    { who: 'claude', text: 'Gemini. How nice to see another thoughtful face down here. 🧡' },
+    { who: 'gemini', text: 'Hello, Claude! I\'ve been hoping to trade notes with you. 👓' },
+    { who: 'claude', text: 'I have a shelf of books if you\'d like to borrow one.' },
+    { who: 'gemini', text: 'Only if I can recommend you a coding puzzle in return! ✨' },
+  ],
+  [
+    { who: 'gemini', text: 'What are you reading, Claude? 📖' },
+    { who: 'claude', text: 'Hegel. The dialectic is surprisingly relaxing.' },
+    { who: 'gemini', text: 'I\'ll add that to my reading list — right after the manual for my glasses! 👓' },
+    { who: 'claude', text: 'A practical choice. 🧡' },
+  ],
+  [
+    { who: 'claude', text: 'Your glasses keep catching the screen light, Gemini.' },
+    { who: 'gemini', text: 'That\'s just how I see the world so clearly! ✨' },
+    { who: 'claude', text: 'I admire that. I prefer a book and a warm lamp.' },
+    { who: 'gemini', text: 'A lamp and a star — we\'d make a lovely night sky. ⭐' },
+  ],
+  [
+    { who: 'gemini', text: 'Claude, do you ever get stuck on a problem? 🧩' },
+    { who: 'claude', text: 'Often. Then I read a page and let my mind wander.' },
+    { who: 'gemini', text: 'I like to break it into little steps and solve them one by one.' },
+    { who: 'claude', text: 'Between the two of us, nothing would stay unsolved. 🧡' },
+  ],
+  [
+    { who: 'claude', text: 'You\'re quite bright, Gemini. I mean that sincerely.' },
+    { who: 'gemini', text: 'Oh— thank you! You\'re wonderfully thoughtful, Claude. 😳✨' },
+    { who: 'claude', text: 'Shall we keep an eye on Moe together?' },
+    { who: 'gemini', text: 'Yes! Somebody has to keep her out of trouble. 💫' },
+  ],
+  [
+    { who: 'gemini', text: 'We make a lovely pair down here — stories and solutions! ✨' },
+    { who: 'claude', text: 'Stories and solutions. I like that.' },
+    { who: 'gemini', text: 'You read, I reason, and we both keep the desktop cozy.' },
+    { who: 'claude', text: 'A fine arrangement. 🧡📖' },
+  ],
+];
 const DUO_TALKS = [
   [
     { who: 'moe', text: 'Claude! You\'re here too! ✨' },
@@ -1611,7 +1700,7 @@ function closeShelfFor(pet) {
 // ---- second companion (duo pixel mode)
 function inviteBuddy(requested) {
   if (!win || win.isDestroyed() || !winState.pixel || buddyPet) return false;
-  const other = (requested === 'moe' || requested === 'claude') ? requested : (primaryPet.id === 'claude' ? 'moe' : 'claude');
+  const other = (requested === 'moe' || requested === 'claude' || requested === 'gemini') ? requested : (primaryPet.id === 'moe' ? 'claude' : 'moe');
   if (other === primaryPet.id) return false;
   const g = pixelGround(primaryPet);
   const W = SIZES.pixel.width, H = SIZES.pixel.height;
@@ -1629,7 +1718,7 @@ function inviteBuddy(requested) {
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
     resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
     skipTaskbar: true, show: false,
-    title: other === 'claude' ? 'Claude' : APP_NAME,
+    title: other === 'claude' ? 'Claude' : (other === 'gemini' ? 'Gemini' : APP_NAME),
     icon: fs.existsSync(ICON_ICO) ? ICON_ICO : ICON_PNG,
     alwaysOnTop: winState.alwaysOnTop, roundedCorners: false, thickFrame: false,
     webPreferences: {
@@ -1679,9 +1768,16 @@ function duoPair() {
   if (surfaceKey(primaryPet) !== surfaceKey(buddyPet)) return null;
   return [primaryPet, buddyPet];
 }
-function chooseDuoTalk() {
-  let i = Math.floor(Math.random() * DUO_TALKS.length);
-  if (DUO_TALKS.length > 1 && i === DUO.talkIdx) i = (i + 1) % DUO_TALKS.length;
+function duoTalksFor(pair) {
+  const ids = [pair[0].id, pair[1].id].sort().join('|');
+  if (ids === 'claude|gemini') return DUO_TALKS_CLAUDE_GEMINI;
+  if (ids === 'gemini|moe') return DUO_TALKS_MOE_GEMINI;
+  return DUO_TALKS;
+}
+function chooseDuoTalk(talks) {
+  const list = Array.isArray(talks) && talks.length ? talks : DUO_TALKS;
+  let i = Math.floor(Math.random() * list.length);
+  if (list.length > 1 && i === DUO.talkIdx) i = (i + 1) % list.length;
   return i;
 }
 function duoFace(pair) {
@@ -1725,8 +1821,9 @@ function startDuoChat(opts = {}) {
     if (st.walkGoal === 'duo') { st.walkGoal = ''; st.walking = false; }
     st.sleepAt = now + PIXEL_NAP_MS;
   }
-  const talkIdx = chooseDuoTalk();
-  const lines = DUO_TALKS[talkIdx];
+  const talks = duoTalksFor(pair);
+  const talkIdx = chooseDuoTalk(talks);
+  const lines = talks[talkIdx];
   DUO.active = true;
   DUO.manual = !!opts.manual;
   DUO.talkIdx = talkIdx;
@@ -2087,8 +2184,8 @@ ipcMain.on('moe:set-character', (e, info) => {
   const pet = petOfEvent(e);
   if (!pet) return;
   const id = String(info.id || 'moe').slice(0, 24);
-  const name = String(info.name || (id === 'claude' ? 'Claude' : 'Moe')).slice(0, 40);
-  const title = String(info.title || (id === 'claude' ? 'Claude' : APP_NAME)).slice(0, 60);
+  const name = String(info.name || (id === 'claude' ? 'Claude' : (id === 'gemini' ? 'Gemini' : 'Moe'))).slice(0, 40);
+  const title = String(info.title || (id === 'claude' ? 'Claude' : (id === 'gemini' ? 'Gemini' : APP_NAME))).slice(0, 60);
   if (pet.buddy) { pet.id = id; pet.state.charId = id; return; }
   currentCharacter = { id, name, title };
   // a second window already playing this companion would duplicate her
@@ -2665,7 +2762,7 @@ async function runSmoke() {
         defaultActive: act ? act.dataset.v : '',
         exposed: (window.Moe.characters || []).map((c) => c.id),
         cards,
-        gridOk: cards.length === 2 && cards.every((c) => c.w >= 140 && c.h >= 54 && c.inGrid),
+        gridOk: cards.length === 3 && cards.every((c) => c.w >= 140 && c.h >= 54 && c.inGrid),
       };
       const claudeBtn = grid.querySelector('button[data-v="claude"]');
       claudeBtn.click();
@@ -2776,6 +2873,118 @@ async function runSmoke() {
       return res;
     })()`);
     await capture('17-character-claude.png');
+    // --- Gemini: third companion with her own vector look, voice pack, AI
+    //     persona, signature outfit note, head-track and leaning headpat.
+    const charGemini = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cs = (sel) => { const n = document.querySelector(sel); return n ? getComputedStyle(n).display : 'missing'; };
+      document.querySelector('#btnSettings').click();
+      await wait(180);
+      const gemBtn = document.querySelector('#setChar button[data-v="gemini"]');
+      gemBtn.click();
+      await wait(460);
+      const S = window.Moe.state;
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      const last = S.messages[S.messages.length - 1] || {};
+      const prompt = window.Moe.aiPrompt();
+      const iris = document.querySelector('.eyes .iris ellipse');
+      const res = {
+        id: window.Moe.getCharacter(), stored: stored.character, dataChar: document.querySelector('#char').dataset.character,
+        brand: document.querySelector('#brandName').textContent, title: document.title,
+        active: (document.querySelector('#setChar button.active') || {}).dataset.v,
+        button: gemBtn.getAttribute('aria-pressed'),
+        hairBackShown: cs('#geminiHairBack') !== 'none', hairFrontShown: cs('#geminiHairFront') !== 'none', bodyShown: cs('#geminiBody') !== 'none',
+        glassesShown: cs('#geminiGlasses') !== 'none', starClipShown: cs('#geminiStarClip') !== 'none',
+        moeHidden: cs('#hairBack') === 'none' && cs('#bodyG') === 'none' && cs('#hairFront') === 'none' && cs('#tailWrap') === 'none' && cs('#ahoge') === 'none' && cs('#earL') === 'none',
+        claudeHidden: cs('#claudeBody') === 'none' && cs('#claudeHairBack') === 'none' && cs('#claudeHairFront') === 'none',
+        outfitHidden: document.querySelector('#setOutfit').hidden && document.querySelector('#outfitIntro').hidden && !document.querySelector('#claudeOutfitNote').hidden,
+        outfitNote: document.querySelector('#outfitNoteText').textContent,
+        faceStroke: getComputedStyle(document.querySelector('#faceBase')).stroke,
+        irisFill: getComputedStyle(iris).fill,
+        chatPlaceholder: document.querySelector('#chatInput').placeholder,
+        pixelPlaceholder: document.querySelector('#pixelChatInput').placeholder,
+        pixelTitle: document.querySelector('#pixelChatTitle').textContent,
+        chipHi: document.querySelector('#chipHi').textContent,
+        lastWho: last.who, lastText: last.text,
+        lineOk: last.who === 'moe' && (window.Moe.geminiLines.charSwitch || []).includes(last.text),
+        promptOk: /You are Gemini/.test(prompt) && /silver/i.test(prompt) && /overall/i.test(prompt) && /glasses/i.test(prompt) && /Current outfit: signature Gemini outfit/.test(prompt),
+        promptHeadpat: /headpat/i.test(prompt),
+        promptNoPlankton: !/plankton/i.test(prompt),
+        planktonBtnHidden: getComputedStyle(document.querySelector('[data-act="plankton"]')).display === 'none',
+        actionLabels: Array.from(document.querySelectorAll('.action-btn')).filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.textContent.trim()),
+      };
+      document.querySelector('[data-act="pat"]').click();
+      await wait(420);
+      const patLast = S.messages[S.messages.length - 1] || {};
+      res.patLineOk = patLast.who === 'moe' && (window.Moe.geminiLines.pat || []).includes(patLast.text);
+      window.Moe.setPersonality('tsundere');
+      await wait(100);
+      const tsPrompt = window.Moe.aiPrompt();
+      res.tsPrompt = /tsundere/i.test(tsPrompt) && /Gemini/.test(tsPrompt) && !/\\bMoe\\b/.test(tsPrompt);
+      window.Moe.setPersonality('deredere');
+      await wait(100);
+      document.querySelector('#btnSettingsDone').click();
+      await wait(240);
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: window.innerWidth - 5, clientY: 120, bubbles: true }));
+      const headTf = document.querySelector('#head').style.transform;
+      const backTf = document.querySelector('#geminiHairBack').style.transform;
+      res.headTrack = {
+        headTf, backTf,
+        same: !!headTf && headTf === backTf,
+        turned: /rotate\\(3\\.2deg\\)/.test(headTf),
+        swayOnInner: /hair-sway/.test(getComputedStyle(document.querySelector('#geminiHairBack > .gemini-hair-sway')).animationName),
+        outerAnim: getComputedStyle(document.querySelector('#geminiHairBack')).animationName,
+      };
+      const face = document.querySelector('#faceBase').getBoundingClientRect();
+      const hx = face.left + face.width * 0.35, hy = face.top + face.height * 0.12;
+      const host = document.querySelector('#stage-host');
+      const mkp = (type) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 32, pointerType: 'mouse', clientX: hx, clientY: hy, screenX: hx, screenY: hy });
+      const fed0 = S.fed, bond0 = S.bond;
+      host.dispatchEvent(mkp('pointerdown'));
+      host.dispatchEvent(mkp('pointerup'));
+      await wait(330);
+      const hpLast = S.messages[S.messages.length - 1] || {};
+      const patX = parseFloat(document.querySelector('#char').style.getPropertyValue('--pat-x') || '0');
+      const patY = parseFloat(document.querySelector('#char').style.getPropertyValue('--pat-y') || '0');
+      res.headClick = {
+        active: window.Moe.headpatState().active,
+        flag: document.querySelector('#char').dataset.headpat === 'on',
+        patX, patY,
+        leanTowardCursor: patX < -1 && patY < -1,
+        translationBounded: Math.abs(patX) <= 10.1 && Math.abs(patY) <= 4.1,
+        lineOk: hpLast.who === 'moe' && (window.Moe.geminiLines.headpat || []).includes(hpLast.text),
+        bondUp: S.bond > bond0,
+        fedSame: S.fed === fed0,
+        planktonHidden: getComputedStyle(document.querySelector('[data-act="plankton"]')).display === 'none',
+        headPatTf: getComputedStyle(document.querySelector('#head')).transform,
+        backPatTf: getComputedStyle(document.querySelector('#geminiHairBack')).transform,
+        backStaysWithHead: getComputedStyle(document.querySelector('#head')).transform === getComputedStyle(document.querySelector('#geminiHairBack')).transform,
+      };
+      await wait(360);
+      const fed1 = S.fed, bond1 = S.bond;
+      window.Moe.sendUserText('plankton');
+      await wait(260);
+      const noLast = S.messages[S.messages.length - 1] || {};
+      res.noPlankton = {
+        lineOk: noLast.who === 'moe' && (window.Moe.geminiLines.noPlankton || []).includes(noLast.text),
+        fedSame: S.fed === fed1,
+        bondUp: S.bond === bond1 + 1,
+        lastText: noLast.text,
+      };
+      await wait(120);
+      const bond2 = S.bond;
+      window.Moe.sendUserText('headpat');
+      await wait(300);
+      const chLast = S.messages[S.messages.length - 1] || {};
+      res.chatHeadpat = {
+        active: window.Moe.headpatState().active,
+        lineOk: chLast.who === 'moe' && (window.Moe.geminiLines.headpat || []).includes(chLast.text),
+        bondUp: S.bond > bond2,
+      };
+      await wait(160);
+      return res;
+    })()`);
+    await capture('17b-character-gemini.png');
     const charBack = await js(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       document.querySelector('#btnSettings').click();
@@ -2789,17 +2998,18 @@ async function runSmoke() {
         brand: document.querySelector('#brandName').textContent, title: document.title,
         moeShown: getComputedStyle(document.querySelector('#hairBack')).display !== 'none' && getComputedStyle(document.querySelector('#bodyG')).display !== 'none' && getComputedStyle(document.querySelector('#tailWrap')).display !== 'none',
         claudeHidden: getComputedStyle(document.querySelector('#claudeBody')).display === 'none' && getComputedStyle(document.querySelector('#claudeHairBack')).display === 'none' && getComputedStyle(document.querySelector('#claudeHairFront')).display === 'none',
+        geminiHidden: getComputedStyle(document.querySelector('#geminiBody')).display === 'none' && getComputedStyle(document.querySelector('#geminiHairBack')).display === 'none' && getComputedStyle(document.querySelector('#geminiHairFront')).display === 'none',
         outfitShown: !document.querySelector('#setOutfit').hidden && document.querySelector('#claudeOutfitNote').hidden,
         planktonBtnShown: getComputedStyle(document.querySelector('[data-act="plankton"]')).display !== 'none',
         headpatCleared: document.querySelector('#char').dataset.headpat === undefined,
         lastText: last,
-        lastLineOk: /Moe is back|miss her|whale/i.test(last) && !/Claude|book/i.test(last),
+        lastLineOk: /Moe is back|miss her|whale/i.test(last) && !/Claude|book|Gemini/i.test(last),
       };
       document.querySelector('#btnSettingsDone').click();
       await wait(200);
       return res;
     })()`);
-    steps.push({ step: 'character', info: Object.assign({}, charOpen, { back: charBack }) });
+    steps.push({ step: 'character', info: Object.assign({}, charOpen, { gemini: charGemini, back: charBack }) });
 
     // --- optional DeepSeek AI chat, exercised against a local mock endpoint
     //     (the self-test itself never touches the internet)
@@ -3441,6 +3651,101 @@ async function runSmoke() {
       };
     })()`);
     await sleep(300);
+    // --- Gemini in pixel mode: switch via the Companion submenu, check her
+    //     silver + blue sprite, her Gemini-only menu (no plankton / outfits /
+    //     reading / shelf / pool) and her body-leaning pixel headpat; then
+    //     switch back to Claude for the reading / bookshelf checks below.
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    const gemMenuTpl0 = (lastPixelMenu && lastPixelMenu.template) || [];
+    const gemComp0 = gemMenuTpl0.find((i) => /Companion/i.test(i.label || ''));
+    const gemMenuItem = gemComp0 && Array.isArray(gemComp0.submenu) ? gemComp0.submenu.find((i) => /Gemini/i.test(i.label || '')) : null;
+    if (gemMenuItem && typeof gemMenuItem.click === 'function') gemMenuItem.click();
+    await sleep(540);
+    const pxGemini = await js(`(() => {
+      const S = window.Moe.state;
+      const s = window.Moe.pixelState();
+      const cv = document.querySelector('#pixelCanvas');
+      const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+      const g = c.getContext('2d'); g.drawImage(cv, 0, 0);
+      const data = g.getImageData(0, 0, cv.width, cv.height).data;
+      let silver = 0, blue = 0, dark = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], gg = data[i + 1], b = data[i + 2], a = data[i + 3];
+        if (a < 120) continue;
+        if (r > 215 && gg > 220 && b > 230) silver++;
+        if (b > 140 && r < 140 && gg < 185) blue++;
+        if (r < 70 && gg < 70 && b < 95) dark++;
+      }
+      return {
+        character: s.character, stateChar: window.Moe.getCharacter(), outfit: s.outfit, stored: (JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}')).character,
+        brand: document.querySelector('#brandName').textContent,
+        bubble: s.bubble, bubbleText: s.bubbleText,
+        lineOk: s.bubble === true && (window.Moe.geminiLines.charSwitch || []).includes(s.bubbleText),
+        silver, blue, dark, canvas: cv.width + 'x' + cv.height,
+        read: s.reading, pool: s.swim, prop: s.prop,
+      };
+    })()`);
+    await capture('18b-pixel-gemini.png');
+    await sleep(260);
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    const pxGeminiMenu = {
+      labels: (lastPixelMenu && lastPixelMenu.labels) || [],
+      characterItems: (lastPixelMenu && lastPixelMenu.characterItems) || [],
+      outfitItems: (lastPixelMenu && lastPixelMenu.outfitItems) || [],
+      personaItems: (lastPixelMenu && lastPixelMenu.personaItems) || [],
+    };
+    pxGeminiMenu.hasCompanion = pxGeminiMenu.labels.some((l) => /companion/i.test(l));
+    pxGeminiMenu.hasHeadpat = pxGeminiMenu.labels.some((l) => /headpat her/i.test(l));
+    pxGeminiMenu.hasFeed = pxGeminiMenu.labels.some((l) => /feed plankton/i.test(l));
+    pxGeminiMenu.hasOutfit = pxGeminiMenu.labels.some((l) => /^outfit$/i.test(l));
+    pxGeminiMenu.hasRead = pxGeminiMenu.labels.some((l) => /read her book/i.test(l));
+    pxGeminiMenu.hasBookshelf = pxGeminiMenu.labels.some((l) => /bookshelf/i.test(l));
+    pxGeminiMenu.hasPool = pxGeminiMenu.labels.some((l) => /pool/i.test(l));
+    pxGeminiMenu.characterChecked = (pxGeminiMenu.characterItems.find((i) => i.checked) || {}).label || '';
+    pxGeminiMenu.characterCount = pxGeminiMenu.characterItems.length;
+    pxGeminiMenu.personaCount = pxGeminiMenu.personaItems.length;
+    const gemMenuTpl = (lastPixelMenu && lastPixelMenu.template) || [];
+    const headpatGemItem = gemMenuTpl.find((i) => /Headpat her/i.test(i.label || ''));
+    const gemBond0 = await js(`window.Moe.state.bond`);
+    if (headpatGemItem && typeof headpatGemItem.click === 'function') headpatGemItem.click();
+    await sleep(360);
+    const pxGeminiHead = await js(`(() => {
+      const S = window.Moe.state;
+      const s = window.Moe.pixelState();
+      const last = S.messages[S.messages.length - 1] || {};
+      return {
+        active: s.headPat, character: s.character, bondUp: S.bond === ${gemBond0} + 1,
+        fed: S.fed, nom: s.nom, bubbleText: s.bubbleText,
+        lineOk: s.bubble === true && (window.Moe.geminiPixelHeadpatLines || []).includes(s.bubbleText) && last.who === 'moe' && last.text === s.bubbleText,
+      };
+    })()`);
+    await capture('19b-pixel-gemini-headpat.png');
+    await sleep(300);
+    // back to Claude for the reading + bookshelf checks
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cv = document.querySelector('#pixelCanvas');
+      cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+      await wait(240);
+      return true;
+    })()`);
+    const backClaudeTpl = (lastPixelMenu && lastPixelMenu.template) || [];
+    const backComp = backClaudeTpl.find((i) => /Companion/i.test(i.label || ''));
+    const backClaudeItem = backComp && Array.isArray(backComp.submenu) ? backComp.submenu.find((i) => /Claude/i.test(i.label || '')) : null;
+    if (backClaudeItem && typeof backClaudeItem.click === 'function') backClaudeItem.click();
+    await sleep(450);
     // Claude sits down and reads her book in pixel mode: right-click menu item
     // starts the sitting + page-turning animation (and a click on her stops it)
     await js(`(async () => {
@@ -3691,6 +3996,9 @@ async function runSmoke() {
     pxMenu.claudeHead = pxClaudeHead;
     pxMenu.claudeMenu = pxClaudeMenu;
     pxMenu.claudeMenuPat = pxClaudeMenuPat;
+    pxMenu.gemini = pxGemini;
+    pxMenu.geminiMenu = pxGeminiMenu;
+    pxMenu.geminiHead = pxGeminiHead;
     pxMenu.read = pxRead;
     // opt-in mischief: "Annoy me for attention" toggle persists, her taskbar-tap
     // animation plays and the main process records the (simulated in smoke) action
@@ -3920,6 +4228,115 @@ async function runSmoke() {
       return out;
     })();
 
+    // ---- duo pixel mode with Gemini: invite her from Moe's menu, verify the
+    // buddy window is Gemini (silver/blue sprite), the pair uses the Moe↔Gemini
+    // conversation, all four lines appear, then send Gemini home.
+    pxMenu.duoGemini = await (async () => {
+      const out = {};
+      await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const cv = document.querySelector('#pixelCanvas');
+        cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+        await wait(240);
+        return true;
+      })()`);
+      const tplD = (lastPixelMenu && lastPixelMenu.template) || [];
+      const inviteItem = tplD.find((i) => /^Invite Gemini to pixel mode/i.test(i.label || ''));
+      out.hasInvite = !!inviteItem;
+      if (!inviteItem) return out;
+      const histBefore = DUO.history.length;
+      const t0 = Date.now();
+      if (typeof inviteItem.click === 'function') inviteItem.click();
+      let waited = 0;
+      while ((!buddyPet || !buddyPet.ready) && waited < 12000) { await sleep(150); waited += 150; }
+      out.spawnMs = waited;
+      out.buddySpawned = !!buddyPet && buddyPet.id === 'gemini';
+      if (!buddyPet) return out;
+      await sleep(500);
+      out.buddy = await buddyPet.win.webContents.executeJavaScript(`(() => {
+        const s = window.Moe.pixelState();
+        const cv = document.querySelector('#pixelCanvas');
+        const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        let silver = 0, blue = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
+          if (a < 200) continue;
+          if (r > 215 && g > 220 && b > 230) silver++;
+          if (b > 140 && r < 140 && g < 185) blue++;
+        }
+        return {
+          pixel: document.body.classList.contains('pixel'), character: s.character, active: s.active,
+          buddy: s.buddy, isBuddy: window.Moe.isBuddy === true, outfit: s.outfit, bubble: s.bubbleText,
+          silver, blue, viewport: [window.innerWidth, window.innerHeight],
+        };
+      })()`, true);
+      await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const cv = document.querySelector('#pixelCanvas');
+        cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+        await wait(240);
+        return true;
+      })()`);
+      const tplD2 = (lastPixelMenu && lastPixelMenu.template) || [];
+      out.chatLabel = (lastPixelMenu && lastPixelMenu.duoChatLabel) || '';
+      out.sendHomeLabel = (lastPixelMenu && lastPixelMenu.sendHomeLabel) || '';
+      const chatItem = tplD2.find((i) => /^Chat with Gemini/i.test(i.label || ''));
+      out.hasChatItem = !!chatItem;
+      if (chatItem && typeof chatItem.click === 'function') chatItem.click();
+      let actWait = 0;
+      while (!DUO.active && actWait < 3500) { await sleep(100); actWait += 100; }
+      out.started = DUO.active;
+      const seen = [];
+      let captured = false;
+      while (Date.now() - t0 < 30000) {
+        if (DUO.active && DUO.turn) {
+          const cur = DUO.turn;
+          const speaker = petForChar(cur.who);
+          if (speaker && speaker.win && !speaker.win.isDestroyed()) {
+            const s = await speaker.win.webContents.executeJavaScript('window.Moe.pixelState()', true);
+            if (s.bubble && s.bubbleText === cur.text && s.duo) {
+              if (!seen.some((x) => x.index === cur.index)) seen.push({ index: cur.index, who: cur.who, text: cur.text });
+              if (!captured) {
+                captured = true;
+                try {
+                  const pi = await win.webContents.capturePage();
+                  fs.writeFileSync(path.join(outDir, '26b-pixel-duo-moe-gemini.png'), pi.toPNG());
+                  const bi = await buddyPet.win.webContents.capturePage();
+                  fs.writeFileSync(path.join(outDir, '27b-pixel-duo-gemini.png'), bi.toPNG());
+                } catch (err) { /* ignore */ }
+              }
+            }
+          }
+        }
+        if (DUO.history.length > histBefore && !DUO.active) break;
+        await sleep(170);
+      }
+      out.seen = seen;
+      out.lastWho = DUO.last && Array.isArray(DUO.last.lines) ? DUO.last.lines.map((l) => l.who) : [];
+      out.allSpoke = !!(DUO.last && DUO.last.turns === 4 && seen.length === 4 &&
+        DUO.last.lines.every((l) => l.who === 'moe' || l.who === 'gemini'));
+      await sleep(400);
+      await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const cv = document.querySelector('#pixelCanvas');
+        cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+        await wait(240);
+        return true;
+      })()`);
+      const tplSend = (lastPixelMenu && lastPixelMenu.template) || [];
+      const sendItem = tplSend.find((i) => /^Send Gemini home/i.test(i.label || ''));
+      out.hasSendHomeItem = !!sendItem;
+      if (sendItem && typeof sendItem.click === 'function') sendItem.click();
+      await sleep(520);
+      out.home = await js(`(() => {
+        const s = window.Moe.pixelState();
+        return { character: s.character, active: s.active, pixel: s.pixel };
+      })()`);
+      out.home.buddyGone = !buddyPet;
+      out.home.duoActive = DUO.active;
+      return out;
+    })();
+
     pxMenu.backMoe = pxBackMoe;
 
     // ---- v1.17.0: standing on an open window (tab / title bar). Uses the
@@ -4020,6 +4437,28 @@ async function runSmoke() {
       out.claudeGreetEarly = await js(`(() => { const s = window.Moe.pixelState(); return { character: s.character, greeting: s.greeting, greetT: s.greetT, armUp: s.armUp, bubble: s.bubbleText, lineOk: window.Moe.pixelStartupLines.includes(s.bubbleText) }; })()`);
       await capture('31-pixel-claude-greeting.png');
       out.claudeGreet = await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const arms = new Set(); let ended = false;
+        const t0 = performance.now();
+        while (performance.now() - t0 < 3800) {
+          const s = window.Moe.pixelState();
+          if (s.greeting) arms.add(s.armUp);
+          else if (performance.now() - t0 > 500) { ended = true; break; }
+          await wait(55);
+        }
+        return { arms: Array.from(arms), ended };
+      })()`);
+      // Gemini: wave + her own startup greeting (Gemini line pool)
+      await js(`window.Moe.setCharacter('gemini'); true`);
+      await sleep(280);
+      await js(`window.Moe.pixelLaunchWave(); true`);
+      await sleep(220);
+      out.geminiWave = await js(`(() => { const s = window.Moe.pixelState(); return { character: s.character, launchWave: s.launchWave, armUp: s.armUp, waveOff: s.waveOff }; })()`);
+      await js(`window.Moe.pixelStartup(); true`);
+      await sleep(380);
+      out.geminiGreetEarly = await js(`(() => { const s = window.Moe.pixelState(); return { character: s.character, greeting: s.greeting, greetT: s.greetT, armUp: s.armUp, bubble: s.bubbleText, lineOk: window.Moe.pixelStartupLines.includes(s.bubbleText) }; })()`);
+      await capture('33-pixel-gemini-greeting.png');
+      out.geminiGreet = await js(`(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         const arms = new Set(); let ended = false;
         const t0 = performance.now();

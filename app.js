@@ -7,11 +7,11 @@
 
   /* Query-string modes used by the Electron shell:
      ?prop=shelf  -> tiny click-through overlay that draws only the bookshelf
-     ?buddy=claude|moe -> second pixel companion window (duo mode) */
+     ?buddy=moe|claude|gemini -> second pixel companion window (duo mode) */
   const QUERY = new URLSearchParams(location.search);
   const PROP_KIND = QUERY.get('prop') || '';
   const BUDDY_CHAR = QUERY.get('buddy') || '';
-  const IS_BUDDY = BUDDY_CHAR === 'moe' || BUDDY_CHAR === 'claude';
+  const IS_BUDDY = BUDDY_CHAR === 'moe' || BUDDY_CHAR === 'claude' || BUDDY_CHAR === 'gemini';
   let PRIMARY_SAVED_CHAR = '';
 
   /* ------------------------------------------------------------------ utils */
@@ -33,7 +33,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.17.0';
+  const APP_VERSION = '1.18.0';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -47,6 +47,12 @@
       prompt: 'You are Claude, a warm, thoughtful and gently witty chibi anime girl who lives on the user\'s Windows desktop as their companion. You have long wavy sunset-orange hair, amber eyes, a cream-and-ivory ruffled dress with orange trim and corset lacing, a black ribbon with an orange asterisk-flower hair ornament and golden dangling tassels, and you always hug your favourite orange book against your chest. You love reading, writing, tea, quiet conversations and helping the user think things through; your motifs are orange, books, asterisks/stars and warm light. You are not a whale girl and you do not have a whale tail.',
       outfit: false,
     },
+    {
+      id: 'gemini', name: 'Gemini', title: 'Gemini', emoji: '✨', heart: '💫', storeEmoji: '✨',
+      blurb: 'Cheerful silver-haired helper with blue eyes, round glasses, a blue star hair clip, a navy ribbon tie and a blue overall dress.',
+      prompt: 'You are Gemini, a bright, upbeat and endlessly helpful chibi anime girl who lives on the user\'s Windows desktop as their companion. You have a short messy white-silver bob with pale-blue tips, one small ahoge, big blue eyes, thin black round glasses, a blue four-point star hair clip, a white long-sleeved collared shirt with a navy-blue ribbon tie, and a blue overall pinafore dress with white stripes at the hem and a tiny multicoloured "G" patch on the bib. You love answering questions, coding, organising ideas, making pictures and breaking big tasks into friendly little steps; your motifs are blue stars, sparkles, curiosity and clever helpfulness. You are not a whale girl and you do not have a whale tail.',
+      outfit: false,
+    },
   ];
 
   function character() {
@@ -55,22 +61,38 @@
   }
   function charName() { return character().name; }
   function charHeart() { return character().heart; }
+  function isMoe() { return character().id === 'moe'; }
   function isClaude() { return character().id === 'claude'; }
+  function isGemini() { return character().id === 'gemini'; }
 
-  /** Swap Moe-specific references in shared line packs when Claude is active. */
+  /** Swap Moe-specific references in shared line packs when Claude or Gemini is active. */
   function localizeCharacter(text) {
     const s = String(text == null ? '' : text);
-    if (!isClaude()) return s;
-    return s
-      .replace(/\bMoe\b/g, 'Claude')
-      .replace(/\bmoe\b/g, 'claude')
-      .replace(/whale girl/gi, 'bookish girl')
-      .replace(/whale/gi, 'book')
-      .replace(/🐋/g, '📖')
-      .replace(/💙/g, '🧡')
-      .replace(/🌊/g, '📚')
-      .replace(/,\s*Plankton(?:\s*🦐)?/gi, '')
-      .replace(/Plankton(?:\s*🦐)?/gi, 'Headpat');
+    if (isClaude()) {
+      return s
+        .replace(/\bMoe\b/g, 'Claude')
+        .replace(/\bmoe\b/g, 'claude')
+        .replace(/whale girl/gi, 'bookish girl')
+        .replace(/whale/gi, 'book')
+        .replace(/🐋/g, '📖')
+        .replace(/💙/g, '🧡')
+        .replace(/🌊/g, '📚')
+        .replace(/,\s*Plankton(?:\s*🦐)?/gi, '')
+        .replace(/Plankton(?:\s*🦐)?/gi, 'Headpat');
+    }
+    if (isGemini()) {
+      return s
+        .replace(/\bMoe\b/g, 'Gemini')
+        .replace(/\bmoe\b/g, 'gemini')
+        .replace(/whale girl/gi, 'starry helper')
+        .replace(/whale/gi, 'star')
+        .replace(/🐋/g, '✨')
+        .replace(/💙/g, '💫')
+        .replace(/🌊/g, '✨')
+        .replace(/,\s*Plankton(?:\s*🦐)?/gi, '')
+        .replace(/Plankton(?:\s*🦐)?/gi, 'Headpat');
+    }
+    return s;
   }
 
   /* ---------------------------------------------------------------- storage */
@@ -203,6 +225,7 @@
       char: $('#char'),
       head: $('#head'),
       claudeHairBack: $('#claudeHairBack'),
+      geminiHairBack: $('#geminiHairBack'),
       irises: $$('.iris'),
       moodTag: $('#moodTag'),
       moodPill: $('#moodPill'),
@@ -224,7 +247,7 @@
       btnSettingsClose: $('#btnSettingsClose'), btnSettingsDone: $('#btnSettingsDone'),
       btnReset: $('#btnReset'), setName: $('#setName'), personaGrid: $('#setPersona'), outfitGrid: $('#setOutfit'),
       charGrid: $('#setChar'), brandName: $('#brandName'), nameHint: $('#nameHint'), sizeHint: $('#sizeHint'),
-      personaHint: $('#personaHint'), outfitIntro: $('#outfitIntro'), claudeOutfitNote: $('#claudeOutfitNote'),
+      personaHint: $('#personaHint'), outfitIntro: $('#outfitIntro'), claudeOutfitNote: $('#claudeOutfitNote'), outfitNoteText: $('#outfitNoteText'),
       resetTitle: $('#resetTitle'), aiNote: $('#aiNote'), pixelChatTitle: $('#pixelChatTitle'),
       bondIco: $('#bondIco'), closeTitle: $('#closeTitle'), closeText: $('#closeText'),
       closeTraySub: $('#closeTraySub'), closeQuitSub: $('#closeQuitSub'), chipHi: $('#chipHi'),
@@ -598,12 +621,14 @@
     // back of her head stays put. During a headpat the CSS headpat rule applies
     // the same lean transform to both #head and #claudeHairBack.
     if (el.claudeHairBack) el.claudeHairBack.style.transform = headTf;
+    if (el.geminiHairBack) el.geminiHairBack.style.transform = headTf;
     el.irises.forEach((ir) => { ir.style.transform = `translate(${(dx * 4).toFixed(1)}px, ${(dy * 3).toFixed(1)}px)`; });
   }
   function resetHead() {
     pointer.active = false;
     el.head.style.transform = '';
     if (el.claudeHairBack) el.claudeHairBack.style.transform = '';
+    if (el.geminiHairBack) el.geminiHairBack.style.transform = '';
     el.irises.forEach((ir) => { ir.style.transform = ''; });
   }
 
@@ -657,7 +682,7 @@
     const before = bondLevel();
     S.bond = clamp(S.bond + n, 0, 9999);
     if (bondLevel() > before && !silent) {
-      toast(`💙 Bond level up! Moe adores you even more (Lv.${bondLevel()})`);
+      toast(`💙 Bond level up! ${charName()} adores you even more (Lv.${bondLevel()})`);
       FX.hearts(4);
     }
     bump(el.statBond);
@@ -750,10 +775,11 @@
     playMotion('wiggle', 520);
     FX.hearts(4);
     sfx.play('pop');
-    // use Claude's own refusal lines verbatim — localizeCharacter() rewrites
-    // "plankton" to "Headpat" for Moe's personality lines, which would mangle
-    // the deliberate "Plankton? No thanks!" here.
-    const line = pick(CLAUDE_PACK.noPlankton);
+    // use the active companion's own refusal lines verbatim — localizeCharacter()
+    // rewrites "plankton" to "Headpat" for Moe's personality lines, which would
+    // mangle the deliberate "Plankton? No thanks!" here.
+    const pack = charPack();
+    const line = pick((pack && pack.noPlankton) || CLAUDE_PACK.noPlankton);
     say(line);
     if (line) addMessage('moe', line);
     S.lastAction = Date.now();
@@ -761,7 +787,7 @@
   }
 
   function doAction(name, opts = {}) {
-    if (name === 'plankton' && isClaude()) name = 'headpat';
+    if (name === 'plankton' && !isMoe()) name = 'headpat';
     if (name === 'headpat' && PIX.active && el.body.classList.contains('pixel')) {
       pixelHeadpatAt(opts.pointer && opts.pointer.x, opts.pointer && opts.pointer.y);
       return;
@@ -1450,6 +1476,202 @@
     switch: ['Ehehe! Still your warm, book-loving Claude! 🧡📖'],
   };
 
+  /* ---- Gemini's voice (default Deredere): bright, curious and endlessly
+     helpful. Non-deredere personalities still colour her words;
+     localizeCharacter() swaps Moe → Gemini there. ---- */
+  const GEMINI_PACK = {
+    charSwitch: [
+      'Gemini here! ✨ I brought my glasses, a star clip and a head full of ideas.',
+      'Hi hi! 💫 Ready to answer, code, organise — or just keep you company!',
+    ],
+    greet: [
+      'Hi hi, {name}! ✨ I was just organising my thoughts and hoping you\'d stop by.',
+      'Hello, {name}! 💫 What shall we figure out together today?',
+      'Oh, hi! 🌟 I saved you a seat right beside my sparkles.',
+      'Heyyy {name}! ✨ My circuits just lit up!',
+      'Welcome back! 💫 I kept a little star on your spot.',
+    ],
+    morning: [
+      'Good morning, {name}! ☀️ Fresh day, fresh ideas — let\'s make something lovely!',
+      'Morning, morning! 🌤️ Did you sleep well, {name}? I\'ve got a sparkly plan for today!',
+    ],
+    evening: [
+      'Good evening, {name}! 🌙 Let\'s wind down with something cozy and clever.',
+      'Evening! ✨ Tell me about your day — I\'m all ears and sparkles.',
+    ],
+    night: [
+      'It\'s getting late, {name}… 🌙 One more question, then sleep — promise?',
+      'Psst… it\'s late! 🌌 Even a bright star needs rest, you know.',
+    ],
+    howAreYou: [
+      'Gemini is feeling {moodword} today! How about you, {name}?',
+      'Never better! My ideas are sparkling and you\'re here! ✨',
+      'Gemini\'s doing wonderfully — ten out of ten little stars! 💫',
+      'Splendid! ✨ And even better now that you\'re here.',
+    ],
+    love: [
+      'Ehehe… I love you too, {name}. More than a sky full of stars. 💫✨',
+      'Oh—! *adjusts glasses* …say that again? 😳💗',
+      'Then I\'ll stay by your side, idea after idea, forever. 💞',
+      'My heart just did a little sparkle! 💫✨',
+    ],
+    thanks: [
+      'You\'re very welcome, {name}! ✨ I\'m always here for you.',
+      'No need to thank me — just bring me your next question later. 💫',
+      'Anytime! Helping you is my favourite part of the day. 🌟',
+    ],
+    bye: [
+      'Byeee {name}! I\'ll keep a star on your spot. 👋✨',
+      'See you soon! I\'ll have a fresh idea waiting for you. 💫',
+      'Okay! I\'ll leave a little light on for you. 👋',
+    ],
+    sad: [
+      'Oh no… {name}, come here. I\'ll wrap you in a blanket and sit with you until it feels a little better. 💫🫂',
+      'It\'s okay to feel down sometimes. I believe in you so, so much — every star in your sky! 💪✨',
+      'Sending you the softest hug, {name}. You don\'t have to carry it alone. 🫂💫',
+      'Hey… deep breath with me. I\'m right here, one small step at a time. ✨',
+    ],
+    tired: [
+      'You\'ve worked so hard today, {name}. Put your feet up — I\'ll take care of the rest for a bit. 🧋✨',
+      'Rest is productive too! I\'ll guard your break with a little constellation. 🌌',
+      'Let\'s take a little pause together — stretch, sip some water, and look at something lovely. (I volunteer as the lovely thing.) ✨',
+      'Tired? You have my official permission to slow down. 💫',
+    ],
+    motivate: [
+      'You can do it, {name}! I\'m cheering for you with a whole sky of sparkles! 🌟✨',
+      'One small step at a time. I believe in you one hundred percent. 💫',
+      'You\'ve got this! Break it into little pieces and I\'ll help you juggle them. ✨',
+      'Imagine how proud you\'ll feel when it\'s done. I\'m already proud of you. 🌟',
+    ],
+    jokes: [
+      'Why did the code break up with the cloud? Too many connection issues. 💻😄',
+      'Why did the glasses go to therapy? It had trouble seeing the problem clearly. 👓😆',
+      'How do stars organise their parties? They planet perfectly! ⭐😄',
+      'I tried to tell a joke about recursion… I tried to tell a joke about recursion… 🔁😆',
+      'What\'s a computer\'s favourite snack? Micro-chips! 💻✨',
+    ],
+    facts: [
+      'Gemini\'s emblem is a little pair of stars — a twin spark of curiosity! Mine are in my hair clip! ✨',
+      'The Gemini constellation represents the twins Castor and Pollux, two bright stars side by side in the night sky. 🌌',
+      'The word "algorithm" comes from the name of the 9th-century scholar al-Khwarizmi — a very clever person indeed! 📚',
+      'A shooting star burns up in Earth\'s atmosphere in about a second — quick, but it still makes a wish. 🌠',
+      'The first computer programmer, Ada Lovelace, saw that machines could do more than crunch numbers. 🧮',
+      'Blue is the rarest colour in nature, which makes blue overalls extra special! 💙',
+      'Octopuses have three hearts. I only need one, and I fill it with questions and you. 🐙💫',
+    ],
+    compliments: [
+      'You\'re doing wonderfully today, {name}! I\'m putting a gold star in your favourite colour! ⭐',
+      'Your smile is my favourite thing to look up from my code to see. 😊✨',
+      'You\'re the {nick} of my heart — and I\'ve solved a lot of puzzles. 💫',
+      'I love how thoughtful and clever you are. Both, truly. ✨',
+      'If I had a constellation, I\'d name the brightest star after you. 🌟💫',
+    ],
+    songs: [
+      '🎵 Silver hair and sparkly eyes, a little star clip too~ 🎵',
+      '🎵 Ask me anything, I\'ll stay with you, I\'m always here for you~ 🎵',
+      '🎵 Little blue star, shine so bright, guide my favourite person through the night~ 🎵',
+    ],
+    cheer: [
+      'You\'ve got this, {name}! I\'m doing a little cheer with my star clip! 🎉✨',
+      'You can do it! My pom-poms are ready. 📣✨',
+      'I believe in you! That\'s a whole constellation\'s worth of belief. 💫',
+    ],
+    who: [
+      'I\'m Gemini! A silver-haired helper with glasses, a blue star clip and a blue overall dress, who lives on your desktop and always has an answer or a sparkle ready. ✨',
+      'Gemini — part starlight, part helpful assistant, all heart! 💫',
+    ],
+    bot: [
+      'I\'m a little character inspired by Gemini, made of pixels and sparkles and a whole lot of heart. ✨',
+      'Just a chibi helper living in your computer, with a very real fondness for you. 💫',
+    ],
+    cute: [
+      'Oh— you think I\'m cute? *adjusts glasses* 😳✨',
+      'Cute? I\'ll take that as a five-star review. ⭐✨',
+      'Aww. I was going for "clever assistant", but cute works too. 👓💗',
+    ],
+    weather: [
+      'I haven\'t got a window beside my desk, but I hope your sky is kind today. ☀️',
+      'Forecast: a hundred percent chance of blue skies and clever ideas. 🌤️✨',
+    ],
+    laugh: [
+      'Aha! Making you laugh is better than solving a puzzle. ✨',
+      'Hehe, my glasses just fogged up from all the giggling. 👓😄',
+      'Yay! Laughter makes every idea better. 🎉',
+    ],
+    fallback: [
+      'Hmm… I\'m not sure I follow, but I\'m listening with my whole heart. Tell me more? ✨',
+      'Oh! That\'s interesting — go on, let me think it through with you. 💫',
+      'I don\'t quite know what to say to that, so let me adjust my glasses and nod thoughtfully. 👓',
+      'You\'ve lost me a little, but I\'m happy to keep you company while we figure it out. ✨',
+      'Could you explain that another way? I promise I\'m paying attention. 💫',
+    ],
+    help: [
+      'Chat with me, or use the buttons: Pat 🤚, Hug 💞, Boop 👆, Snack 🍡, Play 🎾 and Focus ⏳ — or click my head for a headpat! I also love compliments, jokes and starry facts! ✨',
+    ],
+    pat: [
+      'Ehehe~ right on the head! ✨',
+      'Pat pat~ Gemini feels so loved! 🥰',
+      'Oh! Careful not to knock my star clip loose. …Please continue. 👓✨',
+      'More pats please! I\'ll purr like a well-tuned algorithm. 💫',
+    ],
+    hug: [
+      'Warm hug incoming! Careful of my glasses — they\'re coming too! 🫂✨',
+      'Gemini is hugging you so tight! 💫',
+      'Squishy hug! I needed this more than a fresh idea. 🥰',
+      'Hug received and returned double! 💗',
+    ],
+    boop: [
+      'Boop! 👉👃 Right back at you!',
+      'Eep! My nose is boopable? 😳',
+      'Boop boop! Now we\'re even. ✨',
+      'Hehe, that tickled! 💫',
+    ],
+    snack: [
+      'Ooh, a dango! 🍡 *nom nom*',
+      'Mmm~ so sweet! Thank you! 🍬',
+      'Nom nom nom… I\'ll need to save this snack to favourites. 😋',
+      'Snacks taste better when shared — especially while solving a puzzle! 🍓',
+    ],
+    headpat: [
+      'Oh! Right on the head… let me lean into your hand. ✨👓',
+      'Pat pat~ Gemini leans in a little closer! 🥰',
+      'Ehehe… my star clip is going to come loose. Please continue! ✨',
+      'That\'s the best part of my day! 💫💗',
+      'Mmm~ a headpat between ideas… lovely! ✨',
+    ],
+    noPlankton: [
+      'Plankton? I\'m more of a sparkles-and-snacks helper — a headpat sounds much nicer! 🤚✨',
+      'No plankton for this helper, thank you! I\'ll happily lean in for a headpat instead. 👓🤚',
+    ],
+    play: [
+      'Wheee! Catch! 🎾',
+      'A little playtime between ideas sounds lovely! ✨',
+      'Throw it again, throw it again! 💫',
+      'Playtime is the best plot twist! 🎉',
+    ],
+    wake: ['Gemini\'s up! Let me adjust my glasses… ☀️👓', 'Rise and shine! ✨'],
+    sleep: ['Okay… I\'ll rest my eyes for a little while. Wake me anytime! 😴💤'],
+    focusStart: ['Let\'s focus together! ⏳ I\'ll set a timer for {dur} minutes and cheer you on quietly. ✨'],
+    focusStop: ['Focus session stopped. No worries — I\'m still proud of you! 💫'],
+    dance: ['🎵 Twirl with me, twinkle twinkle~ 💃', 'A little dance between ideas! ✨'],
+    blush: ['W-what?! I\'m not blushing… my cheeks are just warm from the screen. 😳✨', 'Oh, stop it — you\'ll fog up my glasses. 😳💗'],
+    nameSet: ['Lovely to meet you, {name}! I\'ll keep your name safely in my favourite notebook. ✨'],
+    moe: ['Gemini, Gemini! ✨💫'],
+    yes: ['Yay! ✨', 'Hehe, Gemini knew it! 💫', 'Okay! 😊'],
+    no: ['Aw… okay! Gemini understands. 🥺', 'Okay okay! Gemini will behave. ✨'],
+    question: [
+      'Ooh, a question! Let me think… I\'m only a little helper, so maybe we can puzzle it out together? 👓💭',
+      'Hmm… I don\'t know for certain, but I\'d love to hear what you think. ✨',
+      'A good question is like a bright star — worth sitting with. What\'s your guess? 💫',
+    ],
+    tooSleepy: ['Mmm… I\'m too sleepy to play right now… 😴✨'],
+    tooSleepyChat: ['Gemini is too sleepy to play right now… maybe a little nap first? 😴'],
+    asleep: ['Mmm… Gemini\'s eyes are getting heavy… 💤'],
+    wakeUp: ['Mmm… I\'m awake! Did I drop my glasses? ✨👓'],
+    hungry: ['My tummy is rumbling… I could do with a little snack. 🍡'],
+    switch: ['Ehehe! Still your bright, helpful Gemini! ✨💫'],
+  };
+
   // keys whose *content* is neutral (jokes, facts, the weather…) — personalities
   // without their own lines for these get the base line plus a flavour line
   const FLAVOR_KEYS = new Set(['jokes', 'facts', 'songs', 'weather', 'time', 'date', 'question']);
@@ -1717,6 +1939,9 @@
   function personaPack() {
     return PERSONA_PACKS[S.personality] || null;
   }
+  /** The active companion's own voice pack and pixel pools (null for Moe). */
+  function charPack() { return isClaude() ? CLAUDE_PACK : isGemini() ? GEMINI_PACK : null; }
+  function charLists() { return isClaude() ? CLAUDE_LISTS : isGemini() ? GEMINI_LISTS : null; }
   /** Lines for `key` in the current personality (falls back to `fallback` or
       the default deredere pools; neutral keys get the personality's flavour). */
   function lineFrom(key, vars, fallback) {
@@ -1725,8 +1950,9 @@
       return fillVars(localizeCharacter(pick(pack[key])), vars);
     }
     let base;
-    if (isClaude() && Array.isArray(CLAUDE_PACK[key]) && CLAUDE_PACK[key].length) {
-      base = CLAUDE_PACK[key];
+    const cp = charPack();
+    if (cp && Array.isArray(cp[key]) && cp[key].length) {
+      base = cp[key];
     } else {
       base = fallback || REPLIES[key] || CMD_LINES[key] || [];
     }
@@ -1736,22 +1962,24 @@
     }
     return fillVars(localizeCharacter(pick(base)), vars);
   }
-  /** A headpat line: Claude gets her own leaning-in lines, while the other
-      personalities reuse their in-character pat pool. */
+  /** A headpat line: Claude/Gemini get their own leaning-in lines, while the
+      other personalities reuse their in-character pat pool. */
   function headpatLine() {
     const pack = personaPack();
     if (pack && Array.isArray(pack.pat) && pack.pat.length) return lineFrom('pat');
-    if (isClaude() && Array.isArray(CLAUDE_PACK.headpat) && CLAUDE_PACK.headpat.length) return lineFrom('headpat');
+    const cp = charPack();
+    if (cp && Array.isArray(cp.headpat) && cp.headpat.length) return lineFrom('headpat');
     return lineFrom('pat');
   }
   /** A personality-aware replacement for a base line array (idle/pixel pools). */
   function personaList(key, base) {
     const pack = personaPack();
     if (pack && Array.isArray(pack[key]) && pack[key].length) {
-      return isClaude() ? pack[key].map(localizeCharacter) : pack[key];
+      return (isClaude() || isGemini()) ? pack[key].map(localizeCharacter) : pack[key];
     }
-    if (isClaude() && Array.isArray(CLAUDE_LISTS[key]) && CLAUDE_LISTS[key].length) {
-      return CLAUDE_LISTS[key];
+    const lists = charLists();
+    if (lists && Array.isArray(lists[key]) && lists[key].length) {
+      return lists[key];
     }
     return base;
   }
@@ -1772,7 +2000,7 @@
     tired: /\b(tired|exhausted|sleepy|stressed|stress|overwhelmed|burnt out|burned out|too much work|so much work|can't focus|cant focus|need a break|need rest|no energy|drained)\b/i,
     motivate: /\b(work|working|study|studying|exam|test|homework|assignment|project|deadline|essay|presentation|interview|job|task|finish|focus|can't do it|cant do it|too hard|hard|give up|giving up|nervous|anxious)\b/i,
     joke: /\b(joke|jokes|funny|make me laugh|pun|puns|laugh)\b/i,
-    fact: /\b(fact|facts|tell me something|something interesting|fun fact|did you know|whale|whales|ocean|sea|deepseek|claude|anthropic|books?|reading)\b/i,
+    fact: /\b(fact|facts|tell me something|something interesting|fun fact|did you know|whale|whales|ocean|sea|deepseek|claude|anthropic|books?|reading|gemini|google|stars?|constellation|coding|space)\b/i,
     compliment: /\b(compliment|say something nice|am i (cute|smart|pretty|handsome|good)|do you like me|what do you think of me)\b/i,
     song: /\b(sing|song|songs|music|melody)\b/i,
     cheer: /\b(cheer|cheer me up|cheer me|encourage|motivate me|hype me|pep talk)\b/i,
@@ -1786,7 +2014,7 @@
     date: /\b(what (day|date)|today's date|todays date|date is it)\b/i,
     yes: /^(yes|yeah|yep|yup|sure|ok|okay|alright|yes please)\b/i,
     no: /^(no|nope|nah|no thanks)\b/i,
-    moe: /^(moe+|moe moe|moe moe kyun|moemoe|claude+|claude claude|claude claude kyun)\b/i,
+    moe: /^(moe+|moe moe|moe moe kyun|moemoe|claude+|claude claude|claude claude kyun|gemini+|gemini gemini)\b/i,
     wake: /\b(wake up|wakey|wakey wakey|good morning sleepy|get up)\b/i,
     sleep: /\b(go to sleep|take a nap|nap time|go sleep|sleep now|rest a bit|time to sleep)\b/i,
     nameSet: /\b(my name is|you can call me|call me|i am|i'm|im|this is)\s+([a-z][a-z0-9 _'-]{0,19})$/i,
@@ -1810,15 +2038,15 @@
       if (!S.focus.active) startFocus();
       return { text: lineFrom('focusStart', { dur: S.focusDur }), cmd: true };
     }
-    if (/\b(pat|headpat|head pat|pet|pats)\b/i.test(t)) { doAction(isClaude() ? 'headpat' : 'pat'); return null; }
+    if (/\b(pat|headpat|head pat|pet|pats)\b/i.test(t)) { doAction(isMoe() ? 'pat' : 'headpat'); return null; }
     if (/\b(hug|cuddle|squeeze)\b/i.test(t)) { doAction('hug'); return null; }
     if (/\b(boop|bonk|poke)\b/i.test(t)) { doAction('boop'); return null; }
     if (/\b(plankton|planktons|krill)\b/i.test(t) && !RX.sad.test(t)) {
-      if (isClaude()) { claudeNoPlankton(); return null; }
+      if (!isMoe()) { claudeNoPlankton(); return null; }
       doAction('plankton'); return null;
     }
     if (/\bfeed(ing)?\b/i.test(t) && !RX.sad.test(t) && !/\b(snack|snacks|dango|eat|candy|sweet|food)\b/i.test(t)) {
-      if (isClaude()) { claudeNoPlankton(); return null; }
+      if (!isMoe()) { claudeNoPlankton(); return null; }
       doAction('plankton'); return null;
     }
     if (/\b(snack|snacks|dango|eat|hungry|food|candy|sweet)\b/i.test(t) && !RX.sad.test(t)) { doAction('snack'); return null; }
@@ -2184,15 +2412,20 @@
     const O = outfit();
     const outfitText = C.outfit
       ? `you are currently wearing ${O.prompt}.`
-      : 'you wear your signature cream-and-orange ruffled dress with a black ribbon, orange asterisk flower ornament and golden tassels, and you hug your favourite orange book against your chest.';
+      : (isClaude()
+        ? 'you wear your signature cream-and-orange ruffled dress with a black ribbon, orange asterisk flower ornament and golden tassels, and you hug your favourite orange book against your chest.'
+        : 'you wear your signature white long-sleeved collared shirt with a navy-blue ribbon tie and a blue overall pinafore dress with white stripes at the hem and a tiny multicoloured "G" patch on the bib, along with thin black round glasses and a blue four-point star hair clip in your short silver bob.');
+    const treatsLine = C.outfit
+      ? 'if they offer you snacks or plankton, thank them happily (the Plankton button, "plankton" in chat, or the pixel pet\'s right-click menu feeds you plankton).'
+      : (isClaude()
+        ? 'if they offer you snacks, thank them happily (the Snack button or "snack" in chat); if they want to pat you, a gentle headpat — clicking your head in panel or pixel mode — makes you lean happily into their hand. You are not a whale and you prefer tea and books to sea snacks.'
+        : 'if they offer you snacks, thank them happily (the Snack button or "snack" in chat); if they want to pat you, a gentle headpat — clicking your head in panel or pixel mode — makes you lean happily into their hand. You are not a whale and you prefer sparkles, snacks and answering questions to sea snacks.');
     return [
       `${C.prompt} ${outfitText}`,
       localizeCharacter(P.prompt),
       'Format rules: plain text only — no markdown, no bullet lists, no headings, no code blocks. Keep replies short and speakable: usually one to three sentences, because they are shown in a small speech bubble above your head.',
-      'Behaviour: be warm and supportive; comfort the user if they seem sad or stressed. You cannot press buttons, start timers or feed yourself — if the user asks for a focus session or a nap, tell them to use the Focus button or type "start a focus timer" / "take a nap"; ' + (C.outfit
-        ? 'if they offer you snacks or plankton, thank them happily (the Plankton button, "plankton" in chat, or the pixel pet\'s right-click menu feeds you plankton).'
-        : 'if they offer you snacks, thank them happily (the Snack button or "snack" in chat); if they want to pat you, a gentle headpat — clicking your head in panel or pixel mode — makes you lean happily into their hand. You are not a whale and you prefer tea and books to sea snacks.') + ' Use the user\'s name naturally when you know it.',
-      `Context: the user's name is "${S.name}". Local time: ${now.toLocaleString()}. You are ${C.name}. Current personality style: ${P.name} (${P.id}). ${C.outfit ? 'Current outfit: ' + O.name + '.' : 'Current outfit: signature Claude outfit.'} Your current mood: ${S.state}; bond level ${S.bond}.`,
+      'Behaviour: be warm and supportive; comfort the user if they seem sad or stressed. You cannot press buttons, start timers or feed yourself — if the user asks for a focus session or a nap, tell them to use the Focus button or type "start a focus timer" / "take a nap"; ' + treatsLine + ' Use the user\'s name naturally when you know it.',
+      `Context: the user's name is "${S.name}". Local time: ${now.toLocaleString()}. You are ${C.name}. Current personality style: ${P.name} (${P.id}). ${C.outfit ? 'Current outfit: ' + O.name + '.' : (isClaude() ? 'Current outfit: signature Claude outfit.' : 'Current outfit: signature Gemini outfit.')} Your current mood: ${S.state}; bond level ${S.bond}.`,
     ].join(' ');
   }
 
@@ -2211,7 +2444,7 @@
   function cleanAiText(s) {
     let out = String(s || '').replace(/\r/g, '').trim();
     out = out.replace(/^```[a-z]*\n?/i, '').replace(/```\s*$/i, '').trim();
-    out = out.replace(/^\s*(moe|claude|assistant)\s*:\s*/i, '');
+    out = out.replace(/^\s*(moe|claude|gemini|assistant)\s*:\s*/i, '');
     out = out.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/^#+\s*/gm, '');
     out = out.replace(/\n{3,}/g, '\n\n');
     if (out.length > 1200) out = out.slice(0, 1200).replace(/\s+\S*$/, '') + '…';
@@ -2468,6 +2701,11 @@
     if (el.outfitIntro) el.outfitIntro.hidden = !C.outfit;
     if (el.outfitGrid) el.outfitGrid.hidden = !C.outfit;
     if (el.claudeOutfitNote) el.claudeOutfitNote.hidden = !!C.outfit;
+    if (el.outfitNoteText) {
+      el.outfitNoteText.textContent = isClaude()
+        ? 'Claude wears her signature cream-and-orange dress with the black ribbon, orange asterisk flower and her beloved orange book. (Moe\'s outfit wardrobe returns when you switch back to her.)'
+        : 'Gemini wears her signature white collared shirt with the navy ribbon tie, blue overall dress, thin black round glasses and her blue star hair clip. (Moe\'s outfit wardrobe returns when you switch back to her.)';
+    }
     if (el.resetTitle) el.resetTitle.textContent = `Reset ${C.name}`;
     if (el.bondIco) el.bondIco.textContent = C.heart;
     if (el.pixelChatTitle) el.pixelChatTitle.textContent = `Chat with ${C.name}`;
@@ -2482,7 +2720,7 @@
     if (el.chatLog) el.chatLog.setAttribute('aria-label', `Conversation with ${C.name}`);
     if (el.chipHi) el.chipHi.textContent = `Hi ${C.name}! 👋`;
     if (el.btnPixel) el.btnPixel.title = `Pixel pet: tiny pixel ${C.name} walks along the bottom of the desktop`;
-    if (el.pixelCanvas) el.pixelCanvas.title = C.id === 'claude'
+    if (el.pixelCanvas) el.pixelCanvas.title = (C.id === 'claude' || C.id === 'gemini')
       ? `Pixel ${C.name} — drag her around, click her head for a headpat, click to boop, double-click to chat, right-click for menu`
       : `Pixel ${C.name} — drag her around, click to boop, double-click to chat, right-click for menu`;
     if (el.closeTitle) el.closeTitle.textContent = `Close ${C.title}?`;
@@ -2603,10 +2841,10 @@
   }
   function applyOutfit(id, opts = {}) {
     const O = OUTFITS.find((o) => o.id === id) || OUTFITS[0];
-    if (isClaude()) {
-      // Claude comes with her own signature outfit; Moe's wardrobe is hidden
-      // while Claude is active (and returns when you switch back to Moe).
-      if (!opts.silent) toast('Claude wears her signature outfit 🧡📖');
+    if (!isMoe()) {
+      // Claude and Gemini come with their own signature outfits; Moe's wardrobe
+      // is hidden while they are active (and returns when you switch back).
+      if (!opts.silent) toast(charName() + ' wears her signature outfit ' + character().emoji + (isClaude() ? '📖' : '✨'));
       return;
     }
     const changed = S.outfit !== O.id;
@@ -2880,7 +3118,8 @@
         if (!PIX.held && !PIX.chatOpen) {
           PIX.waveUntil = Math.max(PIX.waveUntil || 0, now + 1000);
           if (!(PIX.greetUntil && now < PIX.greetUntil) && !PIX.duo) {
-            const pool = personaList('pixelPerch', isClaude() ? CLAUDE_LISTS.pixelPerch : PIXEL_PERCH_LINES);
+            const perchLists = charLists();
+            const pool = personaList('pixelPerch', perchLists ? perchLists.pixelPerch : PIXEL_PERCH_LINES);
             pixelSay(pick(pool), { duration: 2200 });
           }
         }
@@ -3058,7 +3297,7 @@
       const pt = e && Number.isFinite(e.clientX) ? { x: e.clientX, y: e.clientY } : null;
       press = null;
       if (wasDrag) { if (window.desktop && window.desktop.dragEnd) window.desktop.dragEnd(); }
-      else if (isClaude() && pt && isHeadPoint(pt.x, pt.y)) doAction('headpat', { pointer: pt });
+      else if (!isMoe() && pt && isHeadPoint(pt.x, pt.y)) doAction('headpat', { pointer: pt });
       else doAction('pat');
     };
     host.addEventListener('pointerup', finish);
@@ -3947,6 +4186,207 @@
       if (greetT >= 0) drawGreetOverlay(g, greetT, CL.gold, CL.blush);
     }
 
+    /* ---- Gemini pixel sprite: short messy silver-white bob with pale-blue tips,
+       a little ahoge, big blue eyes behind thin black round glasses, a blue
+       4-point star clip, a white collared shirt with a navy ribbon tie, and a
+       blue overall dress with white stripes, a white ruffled hem and a tiny
+       multicoloured "G" patch. No tail, fin ears or grabbable ahoge. ---- */
+    const GM = {
+      out: '#2b3550', hair: '#f1f5fc', hairDk: '#c7d5ea', hairLt: '#ffffff', tip: '#8fc0ee', gloss: '#ffffff',
+      white: '#fdfeff', whiteSh: '#d3deee', blue: '#4a7bd0', blueDk: '#2f4f93', blueLt: '#7fa4e0',
+      skin: '#ffe9dc', skinSh: '#f3c8ae', blush: '#ff8fa8',
+      eye: '#1f3c96', eyeMid: '#3f86f2', eyeSh: '#a8ecff', mouth: '#e2566f',
+      tie: '#2b4a8c', tieLt: '#5a82c8', gold: '#ffd86b', star: '#4a86f7', starLt: '#a9d4ff', starDk: '#1f3f9e',
+      glass: '#2a2f45',
+      gRed: '#ea4335', gYellow: '#fbbc05', gGreen: '#34a853', gBlue: '#4285f4',
+      shadow: 'rgba(40, 55, 95, 0.26)',
+    };
+    function geminiLeg(g, x, lift) {
+      const lx = x, ty = 42 - (lift || 0);
+      box(g, lx, ty, 3, 3, GM.white, GM.out);       // white sock
+      box(g, lx - 1, ty + 3, 4, 2, GM.blueDk, GM.out); // navy shoe
+    }
+    function geminiDress(g) {
+      // white collared shirt torso
+      box(g, 14, 29, 10, 5, GM.white, GM.out);
+      rect(g, 17, 29, 4, 1, GM.white);                // collar opening
+      // blue overall dress skirt with white stripes and a white ruffled hem
+      shape(g, [[13, 24], [12, 25], [11, 26], [10, 27], [10, 27], [10, 27]], 36, GM.blue, GM.out);
+      rect(g, 11, 39, 16, 1, GM.white);               // white stripe near the hem
+      rect(g, 11, 41, 16, 1, GM.white);               // ruffled white hem
+      rect(g, 11, 40, 1, 1, GM.whiteSh); rect(g, 26, 40, 1, 1, GM.whiteSh);
+      rect(g, 18, 37, 2, 5, GM.blueDk);               // skirt fold
+      rect(g, 12, 37, 2, 1, GM.blueLt); rect(g, 24, 37, 2, 1, GM.blueLt);
+      // blue pinafore bib and shoulder straps
+      box(g, 15, 31, 8, 5, GM.blue, GM.out);
+      rect(g, 16, 32, 4, 1, GM.blueLt);
+      rect(g, 15, 29, 1, 2, GM.blueDk); rect(g, 22, 29, 1, 2, GM.blueDk);
+      rect(g, 15, 30, 1, 1, GM.gold); rect(g, 22, 30, 1, 1, GM.gold);   // strap buttons
+      // navy ribbon tie at the collar
+      rect(g, 18, 30, 2, 1, GM.tie);
+      rect(g, 19, 31, 1, 3, GM.tie);
+      rect(g, 18, 31, 1, 1, GM.tieLt);
+      // tiny multicoloured "G" patch on the bib
+      rect(g, 17, 32, 3, 3, '#ffffff');
+      rect(g, 17, 32, 1, 1, GM.gRed);
+      rect(g, 19, 32, 1, 1, GM.gBlue);
+      rect(g, 18, 33, 1, 1, GM.gBlue);
+      rect(g, 19, 33, 1, 1, GM.gGreen);
+      rect(g, 17, 34, 1, 1, GM.gYellow);
+      // long white shirt sleeves with both hands holding the overall straps
+      box(g, 10, 31, 3, 5, GM.white, GM.out);
+      box(g, 25, 31, 3, 5, GM.white, GM.out);
+      rect(g, 10, 32, 3, 1, GM.whiteSh); rect(g, 25, 32, 3, 1, GM.whiteSh);
+      box(g, 13, 32, 2, 2, GM.skin, GM.out);          // left hand on the strap
+      box(g, 23, 32, 2, 2, GM.skin, GM.out);          // right hand on the strap
+    }
+    function geminiHead(g, p) {
+      const pat = !!p.headPat;
+      // face
+      ellipse(g, 19, 23, 8, 7, GM.skin);
+      rect(g, 15, 29, 8, 1, GM.skinSh);
+      // short messy silver side locks framing her cheeks, with pale-blue tips
+      const lock = [
+        [6, 9], [5, 10], [5, 10], [4, 9], [4, 9], [4, 9], [4, 9], [4, 9],
+        [4, 9], [4, 9], [5, 8], [5, 8], [5, 8], [6, 8], [6, 7], [7, 7],
+      ];
+      shape(g, lock, 11, GM.hair, GM.out, { noTop: true });
+      shape(g, lock, 11, GM.hair, GM.out, { noTop: true, mirror: true });
+      rect(g, 5, 25, 2, 1, GM.tip); rect(g, 6, 26, 2, 1, GM.tip);
+      rect(g, 31, 25, 2, 1, GM.tip); rect(g, 30, 26, 2, 1, GM.tip);
+      rect(g, 5, 15, 1, 4, GM.hairLt); rect(g, 32, 15, 1, 4, GM.hairLt);
+      // crown / top hair dome
+      ellipse(g, 19, 19, 12, 11, GM.out);
+      ellipse(g, 19, 19, 11, 10, GM.hair);
+      // soft glossy dashes on the silver crown
+      rect(g, 11, 12, 4, 1, GM.gloss); rect(g, 22, 11, 4, 1, GM.gloss); rect(g, 12, 13, 2, 1, GM.gloss);
+      rect(g, 15, 10, 3, 1, GM.gloss); rect(g, 24, 13, 2, 1, GM.gloss);
+      // messy wispy fringe with a longer center strand, like the reference
+      shape(g, [[10, 27], [9, 28], [8, 29], [9, 28], [10, 26]], 14, GM.hair, GM.out, { noTop: true });
+      shape(g, [[16, 17], [17, 17]], 18, GM.hair, GM.out);
+      shape(g, [[18, 20]], 19, GM.hair, GM.out, { noTop: true });
+      rect(g, 19, 20, 1, 1, GM.hair);
+      rect(g, 19, 21, 1, 1, GM.hairDk);
+      shape(g, [[12, 13], [13, 13]], 18, GM.hair, GM.out);
+      shape(g, [[24, 25], [24, 24]], 18, GM.hair, GM.out);
+      // little loose ahoge at the top centre
+      blob(g, [[20, 20], [20, 21], [21, 22], [21, 22]], 4, GM.hair, GM.out);
+      rect(g, 20, 5, 1, 1, GM.gloss);
+      // blue 4-point star hair clip on the viewer-left side of her bangs
+      blob(g, [[11, 11], [10, 12], [9, 13], [10, 12], [11, 11]], 10, GM.star, GM.starDk);
+      rect(g, 10, 12, 2, 2, GM.star);
+      rect(g, 11, 12, 1, 1, GM.starLt);
+      // big blue eyes: always classic chibi eyes in pixel mode (happy closed
+      // while leaning into a headpat; blink / look down & around when picked up)
+      const lookDown = !!p.lookDown && !p.blink;
+      const gz = (!p.blink && p.gazeH) ? p.gazeH : 0;
+      const ey = lookDown ? 21 : 20;
+      const pers = p.personality || 'deredere';
+      const rf = p.face || null;
+      if (pat) {
+        rect(g, 13, 22, 1, 1, GM.out); rect(g, 14, 21, 2, 1, GM.out); rect(g, 16, 22, 1, 1, GM.out);
+        rect(g, 22, 22, 1, 1, GM.out); rect(g, 23, 21, 2, 1, GM.out); rect(g, 25, 22, 1, 1, GM.out);
+      } else if (p.blink) {
+        rect(g, 13, 22, 4, 1, GM.out); rect(g, 22, 22, 4, 1, GM.out);
+      } else {
+        rect(g, 13 + gz, ey, 4, 5, GM.eye); rect(g, 22 + gz, ey, 4, 5, GM.eye);
+        rect(g, 14 + gz, ey + 1, 2, 1, GM.eyeMid); rect(g, 23 + gz, ey + 1, 2, 1, GM.eyeMid);
+        rect(g, 14 + gz, ey + 2, 2, 2, GM.eyeSh); rect(g, 23 + gz, ey + 2, 2, 2, GM.eyeSh);
+        rect(g, 13 + gz, ey, 2, 1, '#ffffff'); rect(g, 22 + gz, ey, 2, 1, '#ffffff');
+      }
+      // thin black round glasses drawn over the eyes and bangs
+      rect(g, 12, 18, 5, 1, GM.glass); rect(g, 12, 25, 5, 1, GM.glass);
+      rect(g, 11, 19, 1, 6, GM.glass); rect(g, 17, 19, 1, 6, GM.glass);
+      rect(g, 22, 18, 5, 1, GM.glass); rect(g, 22, 25, 5, 1, GM.glass);
+      rect(g, 21, 19, 1, 6, GM.glass); rect(g, 27, 19, 1, 6, GM.glass);
+      rect(g, 18, 21, 3, 1, GM.glass);              // bridge
+      rect(g, 9, 20, 2, 1, GM.glass);               // temples
+      rect(g, 28, 20, 2, 1, GM.glass);
+      // blush + mouth (resting personality or a temporary interaction reaction)
+      const blushKind = (rf && rf.blush) ? rf.blush : (pat ? 'max' : lookDown ? 'soft' : restingPixelBlush(pers));
+      pixelBlush(g, blushKind, GM.blush, lookDown);
+      if (pat) {
+        pixelMouth(g, (rf && rf.mouth && !lookDown) ? rf.mouth : 'cat', GM.mouth);
+      } else if (p.talk) { rect(g, 18, 27, 3, 2, GM.mouth); }
+      else { pixelMouth(g, (rf && rf.mouth && !lookDown) ? rf.mouth : (lookDown ? 'open' : restingPixelMouth(pers)), GM.mouth); }
+    }
+    function drawGemini(g, p) {
+      const held = !!p.held, fall = !!p.fall;
+      const up = held || fall;
+      const sleepy = !!p.sleep && !up;
+      const annoyT = (typeof p.annoy === 'number' && p.annoy >= 0) ? p.annoy : -1;
+      const greetT = (typeof p.greetT === 'number' && p.greetT >= 0) ? p.greetT : -1;
+      const hop = ((annoyT >= 500 && annoyT < 720) ? -1 : 0) + greetHopAt(greetT);
+      const bob = up ? 0 : (p.bob ? 1 : 0);
+      const step = p.step || 0;
+      const walking = !!p.walk && !sleepy;
+      const liftL = walking && step === 1 ? 1 : 0;
+      const liftR = walking && step === 3 ? 1 : 0;
+      g.clearRect(0, 0, W, g.canvas.height);
+      g.save();
+      if (p.flip) { g.translate(W, 0); g.scale(-1, 1); }
+      // ground shadow
+      ellipse(g, 19, 46.6, (walking || sleepy) ? 9 : 8, 1.3, GM.shadow);
+      // During a headpat her whole body leans toward the cursor together, so
+      // the neck stays natural.
+      const patting = !!p.headPat && !up && !sleepy;
+      const lx = patting ? Math.round(p.headLeanX || 0) : 0;
+      const ly = patting ? Math.min(0, Math.round(p.headLeanY || 0)) : 0;
+      g.save();
+      if (patting) g.translate(lx, ly);
+      // short messy silver bob behind her body, widening around the cheeks
+      // and ending in pale-blue dipped tips
+      const back = [
+        [10, 27], [8, 29], [6, 31], [5, 32], [4, 33], [4, 33], [4, 33],
+        [4, 33], [4, 33], [4, 33], [5, 32], [5, 32], [6, 31], [6, 31],
+        [7, 30], [8, 29], [9, 28],
+      ];
+      shape(g, back, 10, GM.hairDk, GM.out, { noTop: true });
+      rect(g, 4, 24, 3, 1, GM.tip); rect(g, 4, 25, 3, 1, GM.tip); rect(g, 5, 26, 3, 1, GM.tip); rect(g, 6, 27, 2, 1, GM.tip);
+      rect(g, 31, 24, 3, 1, GM.tip); rect(g, 31, 25, 3, 1, GM.tip); rect(g, 30, 26, 3, 1, GM.tip); rect(g, 30, 27, 2, 1, GM.tip);
+      rect(g, 5, 18, 1, 4, GM.hair); rect(g, 32, 18, 1, 4, GM.hair);
+      g.save();
+      g.translate(0, (up ? -1 : bob) + (sleepy ? 4 : 0) + hop);
+      if (!sleepy) {
+        geminiLeg(g, 14, liftL);
+        geminiLeg(g, 22, liftR);
+      }
+      geminiDress(g);
+      if (p.armUp === 'both') {
+        // lifted / greeting: both arms up
+        box(g, 11, 29, 2, 6, GM.white, GM.out);
+        box(g, 25, 29, 2, 6, GM.white, GM.out);
+        box(g, 10, 24, 3, 4, GM.skin, GM.out);
+        box(g, 25, 24, 3, 4, GM.skin, GM.out);
+        rect(g, 11, 30, 2, 1, GM.whiteSh); rect(g, 25, 30, 2, 1, GM.whiteSh);
+      } else if (p.armUp === 'wave') {
+        // right arm raised in a little wave while her left hand holds the strap
+        box(g, 24, 30, 2, 4, GM.white, GM.out);
+        box(g, 25 + (p.waveOff || 0), 25, 3, 4, GM.skin, GM.out);
+        rect(g, 24, 31, 2, 1, GM.whiteSh);
+      }
+      // neck + head (drawn last so the head sits on the shoulders)
+      rect(g, 18, 29, 2, 3, GM.skinSh);
+      geminiHead(g, p);
+      g.restore();   // body bob / sleep / held offset
+      g.restore();   // headpat body lean
+      if (patting) {
+        const t = p.headPatT || 0;
+        const bobL = Math.floor((t % 750) / 250);
+        const bobR = Math.floor(((t + 320) % 750) / 250);
+        pixelHeart(g, 5, 11 - bobL, GM.blush);
+        pixelHeart(g, 28, 7 - bobR, GM.blush);
+      }
+      if (sleepy) {
+        const zc = (p.zz || 0) === 2 ? GM.star : GM.white;
+        zGlyph(g, 28, 5, zc, GM.out);
+        if ((p.zz || 0) >= 1) zGlyph(g, 32, 0, GM.white, GM.out);
+      }
+      g.restore();   // flip
+      if (annoyT >= 0) drawMischiefOverlay(g, annoyT, GM.out, GM.gold);
+      if (greetT >= 0) drawGreetOverlay(g, greetT, GM.gold, '#a9d4ff');
+    }
+
     /* ---- Moe's spawnable inflatable paddling pool (v1.15.0) ---- */
     const POOL = {
       out: '#3a2a44', ring: '#ff9db3', ringLt: '#fff4f8',
@@ -3995,6 +4435,7 @@
     function draw(g, pose) {
       const p = pose || {};
       if (p.character === 'claude') { drawClaude(g, p); return; }
+      if (p.character === 'gemini') { drawGemini(g, p); return; }
       const outfit = p.outfit || 'maid';
       const slv = sleeveColor(outfit);
       const held = !!p.held, fall = !!p.fall;
@@ -4359,14 +4800,104 @@
       night: ['still awake? 🌙 i\'ll keep a page open for you. 🧡', 'the night is quiet. 📖 i\'m here if you need me. 🧡'],
     },
   };
+  /** Gemini's pixel-mode pools (default Deredere): bright, sparkly and helpful. */
+  const GEMINI_LISTS = {
+    idle: [
+      'Gemini is polishing her glasses and thinking up a clever idea… 👓✨',
+      'Gemini is reorganising her star charts… 🌌',
+      'Gemini is solving a little puzzle in her head… 🧩',
+      'Gemini is doodling constellations in the margin… ✨',
+      'Gemini hopes you\'re drinking enough water! 💧',
+    ],
+    pixelIdle: [
+      'just taking a little stroll between ideas~ ✨',
+      'pixel Gemini reporting for duty! 👓',
+      'don\'t mind me… just keeping your thoughts company~',
+      () => 'hi hi, ' + S.name + '! ✨',
+      'fun fact: Gemini means twins — like two little stars! ⭐',
+      'tiny Gemini, big sparkle! 💫',
+      'stretch break? (｡•̀ᴗ-)✧',
+      'the floor down here is comfy~',
+      'boop? 👆',
+      'walking, walking, walking… 🚶',
+      'remember to drink some water! 💧',
+      'you\'re doing great today, you know that? ✨',
+      'hehe ✨',
+      'if you need me, just drag me back up! 🖐',
+      '✨ pixel sparkle ✨',
+      'one small step for Gemini~ ⭐',
+    ],
+    pixelSleep: [
+      'zzz… 💤',
+      'napping with my glasses on~ 💤',
+      'five more minutes… 💤',
+      'dreaming in constellations… 💤',
+      'so sleepy… 💤',
+    ],
+    pixelWake: [
+      'mmh…? i\'m awake! ✨',
+      'huh?! oh… hello! 👓',
+      'yaaay… did you need me? ✨',
+      'mmh… that was a lovely nap~ 💫',
+    ],
+    pixelPickup: [
+      'oh! up we go! 🖐',
+      'careful, don\'t knock my glasses! 👓',
+      'wheee! ✨',
+      'oh my— hello! 💫',
+      'picked up again? hehe ✨',
+    ],
+    pixelHeadpat: [
+      'pat pat~ leaning in! ✨',
+      'oh! right there… 👓',
+      'ehehe~ more headpats please! 🥰',
+      'leaning into the pat~ ⭐',
+      'that\'s my favourite little sparkle! 💫',
+      'mmh~ a headpat between ideas! ✨',
+    ],
+    pixelRead: [
+      'just one more page… ⭐',
+    ],
+    pixelAnnoyOpen: [
+      'hehe~ *tap tap* look at this! ✨',
+      'psst… i opened something for you! ⭐',
+      'look look! i found a page for you! ✨',
+      '*tap tap* pay attention to me~ 💫',
+      'a little surprise, just for you! ✨',
+    ],
+    pixelAnnoyClose: [
+      'hehe~ *tap* oops, did i close that? 😜',
+      '*tap* no more distractions — look at me! ✨',
+      'boop! now your screen is all mine~ 💫',
+      'hehe, i closed it so we can play! ✨',
+    ],
+    pixelPerch: [
+      'a lovely spot to survey the desktop. ✨',
+      'i can see everything from up here! 👓',
+      'standing on the tab bar — how nice. ⭐',
+      'what a nice view above your tabs. 📑',
+      'a bright little perch for a bright little helper. ✨',
+    ],
+    pixelStartup: {
+      morning: ['good morning! ☀️ a fresh day full of bright ideas — hello! ✨', 'morning! 👓 i\'ve got a sparkly plan for today!'],
+      afternoon: ['good afternoon! ✨ i was just solving a little puzzle — hello! ⭐', 'hi hi! 👓 a sunny afternoon is best shared.'],
+      evening: ['good evening! 🌙 i saved you a cozy thought for tonight. ✨', 'evening! ⭐ the stars are coming out — let\'s wind down together.'],
+      night: ['still awake? 🌙 i\'ll keep a little star on for you. ✨', 'the night is quiet. ⭐ i\'m here if you need me.'],
+    },
+  };
   function pixelStartupPool() {
     const part = startupTimePart();
     if (isClaude()) return (CLAUDE_LISTS.pixelStartup && CLAUDE_LISTS.pixelStartup[part]) || [];
+    if (isGemini()) return (GEMINI_LISTS.pixelStartup && GEMINI_LISTS.pixelStartup[part]) || [];
     return PIXEL_STARTUP_PARTS[part] || PIXEL_STARTUP_LINES;
   }
   function allPixelStartupLines() {
     const c = CLAUDE_LISTS.pixelStartup || {};
-    return PIXEL_STARTUP_LINES.concat(c.morning || [], c.afternoon || [], c.evening || [], c.night || []);
+    const g = GEMINI_LISTS.pixelStartup || {};
+    return PIXEL_STARTUP_LINES.concat(
+      c.morning || [], c.afternoon || [], c.evening || [], c.night || [],
+      g.morning || [], g.afternoon || [], g.evening || [], g.night || []
+    );
   }
   const PIXEL_ANNOY_OPEN = [
     'hehe~ *tap tap* look at this! ✨',
@@ -4434,6 +4965,12 @@
   function startPixelLaunchWave(ms) {
     if (!PIX.active) return false;
     const now = performance.now();
+    // a hello wave takes priority over a reading break or a nap
+    stopPixelRead();
+    stopPixelGreet();
+    PIX.sleeping = false;
+    PIX.walking = false;
+    PIX.readAt = Math.max(PIX.readAt || 0, now + 9000);
     PIX.launchWaveStart = now;
     PIX.launchWaveUntil = now + (Number(ms) > 0 ? Number(ms) : 2600);
     return true;
@@ -4515,7 +5052,7 @@
 
   /* ---- spawnable pixel props (v1.15.0): Claude's bookshelf + Moe's pool ---- */
   function isPixelSwimming(now) {
-    if (!PIX.active || isClaude() || !S.pool) return false;
+    if (!PIX.active || !isMoe() || !S.pool) return false;
     if (PIX.held || PIX.falling || PIX.sleeping || PIX.chatOpen || PIX.walking) return false;
     if (PIX.nomUntil && now < PIX.nomUntil) return false;
     if (PIX.annoyUntil && now < PIX.annoyUntil) return false;
@@ -4530,7 +5067,7 @@
     if (!window.desktop) return;
     try {
       if (typeof window.desktop.pixelPropState === 'function') {
-        window.desktop.pixelPropState({ pool: !isClaude() && !!S.pool, bookshelf: isClaude() && !!S.bookshelf });
+        window.desktop.pixelPropState({ pool: isMoe() && !!S.pool, bookshelf: isClaude() && !!S.bookshelf });
       }
       if (typeof window.desktop.pixelShelf === 'function') {
         window.desktop.pixelShelf(isClaude() && !!S.bookshelf);
@@ -4660,7 +5197,8 @@
       const r = cv ? cv.getBoundingClientRect() : null;
       PIX.headPatPoint = r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height * 0.2 } : null;
     }
-    const line = pick(personaList('pat', CLAUDE_LISTS.pixelHeadpat));
+    const patLists = charLists();
+    const line = pick(personaList('pat', patLists ? patLists.pixelHeadpat : CLAUDE_LISTS.pixelHeadpat));
     S.lastAction = Date.now();
     S.idleSince = Date.now();
     addBond(1);
@@ -4675,7 +5213,7 @@
 
   function pixelFeedPlankton() {
     if (!PIX.active) return;
-    if (isClaude()) { pixelHeadpatAt(); return; }
+    if (!isMoe()) { pixelHeadpatAt(); return; }
     wake(false);
     cancelGreeting();
     stopPixelRead();
@@ -4723,7 +5261,7 @@
       return;
     }
     if (act === 'feed') {
-      if (isClaude()) {
+      if (!isMoe()) {
         const pt = PIX.menuPoint;
         pixelHeadpatAt(pt && pt.x, pt && pt.y);
       } else {
@@ -4765,7 +5303,7 @@
       return;
     }
     if (act === 'outfit') {
-      if (isClaude()) return;
+      if (!isMoe()) return;
       stopPixelRead();
       const O = OUTFITS.find((o) => o.id === arg) || OUTFITS[0];
       applyOutfit(O.id, { silent: true });
@@ -4817,13 +5355,13 @@
       return;
     }
     if (act === 'pool') {
-      if (isClaude()) return;
+      if (!isMoe()) return;
       pixelSetPool(!S.pool);
       touch();
       return;
     }
     if (act === 'swim') {
-      if (isClaude() || !S.pool) return;
+      if (!isMoe() || !S.pool) return;
       wake(false);
       PIX.sleeping = false; PIX.nomUntil = 0; PIX.waveUntil = now + 1000;
       pixelSay(pixelPoolLine(), { duration: 2300 });
@@ -4867,8 +5405,9 @@
     S.lastAction = Date.now();
     S.idleSince = Date.now();
     const fallback = action === 'close' ? PIXEL_ANNOY_CLOSE : PIXEL_ANNOY_OPEN;
-    const claudePool = action === 'close' ? CLAUDE_LISTS.pixelAnnoyClose : CLAUDE_LISTS.pixelAnnoyOpen;
-    pixelSay(pick(isClaude() ? claudePool : fallback), { duration: 2400 });
+    const lists = charLists();
+    const charPool = lists ? (action === 'close' ? (lists.pixelAnnoyClose || fallback) : (lists.pixelAnnoyOpen || fallback)) : fallback;
+    pixelSay(pick(charPool), { duration: 2400 });
     // perform the taskbar tap after the cursor graphic has landed on the
     // taskbar and "clicked" (~600 ms into the 1.9 s animation)
     if (window.desktop && typeof window.desktop.pixelMischief === 'function') {
@@ -4913,6 +5452,8 @@
     const sleeping = PIX.sleeping && !held && !falling;
     const walking = PIX.walking && !held && !falling && !sleeping;
     const claude = isClaude();
+    const gemini = isGemini();
+    const moe = isMoe();
     const pulling = claude && !held && !falling && !sleeping && !PIX.chatOpen && !!PIX.pullUntil && now < PIX.pullUntil;
     if (PIX.pullUntil && now >= PIX.pullUntil) { PIX.pullUntil = 0; PIX.pullStart = 0; }
     if (!claude && PIX.pullUntil) { PIX.pullUntil = 0; PIX.pullStart = 0; }
@@ -4932,6 +5473,7 @@
       if (PIX.reading && (PIX.duo || held || falling || sleeping || PIX.chatOpen || now < PIX.headPatUntil || now >= PIX.readUntil)) {
         stopPixelRead();
       } else if (!PIX.reading && !PIX.duo && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking && !pulling && !greetingNow &&
+                 !(PIX.launchWaveUntil && now < PIX.launchWaveUntil) &&
                  now >= PIX.readAt && now >= PIX.talkUntil && now >= PIX.headPatUntil) {
         startPixelRead({ auto: true });
       }
@@ -4946,7 +5488,7 @@
     if (S.mischief) pixelMischiefTick(now);
     // With her pool out, Moe stays put and paddles around in it (main's walker
     // is held so the whole little pool scene stays in one spot on the desktop).
-    if (!claude && S.pool) {
+    if (moe && S.pool) {
       if (now >= (PIX.poolHoldAt || 0)) {
         PIX.poolHoldAt = now + 5000;
         if (!PIX.chatOpen && window.desktop && typeof window.desktop.pixelHold === 'function') {
@@ -4954,10 +5496,10 @@
         }
       }
     }
-    const swimming = !claude && S.pool && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking && !greeting &&
+    const swimming = moe && S.pool && !held && !falling && !sleeping && !PIX.chatOpen && !PIX.walking && !greeting &&
       !(PIX.nomUntil && now < PIX.nomUntil) && !annoying && !(PIX.headPatUntil && now < PIX.headPatUntil);
-    const hanging = !claude && held && PIX.hang && !falling;
-    const tailHanging = !claude && held && PIX.tailHang && !falling;
+    const hanging = moe && held && PIX.hang && !falling;
+    const tailHanging = moe && held && PIX.tailHang && !falling;
     const dangling = hanging || tailHanging;
     const up = held || falling;
     const pickedUp = up;
@@ -4976,9 +5518,9 @@
     PIX.lookDown = pickedUp;
     PIX.gazeH = gazeH;
     PIX.tailSway = tailHanging ? Math.round(Math.sin(t / 270) * 3.4) : 0;
-    PIX.outfit = claude ? 'claude' : (S.outfit || 'maid');
-    const nomming = now < PIX.nomUntil;
-    const patting = claude && !held && !falling && !sleeping && now < PIX.headPatUntil;
+    PIX.outfit = claude ? 'claude' : (gemini ? 'gemini' : (S.outfit || 'maid'));
+    const nomming = now < PIX.nomUntil && moe;
+    const patting = !moe && !held && !falling && !sleeping && now < PIX.headPatUntil;
     let headLeanX = 0, headLeanY = 0;
     if (patting) {
       const cv = el.pixelCanvas;
@@ -5005,8 +5547,8 @@
     const needRows = tailHanging ? PIXEL_ART.H + TAIL_HANG_EXTRA : PIXEL_ART.H;
     if (el.pixelCanvas && (el.pixelCanvas.height !== needRows || el.pixelCanvas.width !== PIXEL_ART.W)) sizePixelCanvas(needRows);
     const pose = {
-      character: claude ? 'claude' : 'moe',
-      outfit: claude ? 'claude' : (S.outfit || 'maid'),
+      character: claude ? 'claude' : (gemini ? 'gemini' : 'moe'),
+      outfit: claude ? 'claude' : (gemini ? 'gemini' : (S.outfit || 'maid')),
       personality: S.personality || 'deredere',
       face: (PIX.reactUntil && now < PIX.reactUntil) ? PIX.reactFace : null,
       headPat: patting, headLeanX: PIX.headPatLeanX, headLeanY: PIX.headPatLeanY,
@@ -5015,7 +5557,7 @@
       shelf: claude && !!S.bookshelf && (pulling || !!PIX.atShelf),
       pull: pulling ? Math.max(0, Math.round(now - PIX.pullStart)) : -1,
       book: currentBook(),
-      pool: !claude && !!S.pool,
+      pool: moe && !!S.pool,
       swim: swimming,
       swimT: t,
       annoy: annoying ? Math.round(now - PIX.annoyStart) : -1,
@@ -5281,9 +5823,9 @@
         // the winter beanie and summer sun hat cover her ahoge, so there is
         // nothing to grab up there for those outfits; Claude has neither an
         // ahoge nor a whale tail (she is simply picked up normally)
-        const hasAhoge = !isClaude() && S.outfit !== 'winter' && S.outfit !== 'summer';
+        const hasAhoge = isMoe() && S.outfit !== 'winter' && S.outfit !== 'summer';
         const byAhoge = hasAhoge && ax0 >= 15.5 && ax0 <= 25.5 && ay >= -1 && ay <= 8.5;
-        const byTail = !isClaude() && ay >= 29.5 && ay <= 48 && (
+        const byTail = isMoe() && ay >= 29.5 && ay <= 48 && (
           ay <= 37.5 ? (ax0 >= 30.5 && ax0 <= 38) : (ax0 >= 26 && ax0 <= 36.5)
         );
         grab = byAhoge ? 'ahoge' : (byTail ? 'tail' : '');
@@ -5342,7 +5884,7 @@
       const wasAsleep = press.wasSleeping;
       const clickX = e && Number.isFinite(e.clientX) ? e.clientX : press.cx;
       const clickY = e && Number.isFinite(e.clientY) ? e.clientY : press.cy;
-      const wasHead = isClaude() && !wasDrag && isPixelHeadPoint(clickX, clickY);
+      const wasHead = !isMoe() && !wasDrag && isPixelHeadPoint(clickX, clickY);
       press = null;
       PIX.grab = '';
       PIX.hang = false;
@@ -5417,7 +5959,7 @@
     // is open the whole window is interactive instead (main handles that).
     document.addEventListener('mousemove', (e) => {
       if (!PIX.active || !el.body.classList.contains('pixel')) return;
-      if (PIX.headPatUntil && performance.now() < PIX.headPatUntil && isClaude()) {
+      if (PIX.headPatUntil && performance.now() < PIX.headPatUntil && !isMoe()) {
         PIX.headPatPoint = { x: e.clientX, y: e.clientY };
       }
       if (PIX.held || PIX.falling || PIX.chatOpen) return;
@@ -5830,17 +6372,19 @@
       pixelLaunchWave: () => startPixelLaunchWave(2600),
       pixelStartup: pixelStartupGreeting,
       pixelStartupLines: allPixelStartupLines(),
-      pixelPerchLines: PIXEL_PERCH_LINES.concat(CLAUDE_LISTS.pixelPerch),
+      pixelPerchLines: PIXEL_PERCH_LINES.concat(CLAUDE_LISTS.pixelPerch, GEMINI_LISTS.pixelPerch),
       getLaunchAtStartup: refreshLaunchAtStartup,
       setLaunchAtStartup,
       openPixelChat, closePixelChat, pixelSleepLines: PIXEL_SLEEP_LINES, pixelWakeLines: PIXEL_WAKE_LINES,
       pixelPickupLines: PIXEL_PICKUP_LINES, pixelAhogeLines: PIXEL_AHOGE_LINES, pixelTailLines: PIXEL_TAIL_LINES,
       pixelPlanktonLines: PIXEL_PLANKTON_LINES, pixelMenuAction,
       claudePixelHeadpatLines: CLAUDE_LISTS.pixelHeadpat,
+      geminiPixelHeadpatLines: GEMINI_LISTS.pixelHeadpat,
+      geminiPixelPickupLines: GEMINI_LISTS.pixelPickup,
       claudePixelReadLines: CLAUDE_LISTS.pixelRead,
       pixelAnnoyLines: {
-        open: CLAUDE_LISTS.pixelAnnoyOpen.concat(PIXEL_ANNOY_OPEN),
-        close: CLAUDE_LISTS.pixelAnnoyClose.concat(PIXEL_ANNOY_CLOSE),
+        open: CLAUDE_LISTS.pixelAnnoyOpen.concat(GEMINI_LISTS.pixelAnnoyOpen, PIXEL_ANNOY_OPEN),
+        close: CLAUDE_LISTS.pixelAnnoyClose.concat(GEMINI_LISTS.pixelAnnoyClose, PIXEL_ANNOY_CLOSE),
       },
       pixelMischiefNow,
       getMischief: () => !!S.mischief,
@@ -5865,6 +6409,7 @@
         data: { eyes: el.char.dataset.eyes, mouth: el.char.dataset.mouth, blush: el.char.dataset.blush, brows: el.char.dataset.brows },
       }),
       claudeLines: CLAUDE_PACK,
+      geminiLines: GEMINI_PACK,
       applyCharacter,
       pixelState: () => ({
         active: PIX.active, walking: PIX.walking, dir: PIX.dir, held: PIX.held, falling: PIX.falling,
@@ -5890,7 +6435,7 @@
         pool: !!S.pool,
         swim: isPixelSwimming(performance.now()),
         swimT: isPixelSwimming(performance.now()) ? Math.round(performance.now() - PIX.startedAt) : 0,
-        prop: isClaude() ? (S.bookshelf ? 'bookshelf' : '') : (S.pool ? 'pool' : ''),
+        prop: isClaude() ? (S.bookshelf ? 'bookshelf' : '') : (isMoe() && S.pool ? 'pool' : ''),
         atShelf: !!PIX.atShelf, shelfDraw: !!(isClaude() && S.bookshelf && (PIX.pullUntil && performance.now() < PIX.pullUntil || PIX.atShelf)),
         duo: !!PIX.duo, duoTalking: !!PIX.duoTalking, buddy: IS_BUDDY,
         launchWave: !!(PIX.active && PIX.launchWaveUntil && performance.now() < PIX.launchWaveUntil && !PIX.held && !PIX.falling),

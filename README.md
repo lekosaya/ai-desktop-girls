@@ -2,7 +2,7 @@
 
 # DeepSeek Moe 🐋
 
-**A cute chibi anime companion who lives on your Windows desktop — now with two companions: Moe and Claude.**
+**A cute chibi anime companion who lives on your Windows desktop — now with three companions: Moe, Claude and Gemini.**
 
 Moe is a desktop companion app (Electron, bundled into a self-contained portable exe): a tiny
 blue-haired whale girl in a maid outfit (complete with whale-fin ears and a swishing whale tail)
@@ -17,7 +17,7 @@ talk through whichever companion is active using your own API key.
 
 **[Download the latest release](https://github.com/lekosaya/ai-desktop-girls/releases/latest)** —
 no installer, no admin rights and no dependencies to install. Grab
-`DeepSeek-Moe-v1.17.0-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
+`DeepSeek-Moe-v1.18.0-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
 double-click **`DeepSeek Moe.exe`**.
 
 1. Windows may show *"Windows protected your PC"* the first time because the app isn't code-signed —
@@ -92,6 +92,16 @@ and there is a new **Launch at startup** setting (Settings → *Launch at startu
 that starts the app in pixel mode when you sign in to Windows; on a startup launch she plays a
 special hop-and-wave **greeting animation** with a time-of-day line (and hearts and sparkles). It
 is off by default, and the portable folder needs to stay where it is so Windows can find it.
+**v1.18.0:** meet **Gemini**, a third companion! She has a short messy silver-white bob with
+pale-blue tips, a small ahoge, big blue eyes behind thin black round glasses, a blue four-point
+star hair clip, a white long-sleeved collared shirt with a navy-blue ribbon tie, and a blue
+overall pinafore dress with white stripes at the hem and a tiny multicoloured "G" patch on the
+bib. Like Claude, she has her own vector character, voice pack, AI persona, pixel sprite, menu
+and signature look (no outfits, whale tail or plankton — left-click her head for a leaning
+headpat in chat and pixel mode). She can be picked from the Settings Companion cards or the
+pixel right-click Companion submenu, waves hello when pixel mode starts, plays her own startup
+greeting, and can spawn alongside Moe or Claude in pixel duo mode with new pair conversations
+(Moe ↔ Gemini and Claude ↔ Gemini).
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
@@ -114,6 +124,14 @@ is off by default, and the portable folder needs to stay where it is so Windows 
 | Startup greeting — Moe | Startup greeting — Claude | Launch at startup setting |
 | --- | --- | --- |
 | ![Moe startup greeting](docs/screenshot-pixel-greeting.png) | ![Claude startup greeting](docs/screenshot-pixel-claude-greeting.png) | ![Launch at startup setting](docs/screenshot-settings-startup.png) |
+
+| Gemini — full panel | Gemini — pixel pet mode | Gemini — pixel headpat |
+| --- | --- | --- |
+| ![Gemini — full panel](docs/screenshot-character-gemini.png) | ![Gemini — pixel pet](docs/screenshot-pixel-gemini.png) | ![Gemini — pixel headpat](docs/screenshot-pixel-gemini-headpat.png) |
+
+| Gemini startup greeting | Moe and Gemini chatting in pixel mode |
+| --- | --- |
+| ![Gemini startup greeting](docs/screenshot-pixel-gemini-greeting.png) | ![Moe and Gemini duo pixel chat](docs/screenshot-pixel-duo-gemini.png) |
 
 | Floating on your desktop | Midnight theme | Pixel pet (walks the bottom of your desktop) |
 | --- | --- | --- |
@@ -163,14 +181,14 @@ whale icon in the system tray.
 
 | | |
 | --- | --- |
-| 🧡 **Two companions** — in **Settings → Companion** (or the pixel pet's right-click **Companion** submenu) choose **🐋 DeepSeek Moe** (blue-haired whale maid with fin ears, ahoge and a swishing whale tail) or **🧡 Claude** (sunset-orange wavy hair with centre-parted bangs, amber eyes, a cream & orange ruffled Victorian-style dress with corset lacing, a black collar ribbon with orange asterisk brooch, a big black hair bow with a 12-petal orange asterisk flower, golden beads and tassels, and an orange hardcover book with a cream asterisk emblem). Switching is instant and remembered: it swaps the whole vector character, labels, placeholders, window/tray title, chat voice, AI persona, color theme and pixel sprite. Claude's signature look is fixed, so the Outfit menu is replaced by a note while she is selected (Moe's chosen outfit is kept). Claude has no plankton interaction: the dock's Plankton button is hidden for her and her pixel menu replaces *Feed plankton* with *Headpat her*; left-click her head (chat/panel/compact or pixel) to give her a headpat and watch her lean into your hand. | 💬 **Offline chat** — a hand-written personality with ~20 intents: greetings, jokes, whale facts / bookish facts, compliments, motivation, comfort, time/date, and she remembers your name — all spoken in the active companion's voice and in whichever personality you picked. |
+| 🧡 **Three companions** — in **Settings → Companion** (or the pixel pet's right-click **Companion** submenu) choose **🐋 DeepSeek Moe** (blue-haired whale maid with fin ears, ahoge and a swishing whale tail), **🧡 Claude** (sunset-orange wavy hair with centre-parted bangs, amber eyes, a cream & orange ruffled Victorian-style dress with corset lacing, a black collar ribbon with orange asterisk brooch, a big black hair bow with a 12-petal orange asterisk flower, golden beads and tassels, and an orange hardcover book with a cream asterisk emblem) or **✨ Gemini** (a cheerful silver-haired helper with a short messy white bob and pale-blue tips, a small ahoge, big blue eyes behind thin black round glasses, a blue four-point star hair clip, a white long-sleeved collared shirt with a navy-blue ribbon tie, and a blue overall pinafore dress with white stripes at the hem and a tiny multicoloured "G" patch on the bib). Switching is instant and remembered: it swaps the whole vector character, labels, placeholders, window/tray title, chat voice, AI persona, color theme and pixel sprite. Claude's and Gemini's signature looks are fixed, so the Outfit menu is replaced by a note while they are selected (Moe's chosen outfit is kept). Neither of them has a plankton interaction: the dock's Plankton button is hidden and their pixel menu replaces *Feed plankton* with *Headpat her*; left-click her head (chat/panel/compact or pixel) to give her a headpat and watch her lean into your hand. | 💬 **Offline chat** — a hand-written personality with ~20 intents: greetings, jokes, whale facts / bookish facts, compliments, motivation, comfort, time/date, and she remembers your name — all spoken in the active companion's voice and in whichever personality you picked. |
 | 🐋 **Floating desktop pet** — frameless, transparent, draggable and always-on-top by default. Empty transparent areas are click-through, so she never gets in the way of your desktop. | |
-| 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack, feed her plankton or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. For **Claude**, left-clicking her **head** gives her a headpat instead: her head tilts and leans toward your cursor with happy closed eyes, a blush, floating hearts and a special headpat line (her dock has no Plankton button, and saying "plankton" in chat gets a polite "I'm more of a tea-and-books girl — headpat instead!"). | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
+| 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack, feed her plankton or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. For **Claude** and **Gemini**, left-clicking her **head** gives her a headpat instead: her head tilts and leans toward your cursor with happy closed eyes, a blush, floating hearts and a special headpat line (their docks have no Plankton button, and saying "plankton" in chat gets a polite "headpat instead!" refusal). | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
 | 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
 | 🎭 **Personality menu** — in **Settings → Personality** pick which kind of *dere* Moe is: **Deredere** (the default: sweet, sunny, openly affectionate classic Moe), **Tsundere** (prickly outside, soft inside, "b-baka!"), **Kuudere** (cool, calm, deadpan and quietly caring), **Dandere** (shy, stammering, easily flustered), **Himedere** (a princess who expects praise and headpats) or **Yandere** (sweetly, comically obsessive). Her choice is remembered and switches her voice everywhere: offline chat replies, the dock buttons (pat/hug/boop/snack/plankton/play — for Claude plankton is replaced by headpat), idle murmurs, the greeting, pixel-pet babble/pickup/wake/sleep lines, plankton lines for Moe and headpat lines for Claude, and the AI system prompt when AI chat is on. **She also wears each dere's own resting facial expression and interaction reactions** (Tsundere's fake-annoyed "Hmph" pout with narrowed averted eyes and angled brows — including an annoyed glare when booped and a mega-blushing flustered pout for pats/hugs — Kuudere's cool half-lidded deadpan with no blush, Dandere's worried brows, huge blush and wavy mouth, Himedere's smug half-lidded eyes, arched brow and cat-smirk, Yandere's heart-highlight eyes and fang-y grin) in chat mode, while big emotional reactions (happy, loved, excited, wince, sleep) still show the shared expressions. On the pixel pet the **classic chibi pixel eyes always stay the same**; personality and reactions change her mouth and blush (plus her body motion), and smiling/closing her eyes for a headpat. Switching plays an in-character line so you hear the new voice straight away. | 🚪 **Close prompt** — clicking the ✕ in the title bar (or pressing Alt+F4 / the taskbar close button) asks whether to **leave Moe running in the background** (she hides in the system tray and keeps going) or to **close her completely**, with Cancel / `Esc` to back out. In pixel-pet mode Alt+F4 shows the same choice as a native dialog. |
 | 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks and plankton keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: she says one of her pickup lines when you lift her, her eyes look down and glance around while she's in the air, and when you drop her she floats back down to the bottom. Grab her **by her ahoge** (the loose strand on top of her head) and she instead dangles from it — the ahoge stretches, her body hangs below and sways, her legs dangle — with her own set of ahoge complaints. Grab her **by her whale tail** and she flips upside down instead: her tail is centred above her as the handle — a little longer than her normal tail and clearly visible from the fluke under the cursor down to her feet — and her whole body hangs below it feet-up, swinging from side to side like a pendulum while she protests with a handful of tail lines. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. **Right-click her** for a menu of every pixel interaction: boop her, feed her plankton (Moe: she munches with little teal specks drifting toward her mouth), chat, let her nap or wake her up, pick an outfit or personality, open the full panel, or hide her to the tray. Switch on **Settings → Annoy me for attention 😜** (or tick it in that menu) and she will also occasionally stop, tap the taskbar with a little cursor-click animation and open an app or browser tab — or close the current foreground app/tab — to get your attention (off by default; *Tap the taskbar now 👆* in that menu triggers it immediately). With Claude you can also *Spawn bookshelf 📚* — a little wooden shelf beside her that she reaches up to and pulls new books from (Hegel, Goethe, Woolf, Austen, Kant, Plato…), each with its own cover colour and title line before she sits down to read it. With Moe you can *Spawn pool 🏊* — an inflatable paddling pool she stays in and swims around, with ripples, her tail wagging and a rubber duck (props stay out until put away and are remembered between sessions). Only the sprite itself catches the mouse — the space around her is click-through. When **Claude** is the active companion the pixel pet is drawn as her own orange-haired sprite (amber eyes, cream & orange dress, black bow + orange asterisk flower, hugging her book, with wave poses); her tail/ahoge grabs are disabled since she has neither, so she is simply picked up and set down with her own pickup lines. Her pixel menu swaps *Feed plankton* for *Headpat her*, and **left-clicking her head** (rather than her body) gives her a headpat: her whole body (book, dress, hair and head together) leans toward the cursor, her eyes close happily, she blushes with tiny floating pixel hearts and says a headpat line; double-clicking her head still opens the mini chat, and clicking her body still boops her. There is no plankton eating or nom pose for Claude. |
-| 🧥 **Outfit menu** — in **Settings → Outfit** dress Moe up: **Classic Maid** (the default navy dress, white apron and frilly headdress), **Cozy Winter** (a warm cream duffle jacket with fluffy fur trim and wooden toggles, coral scarf and a big blue pompom beanie that covers her ahoge), **Summer Breeze** (a wide straw sun hat with a sky-blue ribbon and a white & sky-blue sundress — the hat hides her ahoge too) or **Magical Girl** (a pink starry dress with a golden star tiara and wing clips, a big back bow, a pink brooch bow and a star wand that waves with her arm). Switching outfits swaps just her clothes — hair, fin ears, tail and expressions stay — plays an outfit line, is remembered in your local save and is mentioned to the AI chat model. The **pixel pet wears the chosen outfit too** (mini beanie + coat, sun hat + sundress, magical dress + wand); **right-click the pixel pet** to pick her outfit (and personality) right there from the pixel menu. The outfit picker is Moe-only: Claude wears her signature cream & orange dress in every mode. | 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. |
-| ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (the active companion's persona prompt — including the personality you picked — your name and recent chat history go along with them) and shown in her speech bubble. Switching between Moe and Claude swaps the system prompt too, so the model answers as Claude when she is on screen. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
+| 🧥 **Outfit menu** — in **Settings → Outfit** dress Moe up: **Classic Maid** (the default navy dress, white apron and frilly headdress), **Cozy Winter** (a warm cream duffle jacket with fluffy fur trim and wooden toggles, coral scarf and a big blue pompom beanie that covers her ahoge), **Summer Breeze** (a wide straw sun hat with a sky-blue ribbon and a white & sky-blue sundress — the hat hides her ahoge too) or **Magical Girl** (a pink starry dress with a golden star tiara and wing clips, a big back bow, a pink brooch bow and a star wand that waves with her arm). Switching outfits swaps just her clothes — hair, fin ears, tail and expressions stay — plays an outfit line, is remembered in your local save and is mentioned to the AI chat model. The **pixel pet wears the chosen outfit too** (mini beanie + coat, sun hat + sundress, magical dress + wand); **right-click the pixel pet** to pick her outfit (and personality) right there from the pixel menu. The outfit picker is Moe-only: Claude wears her signature cream & orange dress and Gemini her white shirt, blue overall dress, glasses and star clip in every mode. | 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. |
+| ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (the active companion's persona prompt — including the personality you picked — your name and recent chat history go along with them) and shown in her speech bubble. Switching between Moe, Claude and Gemini swaps the system prompt too, so the model answers as the active companion when she is on screen. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
 
 ### Three modes
 
@@ -178,11 +196,11 @@ whale icon in the system tray.
   **💬 Chat** button. This is how she starts.
 * **Full panel** — a 1140 × 780 window with the character stage on the left and chat, quick replies and
   stats on the right. Press `Esc` or the `◀` button to fold back into compact mode.
-* **Pixel pet** — a tiny pixel-art companion (a 144 × 236 transparent window, most of it speech-bubble space; Moe or Claude, whichever is active)
+* **Pixel pet** — a tiny pixel-art companion (a 144 × 236 transparent window, most of it speech-bubble space; Moe, Claude or Gemini, whichever is active)
   who lives on the bottom edge of your desktop, just above the taskbar. She strolls left and right at
   random, pauses, turns around, blinks, wags her big whale tail (which trails behind her as she walks)
   and occasionally stops to say something in her little pixel speech bubble. Click her body for a boop
-  and a line (for Claude, left-click her **head** for a leaning headpat instead, with hearts and
+  and a line (for Claude and Gemini, left-click her **head** for a leaning headpat instead, with hearts and
   happy closed eyes); drag her anywhere — she says one of her pickup lines when you lift her, her eyes look down
   and glance around while she's in the air, and when you drop her, she falls gently back down to the
   bottom of whichever display she landed on. Grab her **by her ahoge** (the loose strand on top of her
@@ -200,7 +218,7 @@ whale icon in the system tray.
   Drag her onto the **top edge of an open window or browser tab** and drop her there to have her
   stand on it: she strolls along the tab, rides along when you move or resize the window, and
   floats back down to the taskbar if you drop her over empty desktop or the window closes. Every
-  time pixel mode starts both companions **wave hello**, and when the app is launched with the
+  time pixel mode starts they **wave hello**, and when the app is launched with the
   **Launch at startup** setting she plays a bigger hop-and-wave greeting with a time-of-day line,
   hearts and sparkles. Turn startup launch on in **Settings → Launch at startup** or from the tray
   menu (it starts the app in pixel mode when you sign in to Windows).
@@ -216,13 +234,13 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | Pat / Hug / Boop | Dock buttons, or click Moe | `P` / `H` / `B` |
 | Snack / Play | Dock buttons | `S` / `G` |
 | Feed plankton (Moe) | Dock button, or say "plankton" / "feed her" in chat | `K` |
-| Headpat (Claude) | Left-click her **head** in panel/compact mode or on the pixel pet, or say "pat" / "headpat" in chat; pixel right-click → *Headpat her* | `P` / `K` |
+| Headpat (Claude, Gemini) | Left-click her **head** in panel/compact mode or on the pixel pet, or say "pat" / "headpat" in chat; pixel right-click → *Headpat her* | `P` / `K` |
 | Read her book (Claude, pixel) | Right-click the pixel pet → *Read her book 📖* / *Stop reading 📖* (she also sits down to read on her own when idle; a click or drag stands her back up) | – |
 | Annoy me for attention (pixel) | Settings → **Annoy me for attention 😜**, or right-click the pixel pet → checkbox / *Tap the taskbar now 👆* | – |
 | Spawn bookshelf (Claude, pixel) | Right-click the pixel pet → *Spawn bookshelf 📚* / *Put bookshelf away 📚*; *Pull a new book 📖* walks her to the shelf and pulls one immediately | – |
 | Spawn pool (Moe, pixel) | Right-click the pixel pet → *Spawn pool 🏊* / *Drain pool 🏊*; *Go for a swim 🏊* makes her splash and say a pool line | – |
-| Pixel duo — invite / send home | Right-click the pixel pet → *Invite Claude to pixel mode 🐾* / *Invite Moe to pixel mode 🐾*, then *Send Claude home 🏠* / *Send Moe home 🏠* to dismiss the guest | – |
-| Pixel duo — chat | Right-click → *Chat with Claude 👋* / *Chat with Moe 👋*; when both are spawned they also chat on their own every ~38–60 s | – |
+| Pixel duo — invite / send home | Right-click the pixel pet → *Invite Claude/Gemini/Moe to pixel mode 🐾*, then *Send Claude/Gemini/Moe home 🏠* to dismiss the guest | – |
+| Pixel duo — chat | Right-click → *Chat with Claude/Gemini/Moe 👋*; when both are spawned they also chat on their own every ~38–60 s | – |
 | Stand on a window (pixel) | Drag the pixel pet onto the top edge / tab of an open window and drop her there; she rides along when it moves and hops down when it closes or you drop her on open desktop | – |
 | Launch at startup (pixel mode) | Settings → **Launch at startup**, or tray menu → *Launch at startup (pixel mode)* | – |
 | Focus timer on/off | Focus button (right-click to change length) | `F` |
@@ -235,18 +253,18 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | Wake her up | Click anywhere | `W` |
 | Hide to tray | `✕` in the title bar → *Leave running in the background* | – |
 | Close completely | `✕` in the title bar → *Close completely*, or tray menu | `Alt+F4` opens the same prompt |
-| Quit | Tray menu → *Quit DeepSeek Moe* / *Quit Claude* | – |
+| Quit | Tray menu → *Quit DeepSeek Moe* / *Quit Claude* / *Quit Gemini* | – |
 | Switch companion | Settings → **Companion**, or right-click the pixel pet → **Companion** | – |
 
 The tray menu also offers *Say something*, *Start a focus session*, *Nap time*, *Always on top*,
 *Compact mode* and *Pixel pet (walks on the desktop)*. Its labels and tooltip follow the active
-companion (DeepSeek Moe or Claude).
+companion (DeepSeek Moe, Claude or Gemini).
 
 ### Things to say to her
 
 `hi moe` · `my name is Alex` · `how are you?` · `tell me a joke` · `tell me something` ·
 `i love you` · `cheer me up` · `i'm tired…` · `i'm sad` · `you're so cute` · `sing` · `dance` ·
-`it's dark in here` → she reacts · `pat` / `headpat` / `hug` / `boop` / `snack` / `play` · `plankton` (Moe feeds; Claude politely declines) ·
+`it's dark in here` → she reacts · `pat` / `headpat` / `hug` / `boop` / `snack` / `play` · `plankton` (Moe feeds; Claude and Gemini politely decline) ·
 `start a focus session` · `stop the focus session` · `take a nap` · `wake up` ·
 `what time is it?` · `what can you do?`
 
@@ -284,7 +302,7 @@ OpenAI-compatible base URL. Free tiers are rate-limited and their model names ch
 
 With AI chat on, ordinary messages in the composer are sent to the configured provider (together with
 your name, her mood and the last ~16 chat messages) and the answer is what the active companion says
-(Moe, or Claude with her own book-loving persona). Things like
+(Moe, or Claude/Gemini with their own personas). Things like
 `start a focus session`, `take a nap`, `pat`, `call me Alex`, the dock buttons, the tray, the timer
 and idle chatter all stay local and keep working without internet. Switching AI **Off** returns her to
 the built-in offline brain.
@@ -322,27 +340,33 @@ dist/                    Build output (git-ignored; created by the build script)
   keyframes drive breathing, swaying, blinking, ear twitches, the tail swish and one-shot motions (`bounce`, `sway`,
   `squish`, `wave`, `nom`, …); JavaScript swaps facial expressions, steers the head/eyes toward the
   cursor and spawns DOM particles (hearts, sparkles, notes, 💤).
-* **Companion characters** – two characters live in the same SVG: Moe (`class="char-moe"` parts:
-  back/front hair, fin ears, whale tail, body/outfits, ahoge, headdress, side bow) and Claude
+* **Companion characters** – three characters live in the same SVG: Moe (`class="char-moe"` parts:
+  back/front hair, fin ears, whale tail, body/outfits, ahoge, headdress, side bow), Claude
   (`class="char-claude"` parts: `#claudeHairBack`, `#claudeBody` with cape, ruffled ivory dress,
   continuous puffed ivory sleeves with orange stripes that hug the bodice edge (no gap at the
   torso) and flow into integrated ruffled wrist-cuff fold lines, corset lacing, black collar bow
   with orange asterisk brooch and the orange hardcover book, and
   `#claudeHairFront` with centre-parted wavy bangs, long side locks and `#claudeHairOrnament` — black
-  ribbon bow, golden beads/tassels and a 12-petal orange asterisk flower). `#char[data-character]`
-  in `styles.css` reveals one character and hides the other; `html[data-character="claude"]` swaps
-  the theme accents (face lines, iris gradient, blush, drop shadow). The shared face, eye and mouth
-  animation rig is reused. In `app.js`, `CHARACTERS` lists the two companions (name, title, emoji,
-  heart, prompt, blurb and whether they support Moe's outfits); `CLAUDE_PACK` and `CLAUDE_LISTS`
-  provide Claude's offline dialogue, and `localizeCharacter()` rewrites any remaining Moe-specific
-  plankton mentions so personality packs, dock lines, AI prompts and pixel lines all speak as
-  Claude (her own `noPlankton` refusal lines are picked verbatim so they can mention plankton).
+  ribbon bow, golden beads/tassels and a 12-petal orange asterisk flower) and Gemini
+  (`class="char-gemini"` parts: `#geminiHairBack`, `#geminiBody` with her white collared shirt,
+  navy ribbon tie, blue overall pinafore bib and skirt with white hem stripes, ruffled white hem,
+  long white sleeves with hands gripping the straps and a multicoloured "G" patch, plus
+  `#geminiHairFront` with wispy silver bangs, pale-blue tips, a small ahoge and `#geminiStarClip` —
+  her blue four-point star — and `#geminiGlasses` with thin black round frames). `#char[data-character]`
+  in `styles.css` reveals the active character and hides the others; `html[data-character="claude"]`
+  and `html[data-character="gemini"]` swap the theme accents (face lines, iris gradient, blush,
+  drop shadow). The shared face, eye and mouth animation rig is reused. In `app.js`, `CHARACTERS`
+  lists the three companions (name, title, emoji, heart, prompt, blurb and whether they support
+  Moe's outfits); `CLAUDE_PACK` / `GEMINI_PACK` and `CLAUDE_LISTS` / `GEMINI_LISTS` provide their
+  offline dialogue, and `localizeCharacter()` rewrites any remaining Moe-specific mentions so
+  personality packs, dock lines, AI prompts and pixel lines all speak as the active companion
+  (their own `noPlankton` refusal lines are picked verbatim so they can mention plankton).
   `applyCharacter(id)` updates `#char`/`html` datasets, the Settings cards, titles, placeholders,
   chat voice and the pixel sprite, persists `character` in `localStorage`, tells the main process
   (`moe:set-character`) so the tray/tooltip/menus follow, and speaks a switch line (in the panel, or
-  as a pixel bubble). `resetAll` / *Reset* returns to Moe. Claude's look is fixed, so
-  `applyOutfit()` is a no-op while she is active and Settings shows a note instead of the outfit
-  cards; Moe's selected outfit is preserved.
+  as a pixel bubble). `resetAll` / *Reset* resets to Moe. Claude's and Gemini's looks are fixed, so
+  `applyOutfit()` is a no-op while either is active and Settings shows a companion-specific note
+  instead of the outfit cards; Moe's selected outfit is preserved.
 * **Pixel Claude** – `PIXEL_ART.draw()` checks `pose.character === 'claude'` and draws
   `drawClaude()` instead: long dark-orange back hair, cream dress with orange trim and ruffled hem,
   amber eyes, curtain bangs with an orange asterisk flower + black ribbon + gold bead, and her
@@ -357,6 +381,21 @@ dist/                    Build output (git-ignored; created by the build script)
   `headPatT`). `pixelState()` reports `headPat`, `headPatLeanX` and `headPatLeanY` (the whole-body
   lean offset).
   `PIXEL.outfit` reports `'claude'` and `pixelState()` includes `character`.
+* **Pixel Gemini** – `PIXEL_ART.draw()` checks `pose.character === 'gemini'` and draws
+  `drawGemini()`: a 38 × 48 pixel sprite with a short messy silver-white bob and pale-blue dipped
+  tips, a small ahoge, big blue eyes behind thin black round glasses, a blue star clip on her
+  bangs, a white spotted collar and shirt, a navy ribbon tie, a blue overall dress with white
+  stripes and a white ruffled hem, a tiny multicoloured "G" pixel patch on the bib, and both hands
+  holding the straps. Like Claude she has no whale tail, fin ears or grabbable ahoge and is picked
+  up normally; her pixel menu offers Boop, Headpat her, Chat, Nap, Annoy, Personality and
+  Companion (no Feed plankton, Outfit, Read, Bookshelf or Pool). Left-clicking her head runs
+  `pixelHeadpatAt` with the same whole-body lean, happy closed eyes, blush, hearts and her
+  `GEMINI_LISTS.pixelHeadpat` lines. `PIXEL.outfit` reports `'gemini'`, and her `GEMINI_LISTS`
+  also provide idle, nap/wake, pickup, perch, mischief and startup greeting pools.
+* **Pixel duo with three companions** – main's `inviteBuddy()` can spawn any other companion as a
+  buddy pixel window (`?buddy=moe|claude|gemini`); `duoTalksFor(pair)` selects the scripted
+  four-line conversations by pair (Moe ↔ Claude, Moe ↔ Gemini, Claude ↔ Gemini), and the primary
+  menu labels *Invite / Chat with / Send … home* follow whichever companion is the active buddy.
   **Sitting & reading (v1.13.0):** when Claude is idle she occasionally sits down on the taskbar
   for a reading break (`PIX.reading`, starting ~11–17 s after entering pixel mode and repeating
   15–27 s after a break ends; a break lasts 11.5–17 s on her own and 14.5 s from the menu): her body lowers 3 px with no standing legs, her long side locks settle
@@ -497,16 +536,17 @@ dist/                    Build output (git-ignored; created by the build script)
     `pixelFrame()` raises one arm (`armUp: 'wave'`, `waveOff` flips every 150 ms so the hand waves
     side to side) for a 2.6 s hello. A startup launch (and `moe:pixel-greet` / `pixelStartupGreeting()`)
     instead runs a 3.4 s greeting: she stops walking/reading/chattering, says a time-of-day line
-    (`PIXEL_STARTUP_PARTS` / `CLAUDE_LISTS.pixelStartup`), both arms alternate raised ('both' while
-    hopping, 'wave' while settling), and `drawGreetOverlay()` sprinkles stars, rising hearts and side
-    rays around her (gold/pink for Moe, gold/blush for Claude). `greetHopAt()` adds a double hop on
+    (`PIXEL_STARTUP_PARTS` / `CLAUDE_LISTS.pixelStartup` / `GEMINI_LISTS.pixelStartup`), both arms
+    alternate raised ('both' while hopping, 'wave' while settling), and `drawGreetOverlay()`
+    sprinkles stars, rising hearts and side rays around her (gold/pink for Moe, gold/blush for
+    Claude, gold/blue for Gemini). `greetHopAt()` adds a double hop on
     the 38 × 48 canvas without changing the hit boxes. `pixelState()` reports `launchWave`,
     `greeting`, `greetT`, `greetState`, `armUp`, `waveOff`, `perched` and `perchTitle`.
 * **Personalities** – `PERSONALITIES` in `app.js` lists the six dere types (id, name, emoji, blurb
-  and the paragraph used for the optional AI chat system prompt). They apply to both companions:
-  for Claude, every pack line is run through `localizeCharacter()`, her deredere pools are
-  `CLAUDE_PACK` / `CLAUDE_LISTS`, and the AI prompt is rewritten to Claude's name, look and book
-  theme. Deredere uses the built-in default
+  and the paragraph used for the optional AI chat system prompt). They apply to all companions:
+  for Claude and Gemini, every pack line is run through `localizeCharacter()`, their deredere
+  pools are `CLAUDE_PACK` / `CLAUDE_LISTS` and `GEMINI_PACK` / `GEMINI_LISTS`, and the AI prompt
+  is rewritten to the active companion's name, look and theme. Deredere uses the built-in default
   line pools (`REPLIES`, `ACTIONS[].lines`, `CMD_LINES`, `IDLE_LINES`, `PIXEL_LINES`); each other type
   has a `PERSONA_PACKS[id]` pack that overrides chat intents, command replies, action lines
   (`pat`/`hug`/`boop`/`snack`/`plankton`/`play`), idle chatter (`idle`) and pixel-pet lines (`pixelIdle`,
@@ -679,17 +719,17 @@ dist/                    Build output (git-ignored; created by the build script)
 * **Pixel right-click menu** – right-clicking the sprite sends `moe:pixel-menu` with her current
   character, outfit, personality, reading flag and the outfit/personality/companion options. Main
   builds a native Electron `Menu` listing every pixel interaction — **Boop her**, **Feed plankton**
-  (Moe) or **Headpat her 🤚** + **Read her book 📖** / **Stop reading 📖** (Claude), **Chat with
-  Moe** / **Chat with Claude** (or Close chat), **Let her nap** / **Wake her up**, the **Annoy me
-  for attention 😜** checkbox (and **Tap the taskbar now 👆**), an **Outfit**
+  (Moe), **Headpat her 🤚** (Claude / Gemini), **Read her book 📖** / **Stop reading 📖**
+  (Claude), **Chat with Moe / Claude / Gemini** (or Close chat), **Let her nap** / **Wake her up**,
+  the **Annoy me for attention 😜** checkbox (and **Tap the taskbar now 👆**), an **Outfit**
   radio submenu (Moe only), a **Personality** radio submenu, a **Companion** radio submenu
-  (🐋 DeepSeek Moe / 🧡 Claude), **Open full panel & chat** and **Hide to tray** — and each click
-  sends a `pixel-action` message back to the renderer's `pixelMenuAction(act, arg)` (boop / feed /
-  headpat / read / chat / sleep / outfit / personality / character), so menu choices behave
-  exactly like the direct gestures. In `--smoke` mode the menu isn't popped up; the self-test
-  inspects the built template and invokes its click handlers (including switching to Claude,
-  exercising her Headpat her and Read her book items, and switching back through the Companion
-  submenu).
+  (🐋 DeepSeek Moe / 🧡 Claude / ✨ Gemini), **Open full panel & chat** and **Hide to tray** — and
+  each click sends a `pixel-action` message back to the renderer's `pixelMenuAction(act, arg)`
+  (boop / feed / headpat / read / chat / sleep / outfit / personality / character), so menu
+  choices behave exactly like the direct gestures. In `--smoke` mode the menu isn't popped up; the
+  self-test inspects the built template and invokes its click handlers (including switching to
+  Claude and Gemini, exercising their Headpat her and Read her book items, and switching back
+  through the Companion submenu).
 * **Main process** – creates a frameless `transparent` `BrowserWindow`, keeps it above other windows
   (toggleable), remembers its position per mode (`window-state.json`), toggles between the pixel /
   compact / full sizes over IPC, and owns the tray icon/menu and the pixel walker/gravity loop. A
@@ -729,19 +769,25 @@ The script:
    renames `electron.exe` to `DeepSeek Moe.exe`;
 4. stamps the exe icon and version info with `rcedit`;
 5. launches the packaged app in self-test mode (`--smoke`): it pats Moe, chats, opens Settings to
-   check the new **Companion** picker (two cards, Moe selected by default; picking Claude swaps the
-   whole SVG character — Moe's hair/body/tail/ahoge hidden, Claude's hair/body shown — updates the
-   brand, title, placeholders and color theme, persists `character`, plays Claude's switch line,
-   answers pats from `CLAUDE_PACK`, hides the outfit cards with her note, hides her Plankton
-   button, builds an AI prompt that starts "You are Claude" and mentions headpats, checks that a
-   hard look right gives `#head` and `#claudeHairBack` the same transform (with the sway animation
-   on the inner group so it can't override it), left-clicks her
+   check the new **Companion** picker (three cards, Moe selected by default; picking Claude swaps
+   the whole SVG character — Moe's hair/body/tail/ahoge hidden, Claude's hair/body shown — updates
+   the brand, title, placeholders and color theme, persists `character`, plays Claude's switch
+   line, answers pats from `CLAUDE_PACK`, hides the outfit cards with her note, hides her
+   Plankton button, builds an AI prompt that starts "You are Claude" and mentions headpats, checks
+   that a hard look right gives `#head` and `#claudeHairBack` the same transform (with the sway
+   animation on the inner group so it can't override it), left-clicks her
    head in the panel (her head leans toward the cursor with translation bounded to ±10/±4 px so
    her chin stays tucked in the collar, happy state, `CLAUDE_PACK.headpat` line,
    bond up, fullness unchanged, and her back hair has the same headpat transform as her head so
-   it leans with her instead of detaching), checks that "plankton" in chat makes her decline without feeding
-   and that saying "headpat" makes her lean, then switches back to Moe and confirms her Plankton
-   button, prompt and cleared headpat state are restored), checks the
+   it leans with her instead of detaching), checks that "plankton" in chat makes her decline
+   without feeding and that saying "headpat" makes her lean; then picks **Gemini** from the cards
+   and repeats the whole check — her hair/body/glasses/star clip shown while Moe's and Claude's
+   layers hide, her iris gradient and face line colour, placeholders/title, `GEMINI_PACK` switch
+   and pat lines, "You are Gemini" prompt mentioning silver hair, overalls, glasses and headpats
+   (no plankton), a Tsundere prompt in Gemini's voice, the same head-track on `#geminiHairBack`
+   and the bounding-box headpat lean with her back hair moving with her head — then switches back
+   to Moe and confirms her Plankton button, prompt, cleared headpat state and hidden Claude/Gemini
+   layers are restored), checks the
    Personality menu (six cards, Deredere selected by default, clicking Tsundere persists
    the choice, plays a switch line, answers a greeting in tsundere voice and changes the AI prompt,
    checks the resting `data-eyes`/`data-mouth`/`data-blush`/`data-brows` face for every personality
@@ -768,7 +814,7 @@ The script:
    tail handle while her body hangs upside down and sways, the window shifts so the fluke stays
    under the cursor, the bubble shows a compact tail line, and everything snaps back to 38 × 48
    after the drop), right-clicks her to check the pixel menu opens with all items, four outfits,
-   six personalities, both companions and the right radio checks, exercises the menu's Feed
+   six personalities, all three companions and the right radio checks, exercises the menu's Feed
    plankton and Outfit items end-to-end (nom + line + bubble + pixel mode still on, outfit
    changes/persists with its line), checks a Tsundere pixel boop reaction (`reactFace` =
    `pout` + `soft` blush, classic eyes unchanged), then uses the Companion submenu to switch the pixel pet to
@@ -779,7 +825,11 @@ The script:
    nom pose, happy blush + hearts drawn, bubble shows one of her pixel headpat lines and bond
    rises),
    opens her menu to check it offers *Headpat her* instead of *Feed plankton* and invokes that item
-   end-to-end, invokes the Claude-only *Read her book 📖* item (her sitting reading pose draws the
+   end-to-end; switches the pixel pet to **Gemini** through the Companion submenu (her silver, blue
+   and dark-glasses pixel palette, `gemini` outfit and `GEMINI_PACK` switch bubble), checks her
+   menu has Headpat her and no Feed/Outfit/Read/Bookshelf/Pool items and all three companions,
+   invokes Headpat her with `GEMINI_LISTS.pixelHeadpat` and then switches back to Claude; invokes
+   the Claude-only *Read her book 📖* item (her sitting reading pose draws the
    open book pages, the canvas animates over time as the page turns, the reading line shows in her
    bubble, the menu flips to *Stop reading 📖*, and a click stands her back up to the *Read her
    book* label) and spawns her bookshelf from the *Spawn bookshelf 📚* menu item (a separate
@@ -800,6 +850,9 @@ The script:
    hidden and she turns toward the speaker, captures `26-pixel-duo-moe.png` /
    `27-pixel-duo-claude.png`, both renderers report `duo: false` afterwards), then clicks *Send
    Claude home* (buddy window closes, primary stays in pixel mode and Moe's character survives),
+   then invites **Gemini** for a second duo check (buddy window shows Gemini's silver/blue sprite
+   and `gemini` outfit, primary menu says *Chat with Gemini* / *Send Gemini home*, all four
+   Moe↔Gemini lines are spoken, and sending her home closes her window),
    naps in place when the nap timer fires and wakes on click with a wake-up
    line, and that double-clicking her opens the mini chat box above her — window grown upward around
    her, input focused, a message sent and answered in the box without leaving pixel mode — and
@@ -807,20 +860,20 @@ The script:
    window** (a synthetic open tab at the top of the screen — she drops onto it, lands with her feet
    on its top edge, walks onto it and stops at both edges, waves hello on landing with a perch line,
    rides along when the tab moves, and falls back to the taskbar when the tab closes), checks the
-   **pixel launch wave and startup greeting** for both Moe and Claude (launch wave arm pose, then a
-   startup greeting with hop/wave poses, a time-of-day line, sparkles and hearts, ending cleanly),
+   **pixel launch wave and startup greeting** for Moe, Claude and Gemini (launch wave arm pose, then
+   a startup greeting with hop/wave poses, a time-of-day line, sparkles and hearts, ending cleanly),
    checks the **Launch at startup** Settings row (on/off segmented control, toast, persisted
    `launchAtStartup`), toggles the night theme,
    checks the Settings AI buttons aren't clipped, exercises the ✕ close prompt (tray vs quit options,
    Cancel / ✕ / Esc, Alt+F4 routing, the background option hiding to the tray and showing again),
-   hides/shows to the tray and verifies all 31 checks, saving captures to `docs/`.
+   hides/shows to the tray and verifies all 35 checks, saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 
 ### Sharing the portable build with a friend
 
 The easiest way to share is the GitHub **Release** (see the **Download & run** section above):
-the `DeepSeek-Moe-v1.17.0-win32-x64.zip` asset can be downloaded directly from the latest
+the `DeepSeek-Moe-v1.18.0-win32-x64.zip` asset can be downloaded directly from the latest
 release page. Or copy the whole `dist\DeepSeek Moe-win32-x64` folder — Windows 10/11 64-bit, no
 installer, no admin rights and no dependencies to install. The friend extracts it anywhere and runs
 `DeepSeek Moe.exe`; `README.txt` next to the exe has the same quick-start notes:
@@ -882,11 +935,14 @@ The icon and all in-app art are edited in `assets/icon.svg` and the inline SVG a
 ## Notes
 
 * Fan-made, non-commercial project. Moe is an original chibi character inspired by the supplied
-  reference illustration (blue hair, whale-fin ears, maid headdress, cyan bow) and Claude is an
+  reference illustration (blue hair, whale-fin ears, maid headdress, cyan bow), Claude is an
   original chibi character inspired by a second supplied reference (sunset-orange wavy hair, amber
-  eyes, cream & orange ruffled dress, black ribbon bow with orange asterisk flower, orange book);
-  the artwork in this repository was drawn from scratch as vectors. “DeepSeek” and its whale mascot
-  belong to their respective owners, as does “Claude” / Anthropic; this app is not affiliated with
-  either.
+  eyes, cream & orange ruffled dress, black ribbon bow with orange asterisk flower, orange book),
+  and Gemini is an original chibi character inspired by a third supplied reference (short messy
+  white-silver bob with pale-blue tips, blue eyes, round black glasses, blue star hair clip, white
+  collared shirt, navy ribbon tie, blue overall dress with white stripes and a small multicoloured
+  "G" patch); the artwork in this repository was drawn from scratch as vectors. “DeepSeek” and its
+  whale mascot belong to their respective owners, as does “Claude” / Anthropic and “Gemini” /
+  Google; this app is not affiliated with any of them.
 * Uses [Electron](https://www.electronjs.org/) (MIT). Electron's license files are included in the
   portable build.

@@ -14,7 +14,7 @@
 <!-- =====================================================================
      DEEPSEEK MOE — vector character (hand-built SVG, no external art)
      ===================================================================== -->
-<svg id="moeSvg" class="moe-svg" viewBox="0 0 420 480" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chibi desktop companion — DeepSeek Moe, a blue-haired whale maid, or Claude, an orange-haired book lover">
+<svg id="moeSvg" class="moe-svg" viewBox="0 0 420 480" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chibi desktop companion — DeepSeek Moe, a blue-haired whale maid, Claude, an orange-haired book lover, or Gemini, a silver-haired girl with glasses and a blue overall dress">
   <defs>
     <!-- ONE shared vertical gradient in view-box space for every front-hair piece,
          so the cap, bangs and side locks are colour-continuous at any height. -->
@@ -125,6 +125,29 @@
       <stop offset="0" stop-color="#f8a35b"/>
       <stop offset="1" stop-color="#e2702c"/>
     </linearGradient>
+    <!-- Gemini (silver-haired companion): white/silver hair with pale-blue tips,
+         bright blue eyes, navy ribbon tie and a blue overall dress -->
+    <linearGradient id="geminiHairGrad" gradientUnits="userSpaceOnUse" x1="0" y1="40" x2="0" y2="360">
+      <stop offset="0" stop-color="#f8fbff"/>
+      <stop offset="0.45" stop-color="#e7effc"/>
+      <stop offset="0.78" stop-color="#cfdcf2"/>
+      <stop offset="1" stop-color="#9bc6f0"/>
+    </linearGradient>
+    <linearGradient id="geminiHairBackGrad" gradientUnits="userSpaceOnUse" x1="0" y1="44" x2="0" y2="384">
+      <stop offset="0" stop-color="#eef4ff"/>
+      <stop offset="0.42" stop-color="#dbe6f8"/>
+      <stop offset="0.76" stop-color="#bdd1ee"/>
+      <stop offset="1" stop-color="#8dbce8"/>
+    </linearGradient>
+    <linearGradient id="geminiIrisGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f3c96"/>
+      <stop offset="0.45" stop-color="#3f86f2"/>
+      <stop offset="1" stop-color="#a8ecff"/>
+    </linearGradient>
+    <linearGradient id="geminiOverallGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a8ad8"/>
+      <stop offset="1" stop-color="#3a63ae"/>
+    </linearGradient>
 
     <!-- ============ shared symbols (reused on the desktop stage) ============ -->
     <g id="sym-whale">
@@ -233,6 +256,46 @@
         <path d="M300 326 C 308 352 310 382 304 414" stroke="#b9541f" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.28"/>
         <path d="M152 416 C 154 436 162 450 176 457" stroke="#b9541f" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.24"/>
         <path d="M268 416 C 266 436 258 450 244 457" stroke="#b9541f" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.24"/>
+        </g>
+      </g>
+
+      <!-- ---------- Gemini: short messy silver bob with pale-blue tips ----------
+           One continuous shoulder-length silhouette that frames her face like
+           the reference: fluffy at the sides, slightly flipped-out ends. -->
+      <g id="geminiHairBack" class="char-gemini">
+        <g class="gemini-hair-sway hair-back">
+          <path d="M210 46
+                   C 152 46 104 98 98 180
+                   C 94 216 78 244 70 278
+                   C 62 310 64 340 80 358
+                   C 92 372 112 376 128 364
+                   C 118 342 120 314 130 286
+                   C 136 306 142 326 146 348
+                   C 158 356 176 358 192 352
+                   L 228 352
+                   C 244 358 262 356 274 348
+                   C 278 326 284 306 290 286
+                   C 300 314 302 342 292 364
+                   C 308 376 328 372 340 358
+                   C 356 340 358 310 350 278
+                   C 342 244 326 216 322 180
+                   C 316 98 268 46 210 46 Z"
+                fill="url(#geminiHairBackGrad)" stroke="#5b6f96" stroke-width="3.8" stroke-linejoin="round"/>
+          <!-- pale-blue dipped tips at the ends of the bob -->
+          <path d="M76 350 C 90 362 108 366 122 358" fill="none" stroke="#8fbde9" stroke-width="9" stroke-linecap="round" opacity="0.9"/>
+          <path d="M344 350 C 330 362 312 366 298 358" fill="none" stroke="#8fbde9" stroke-width="9" stroke-linecap="round" opacity="0.9"/>
+          <path d="M136 322 C 142 334 144 344 146 352" fill="none" stroke="#8fbde9" stroke-width="7" stroke-linecap="round" opacity="0.85"/>
+          <path d="M284 322 C 278 334 276 344 274 352" fill="none" stroke="#8fbde9" stroke-width="7" stroke-linecap="round" opacity="0.85"/>
+          <!-- soft inner sheen -->
+          <path d="M132 244 C 108 284 94 324 98 358 C 103 336 114 310 128 282 Z" fill="#ffffff" opacity="0.55"/>
+          <path d="M288 244 C 312 284 326 324 322 358 C 317 336 306 310 292 282 Z" fill="#ffffff" opacity="0.55"/>
+          <path d="M116 288 C 100 322 96 352 104 372" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.65"/>
+          <path d="M304 288 C 320 322 324 352 316 372" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.65"/>
+          <!-- messy strand hints -->
+          <path d="M124 320 C 116 344 114 362 118 376" stroke="#8ea4c4" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.32"/>
+          <path d="M296 320 C 304 344 306 362 302 376" stroke="#8ea4c4" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.32"/>
+          <path d="M152 334 C 154 346 162 354 174 356" stroke="#8ea4c4" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.28"/>
+          <path d="M268 334 C 266 346 258 354 246 356" stroke="#8ea4c4" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.28"/>
         </g>
       </g>
 
@@ -614,6 +677,90 @@
         <g id="claudeHandR" class="hand">
           <ellipse cx="256" cy="404" rx="14" ry="12" fill="#fff0e4" stroke="#4a2c24" stroke-width="3.2"/>
           <path d="M249 399 C 253 395 260 395 265 398" fill="none" stroke="#ffd6c0" stroke-width="2.2" stroke-linecap="round" opacity="0.75"/>
+        </g>
+      </g>
+
+      <!-- ================= Gemini: signature outfit =================
+           Inspired by her reference: a white long-sleeved collared shirt with a
+           navy-blue ribbon tie, a blue overall pinafore dress with white stripes
+           and a ruffled white hem, a little multicoloured "G" patch on the bib,
+           and both hands holding the overall straps near her chest. -->
+      <g id="geminiBody" class="char-gemini">
+        <!-- long blue overall-dress skirt with white stripes and a ruffled white hem -->
+        <path d="M172 372 L 248 372 C 266 396 292 418 314 440 C 288 462 248 472 210 472 C 172 472 132 462 106 440 C 128 418 154 396 172 372 Z" fill="url(#geminiOverallGrad)" stroke="#2b3a63" stroke-width="3.8" stroke-linejoin="round"/>
+        <path d="M180 392 C 168 414 150 434 132 448" fill="none" stroke="#2f4f93" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+        <path d="M240 392 C 252 414 270 434 288 448" fill="none" stroke="#2f4f93" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+        <path d="M210 388 C 210 414 210 442 210 468" fill="none" stroke="#2f4f93" stroke-width="3" stroke-linecap="round" opacity="0.35"/>
+        <path d="M132 410 C 146 416 160 420 176 422" fill="none" stroke="#7fa4e0" stroke-width="3" stroke-linecap="round" opacity="0.45"/>
+        <!-- white stripes near the hem -->
+        <path d="M116 446 C 154 460 266 460 304 446" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+        <path d="M126 456 C 162 468 258 468 294 456" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" opacity="0.9"/>
+        <!-- white ruffled hem -->
+        <path d="M106 440 C 130 462 172 472 210 472 C 248 472 290 462 314 440 L 317 448 C 290 474 248 484 210 484 C 172 484 130 474 103 448 Z" fill="#ffffff" stroke="#2b3a63" stroke-width="3" stroke-linejoin="round"/>
+
+        <!-- neck (skin backing under the chin keeps the collar closed during a headpat) -->
+        <path d="M180 244 C 192 236 228 236 240 244 C 246 262 244 286 238 300 L 182 300 C 176 286 174 262 180 244 Z" fill="#ffe9dc"/>
+        <path d="M166 294 C 186 284 234 284 254 294 L 256 322 L 164 322 Z" fill="#fdfeff" stroke="#2b3a63" stroke-width="3.6" stroke-linejoin="round"/>
+        <!-- pointed white shirt collar -->
+        <path d="M196 286 L 181 300 L 194 321 L 207 302 Z" fill="#ffffff" stroke="#2b3a63" stroke-width="3.2" stroke-linejoin="round"/>
+        <path d="M224 286 L 239 300 L 226 321 L 213 302 Z" fill="#ffffff" stroke="#2b3a63" stroke-width="3.2" stroke-linejoin="round"/>
+        <path d="M187 301 C 195 309 225 309 233 301" fill="none" stroke="#c9d7ea" stroke-width="2.4" stroke-linecap="round" opacity="0.8"/>
+
+        <!-- blue pinafore bib -->
+        <path d="M180 314 C 198 308 222 308 240 314 L 246 378 L 174 378 Z" fill="url(#geminiOverallGrad)" stroke="#2b3a63" stroke-width="3.8" stroke-linejoin="round"/>
+        <path d="M180 314 C 198 308 222 308 240 314 L 241 324 C 222 318 198 318 179 324 Z" fill="#7fa4e0" opacity="0.65"/>
+        <path d="M182 322 C 194 318 208 317 220 318" fill="none" stroke="#a9c4ec" stroke-width="2.6" stroke-linecap="round" opacity="0.55"/>
+        <!-- overall straps over her shoulders -->
+        <path d="M185 316 L 176 286 L 189 280 L 200 313 Z" fill="#4f7fd0" stroke="#2b3a63" stroke-width="3.4" stroke-linejoin="round"/>
+        <path d="M235 316 L 244 286 L 231 280 L 220 313 Z" fill="#4f7fd0" stroke="#2b3a63" stroke-width="3.4" stroke-linejoin="round"/>
+        <circle cx="193" cy="306" r="4.4" fill="#ffd86b" stroke="#2b3a63" stroke-width="2"/>
+        <circle cx="227" cy="306" r="4.4" fill="#ffd86b" stroke="#2b3a63" stroke-width="2"/>
+
+        <!-- navy-blue ribbon tie over the collar and bib -->
+        <path d="M200 307 C 189 296 173 298 171 308 C 170 319 184 323 200 315 Z" fill="#31579e" stroke="#1c2c55" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M220 307 C 231 296 247 298 249 308 C 250 319 236 323 220 315 Z" fill="#31579e" stroke="#1c2c55" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M201 315 C 197 325 192 334 187 343 L 198 341 L 207 317 Z" fill="#2b4a8c" stroke="#1c2c55" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M219 315 C 224 325 230 332 236 339 L 227 341 L 213 317 Z" fill="#2b4a8c" stroke="#1c2c55" stroke-width="3" stroke-linejoin="round"/>
+        <rect x="201" y="300" width="18" height="16" rx="6" fill="#3a63b0" stroke="#1c2c55" stroke-width="3.2"/>
+        <path d="M206 305 C 208 303 211 303 213 304" fill="none" stroke="#9bb8ea" stroke-width="2.2" stroke-linecap="round" opacity="0.8"/>
+        <path d="M206 322 C 202 329 198 335 194 340" fill="none" stroke="#6f95d8" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>
+
+        <!-- little multicoloured "G" logo patch on the bib -->
+        <g id="geminiGPatch">
+          <rect x="200" y="350" width="20" height="20" rx="5.5" fill="#ffffff" stroke="#2b3a63" stroke-width="2.4"/>
+          <g transform="translate(210 360) scale(0.72)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 -7 A 9 9 0 0 0 -4 -8" stroke="#ea4335" stroke-width="4.4"/>
+            <path d="M-8 -2 A 9 9 0 0 0 -5 7" stroke="#fbbc05" stroke-width="4.4"/>
+            <path d="M-1 9 A 9 9 0 0 0 8 4" stroke="#34a853" stroke-width="4.4"/>
+            <path d="M8 4 A 9 9 0 1 0 7 -6" stroke="#4285f4" stroke-width="4.4"/>
+            <path d="M3 -1 L 8 -1" stroke="#4285f4" stroke-width="4.4"/>
+          </g>
+        </g>
+
+        <!-- long white shirt sleeves bent up so both hands hold the overall
+             straps at the sides of the bib, keeping the tie and G patch visible -->
+        <g id="geminiArmL" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M150 314 C 120 332 102 366 120 396 C 136 422 166 382 176 348" stroke="#2b3a63" stroke-width="42"/>
+          <path d="M150 314 C 120 332 102 366 120 396 C 136 422 166 382 176 348" stroke="#fdfeff" stroke-width="34"/>
+          <path d="M126 338 C 116 358 114 378 124 394" stroke="#d3deee" stroke-width="2.6" opacity="0.85"/>
+          <path d="M108 372 C 114 390 126 402 140 406" stroke="#d3deee" stroke-width="2.4" opacity="0.8"/>
+        </g>
+        <g id="geminiArmR" transform="translate(420 0) scale(-1 1)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M150 314 C 120 332 102 366 120 396 C 136 422 166 382 176 348" stroke="#2b3a63" stroke-width="42"/>
+          <path d="M150 314 C 120 332 102 366 120 396 C 136 422 166 382 176 348" stroke="#fdfeff" stroke-width="34"/>
+          <path d="M126 338 C 116 358 114 378 124 394" stroke="#d3deee" stroke-width="2.6" opacity="0.85"/>
+          <path d="M108 372 C 114 390 126 402 140 406" stroke="#d3deee" stroke-width="2.4" opacity="0.8"/>
+        </g>
+        <!-- buttoned cuffs + hands gripping the straps near her chest -->
+        <g id="geminiHandL" class="hand">
+          <ellipse cx="181" cy="339" rx="15" ry="9" fill="#fdfeff" stroke="#2b3a63" stroke-width="3.2"/>
+          <ellipse cx="186" cy="325" rx="11.5" ry="11.5" fill="#ffe9dc" stroke="#2b3a63" stroke-width="3.2"/>
+          <path d="M180 321 C 183 318 189 318 192 321" fill="none" stroke="#ffd6c6" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+        </g>
+        <g id="geminiHandR" transform="translate(420 0) scale(-1 1)">
+          <ellipse cx="181" cy="339" rx="15" ry="9" fill="#fdfeff" stroke="#2b3a63" stroke-width="3.2"/>
+          <ellipse cx="186" cy="325" rx="11.5" ry="11.5" fill="#ffe9dc" stroke="#2b3a63" stroke-width="3.2"/>
+          <path d="M180 321 C 183 318 189 318 192 321" fill="none" stroke="#ffd6c6" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
         </g>
       </g>
 
@@ -1024,6 +1171,56 @@
             </g>
           </g>
         </g>
+
+        <!-- ---------- Gemini: front hair — messy wispy silver bangs with pale-blue
+             tips, a small ahoge at the top centre and her blue 4-point star clip ---------- -->
+        <g id="geminiHairFront" class="char-gemini">
+          <path d="M138 352
+                   C 112 356 92 340 82 312
+                   C 72 282 76 246 82 214
+                   C 86 186 90 134 110 100
+                   C 132 62 168 44 210 42
+                   C 252 44 288 62 310 100
+                   C 330 134 334 186 338 214
+                   C 344 246 348 282 338 312
+                   C 328 340 308 356 282 352
+                   C 292 326 294 296 284 266
+                   C 278 246 274 226 268 208
+                   C 266 194 262 180 256 168
+                   C 250 182 244 192 236 200
+                   C 234 184 230 168 224 154
+                   C 218 172 210 186 200 198
+                   C 198 180 194 164 188 150
+                   C 182 168 174 184 164 196
+                   C 162 182 160 170 156 160
+                   C 148 180 142 202 140 226
+                   C 136 250 134 274 140 296
+                   C 144 316 148 336 138 352 Z"
+                fill="url(#geminiHairGrad)" stroke="#5b6f96" stroke-width="3.8" stroke-linejoin="round"/>
+          <!-- pale-blue dipped tips on the side locks -->
+          <path d="M138 352 C 148 336 144 316 140 296 C 136 318 130 338 118 350 C 126 358 134 358 138 352 Z" fill="#9bc6f0" opacity="0.9"/>
+          <path d="M282 352 C 272 336 276 316 280 296 C 284 318 290 338 302 350 C 294 358 286 358 282 352 Z" fill="#9bc6f0" opacity="0.9"/>
+          <path d="M90 318 C 96 334 108 348 122 352" fill="none" stroke="#8fbde9" stroke-width="7" stroke-linecap="round" opacity="0.75"/>
+          <path d="M330 318 C 324 334 312 348 298 352" fill="none" stroke="#8fbde9" stroke-width="7" stroke-linecap="round" opacity="0.75"/>
+          <!-- wispy strand hints along the bangs and bob locks -->
+          <path d="M154 118 C 142 148 134 184 132 224 M186 146 C 178 164 170 182 160 196 M226 148 C 234 166 242 182 246 192 M258 156 C 266 176 274 198 278 222" fill="none" stroke="#8ea4c4" stroke-width="2.4" stroke-linecap="round" opacity="0.32"/>
+          <path d="M110 214 C 102 250 102 290 112 322 M310 214 C 318 250 318 290 308 322" fill="none" stroke="#8ea4c4" stroke-width="2.4" stroke-linecap="round" opacity="0.28"/>
+          <!-- soft glossy arcs on the silver crown -->
+          <path d="M154 118 C 170 94 190 78 214 68" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" opacity="0.9"/>
+          <path d="M234 70 C 252 80 268 96 278 118" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.75"/>
+          <path d="M180 104 C 192 92 204 84 218 80" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.9"/>
+          <path d="M108 210 C 102 246 102 284 112 316" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" opacity="0.75"/>
+          <path d="M312 210 C 318 246 318 284 308 316" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" opacity="0.75"/>
+          <!-- small ahoge: one loose strand at the top centre of her head -->
+          <path d="M202 50 C 196 28 208 10 234 2 C 220 16 216 32 220 50 Z" fill="url(#geminiHairGrad)" stroke="#5b6f96" stroke-width="3.4" stroke-linejoin="round"/>
+          <path d="M207 40 C 207 26 213 16 224 9" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+          <!-- blue 4-point star hair clip on the left side of her bangs -->
+          <g id="geminiStarClip" transform="translate(178 148) rotate(-8)">
+            <path d="M0 -28 C 4 -10 10 -4 28 0 C 10 4 4 10 0 28 C -4 10 -10 4 -28 0 C -10 -4 -4 -10 0 -28 Z" fill="#4a86f7" stroke="#1f3f9e" stroke-width="3.4" stroke-linejoin="round"/>
+            <path d="M0 -17 C 2 -8 5 -4 14 -1 C 6 1 2 4 0 12 C -2 5 -5 2 -12 0 C -5 -2 -2 -7 0 -17 Z" fill="#a9d4ff" opacity="0.85"/>
+            <circle cx="-3" cy="-8" r="2.6" fill="#ffffff"/>
+          </g>
+        </g>
         <!-- personality eyebrows (drawn over the bangs, under the headwear) -->
         <g id="brows" aria-hidden="true">
           <g class="brow-set brow-angry">
@@ -1047,7 +1244,20 @@
             <path d="M270 172 C 258 164 243 163 232 168"/>
           </g>
         </g>
+        <!-- ---------- Gemini: thin black round glasses (over the eyes and bangs) ---------- -->
+        <g id="geminiGlasses" class="char-gemini">
+          <g fill="none" stroke="#2a2f45" stroke-width="4.6" stroke-linecap="round">
+            <ellipse cx="164" cy="207" rx="42" ry="40"/>
+            <ellipse cx="256" cy="207" rx="42" ry="40"/>
+            <path d="M205 204 C 208 200 212 200 215 204"/>
+            <path d="M123 200 L 103 191"/>
+            <path d="M297 200 L 317 191"/>
+          </g>
+          <path d="M132 186 C 142 175 157 171 171 172" fill="none" stroke="#9aa8cc" stroke-width="2.6" stroke-linecap="round" opacity="0.6"/>
+          <path d="M224 186 C 234 175 249 171 263 172" fill="none" stroke="#9aa8cc" stroke-width="2.6" stroke-linecap="round" opacity="0.6"/>
+        </g>
       </g>
+    </g>
     </g>
   </g>
 </svg>
@@ -1198,7 +1408,7 @@
     </div>
     <div class="modal-body">
       <div class="setting-row persona-row">
-        <div><strong>Companion</strong><span>Choose which AI girl lives on your desktop — DeepSeek Moe the whale maid, or Claude the orange-haired book lover. Switching is instant and works everywhere (panel, compact, pixel pet and chat).</span></div>
+        <div><strong>Companion</strong><span>Choose which AI girl lives on your desktop — DeepSeek Moe the whale maid, Claude the orange-haired book lover, or Gemini the silver-haired helper with glasses. Switching is instant and works everywhere (panel, compact, pixel pet and chat).</span></div>
       </div>
       <div class="persona-grid char-grid" id="setChar" role="group" aria-label="Companion">
         <button type="button" class="persona-card" data-v="moe" aria-pressed="true">
@@ -1208,6 +1418,10 @@
         <button type="button" class="persona-card" data-v="claude" aria-pressed="false">
           <span class="persona-emoji" aria-hidden="true">🧡</span>
           <span class="persona-text"><strong>Claude</strong><span class="persona-blurb">Warm orange-haired book lover in a cream dress, with a black ribbon, an orange asterisk flower and her orange book.</span></span>
+        </button>
+        <button type="button" class="persona-card" data-v="gemini" aria-pressed="false">
+          <span class="persona-emoji" aria-hidden="true">✨</span>
+          <span class="persona-text"><strong>Gemini</strong><span class="persona-blurb">Cheerful silver-haired helper with blue eyes, round glasses, a blue star hair clip, a navy ribbon tie and a blue overall dress.</span></span>
         </button>
       </div>
       <div class="setting-row">
@@ -1284,7 +1498,7 @@
         </button>
       </div>
       <div class="setting-row" id="claudeOutfitNote" hidden>
-        <div><strong>Outfit</strong><span>Claude wears her signature cream-and-orange dress with the black ribbon, orange asterisk flower and her beloved orange book. (Moe's outfit wardrobe returns when you switch back to her.)</span></div>
+        <div><strong>Outfit</strong><span id="outfitNoteText">Claude wears her signature cream-and-orange dress with the black ribbon, orange asterisk flower and her beloved orange book. (Moe's outfit wardrobe returns when you switch back to her.)</span></div>
       </div>
       <div class="setting-row">
         <div><strong>Always on top</strong><span>Stay above other windows (desktop app)</span></div>
@@ -1366,7 +1580,7 @@
       </div>
     </div>
     <div class="modal-foot">
-      <span class="modal-note" id="modalNote">v1.17.0 · made with 💙 · offline by default — nothing leaves this device</span>
+      <span class="modal-note" id="modalNote">v1.18.0 · made with 💙 · offline by default — nothing leaves this device</span>
       <button class="primary-btn" id="btnSettingsDone">Done</button>
     </div>
   </div>

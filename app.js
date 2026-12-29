@@ -33,7 +33,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.21.0';
+  const APP_VERSION = '1.22.0';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -1325,6 +1325,23 @@
     wakeUp: ['Mmm… Moe\'s awake! 💙'],
     hungry: ['Moe\'s tummy is rumbling… 🍡'],
     switch: ['Ehehe! Still your sweet Moe! 💙'],
+    openApp: [
+      'Opening {target} for you! ✨',
+      'Got it — launching {target}! 💙',
+      'Up it comes! {target} is opening! 🌟',
+    ],
+    openFile: [
+      'Opening {target} for you! 📂',
+      'Here you go — {target} is opening! ✨',
+    ],
+    openFolder: [
+      'Opening your {target} folder! 📂',
+      'Here it is — {target}! ✨',
+    ],
+    openFail: [
+      'Hmm… I couldn\'t find "{target}" to open. 🥺 Try the full path or the app\'s name?',
+      'I looked everywhere, but I couldn\'t find "{target}". Maybe give me the full path? 🐋',
+    ],
   };
 
   /* ---- Claude's voice (default Deredere): her own chat replies, action lines,
@@ -1977,6 +1994,27 @@
       pixelSleep: ['dreaming of you… 💤', 'zzz… you\'re mine in my dreams too… 💗'],
       pixelWake: ['hi hi! you woke me up~ 💗', 'moe\'s up! did you miss me? 💘'],
       pixelPlankton: ['plankton! 🦐 you\'re so thoughtful… 💗', 'moe will eat every tiny one. 🫧'],
+      pixelJealousSpawn: [
+        'oh? you spawned {rival} in too…? 💗 Moe doesn\'t mind. She doesn\'t mind at all. (She minds.)',
+        'two companions now…? hehe. {rival} can stay, but you\'re still Moe\'s, okay? 💘',
+        'welcome, {rival}~ …but don\'t get too comfy next to {name}. Moe saw you first. 💗',
+        '…{rival}? in Moe\'s spot? you\'re lucky Moe is so generous. 💘',
+        'Moe will share you with {rival}… a little. only a little. 💗',
+      ],
+      pixelJealousPickup: [
+        'ehehe… {rival}? you picked {rival} up instead of Moe? 💘',
+        '…why are you holding {rival}? Moe is right here, you know. 💗',
+        'put {rival} down. Moe can be picked up too. just saying. 💘',
+        'oh! so that\'s how it is — {rival} gets carried around all day? 💗',
+        'you\'re holding {rival}… Moe saw that. Moe sees everything. 💘',
+      ],
+      pixelJealousAlone: [
+        'all mine again~ 💘 just you and Moe.',
+        'hehe… {rival} is gone. now it\'s just us. 💗',
+        'finally, some peace and quiet. Moe gets you all to herself. 💘',
+        'bye-bye, {rival}! Moe won\'t miss you~ 💗',
+        'just Moe now~ ♡ don\'t even think about spawning anyone else. 💘',
+      ],
     },
   };
 
@@ -2068,6 +2106,55 @@
     stopFocus: /\b(stop|cancel|end|quit|finish) (the )?(focus|timer|session|pomodoro)\b/i,
   };
 
+  /** Recognise a natural request to open an app / file / folder, like
+      "open notepad", "Moe, can you please open my downloads folder?", or
+      "launch C:/Users/me/notes.txt". Returns { target, verb } or null. */
+  function parseOpenIntent(raw) {
+    let s = String(raw == null ? '' : raw).trim();
+    if (!s) return null;
+    // optional address: "Moe, ..." / "hey Claude ..." / "Gemini:"
+    s = s.replace(/^(?:(?:hey|hi|hello|ok|okay|yo)\s+)?(?:moe|claude|gemini)\s*[,:!\-]?\s+/i, '');
+    // optional politeness chain: "can you please ...", "could you ...",
+    // "i want you to ...", "go ahead and ..."
+    let prev;
+    do {
+      prev = s;
+      s = s.replace(/^(?:(?:please|pls|kindly|can you|could you|would you|will you|can u|could u|would u|will u|i want you to|i'd like you to|i would like you to|go ahead and)\b\s*)+/i, '');
+    } while (s !== prev);
+    s = s.replace(/^(?:hey|hi|hello|ok|okay|yo)\s+/i, '');
+    const m = s.match(/^(open|launch|start|run|bring up|pull up|fire up)\s+(.+)$/i);
+    if (!m) return null;
+    const verb = m[1].toLowerCase();
+    let target = m[2].trim();
+    target = target.replace(/[?!.]+$/g, '').trim();
+    let prev2;
+    do {
+      prev2 = target;
+      target = target.replace(/\s+(?:please|pls|for me|for us|thanks|thank you|right now)$/i, '').trim();
+      target = target.replace(/[?!.]+$/g, '').trim();
+    } while (target !== prev2);
+    while (target.length > 1 && /^(["']).*\1$/.test(target)) target = target.slice(1, -1).trim();
+    if (!target) return null;
+    // "open up about your feelings" is a conversation, not a file request;
+    // "open up claude" on the other hand is just "open claude"
+    if (verb === 'open' && /^up\s+(?:about|to|with)\b/i.test(target)) return null;
+    if (verb === 'open' && /^up\s+\S/i.test(target)) target = target.replace(/^up\s+/i, '').trim();
+    if (!target) return null;
+    // "start a focus session" stays a local focus-timer command
+    if ((verb === 'start' || verb === 'run') && /\b(focus|timer|pomodoro|session)\b/i.test(target)) return null;
+    return { target, verb };
+  }
+  /** Turn an openLocalTarget() result into an in-character chat line. */
+  function openReplyText(intent, result) {
+    if (result && result.ok) {
+      const label = result.label || (intent && intent.target) || 'it';
+      const key = result.kind === 'app' ? 'openApp' : result.kind === 'folder' ? 'openFolder' : 'openFile';
+      return lineFrom(key, { target: label });
+    }
+    const target = (intent && intent.target) || 'that';
+    return lineFrom('openFail', { target });
+  }
+
   /** Decide how Moe responds to a chat message. */
   function brain(raw) {
     const text = raw.trim();
@@ -2075,6 +2162,8 @@
 
     // direct commands for the character (always handled locally — even when
     // DeepSeek AI answers the chat — so timers and reactions really happen)
+    const openReq = parseOpenIntent(text);
+    if (openReq) return { open: openReq, cmd: true };
     if (RX.wake.test(t)) { wake(true); return { text: lineFrom('wake'), cmd: true }; }
     if (RX.sleep.test(t) && !RX.greet.test(t)) {
       fallAsleep(false);
@@ -2155,7 +2244,7 @@
     if (RX.cute.test(t)) return { text: replyFrom('cute'), act: { mood: 'loved', motion: 'wiggle', fx: 'hearts' } };
     if (RX.weather.test(t)) return { text: replyFrom('weather'), act: { mood: 'happy', motion: 'hop', fx: 'notes' } };
     if (RX.laugh.test(t)) return { text: replyFrom('laugh'), act: { mood: 'happy', motion: 'hop', fx: 'sparkles' } };
-    if (RX.help.test(t)) return { text: replyFrom('help'), act: { mood: 'happy', motion: 'hop', fx: 'sparkles' } };
+    if (RX.help.test(t)) return { text: replyFrom('help') + ' You can also ask me to open an app, file or folder — like "open notepad" or "open C:/Users/you/notes.txt".', act: { mood: 'happy', motion: 'hop', fx: 'sparkles' } };
     if (RX.moe.test(t)) return { text: lineFrom('moe'), act: { mood: 'excited', motion: 'bounce', fx: 'hearts' } };
     if (RX.time.test(t)) return { text: lineFrom('time', { time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }), act: { mood: 'happy', motion: 'hop' } };
     if (RX.date.test(t)) return { text: lineFrom('date', { date: new Date().toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }), act: { mood: 'happy', motion: 'hop' } };
@@ -2554,6 +2643,38 @@
     // but the textual answer arrives after a natural "typing" delay.
     const res = brain(text);
     if (!res) { addBond(1, true); return; }
+
+    // open app / file / folder requests: ask the desktop shell to resolve and
+    // open it, then reply with a personality/companion-flavoured line
+    if (res.open) {
+      replyChain = replyChain.then(async () => {
+        const t0 = Date.now();
+        showTyping();
+        sfx.play('click');
+        let out = { ok: false, reason: 'unavailable' };
+        try {
+          if (window.desktop && typeof window.desktop.openTarget === 'function') {
+            out = await window.desktop.openTarget({ query: res.open.target });
+          } else {
+            out = { ok: false, reason: 'desktop-only' };
+          }
+        } catch (e) {
+          out = { ok: false, reason: 'error', error: String(e && e.message || e) };
+        }
+        const done = openReplyText(res.open, out);
+        const wait = Math.max(0, 420 - (Date.now() - t0));
+        if (wait) await new Promise((r) => setTimeout(r, wait));
+        removeTyping();
+        addMessage('moe', done);
+        say(shortBubble(done));
+        sfx.play(out && out.ok ? 'sparkle' : 'pop');
+        playReplyAct(out && out.ok
+          ? { mood: 'happy', motion: 'hop', fx: 'sparkles' }
+          : { mood: 'think', motion: 'wiggle' });
+        addBond(1, true);
+      });
+      return;
+    }
 
     // AI chat answers ordinary messages; local commands (res.cmd) stay local.
     if (!res.cmd && aiActive()) {
@@ -3260,6 +3381,13 @@
     if (cmd === 'pixel-react-app') {
       // main's app watcher saw a foreground app change — react in character
       appReactNow(arg || {}, { source: 'main' });
+      return;
+    }
+    if (cmd === 'pixel-jealous') {
+      // main saw another companion spawned in or the user picking up a
+      // different companion — yandere companions react jealously
+      const a = arg || {};
+      pixelJealousReact(a.reason, a.rival);
       return;
     }
     if (cmd === 'pixel-talk') {
@@ -4151,7 +4279,10 @@
     // uses the classic chibi eyes (blink / look-down / universal headpat eyes);
     // personality & interaction reactions only vary the mouth and blush.
     function pixelMouth(g, kind, col) {
-      if (kind === 'pout') {
+      if (kind === 'frown') {
+        // little upside-down mouth: a clearly upset / jealous face
+        rect(g, 18, 28, 3, 1, col); rect(g, 17, 29, 1, 1, col); rect(g, 21, 29, 1, 1, col);
+      } else if (kind === 'pout') {
         rect(g, 18, 29, 3, 1, col); rect(g, 17, 28, 1, 1, col); rect(g, 21, 28, 1, 1, col);
       } else if (kind === 'neutral') {
         rect(g, 19, 28, 2, 1, col);
@@ -5291,7 +5422,7 @@
     pullUntil: 0, pullStart: 0, pullAt: 0, pullBook: 0,
     poolHoldAt: 0,
     lookUntil: 0, lookStart: 0, lookAt: 0, atTelescope: false,
-    lastAppReact: null,
+    lastAppReact: null, lastJealous: null,
     reactUntil: 0, reactFace: null,
     atShelf: false, duo: false, duoTalking: false,
     hover: false, sayTimer: 0, bubbleTimer: 0, lastLine: -1, lastClickAt: 0, clickTimer: 0,
@@ -5656,6 +5787,62 @@
       ok: true, line, companion, key, category: rec.category, personality: pers,
       app: label, own: rec.own, rival: rec.rival, followup: rec.followup,
     };
+  }
+
+  function jealousPoolKey(reason) {
+    const r = String(reason || '');
+    return r === 'pickup' ? 'pixelJealousPickup'
+      : (r === 'despawn' || r === 'alone') ? 'pixelJealousAlone'
+      : 'pixelJealousSpawn';
+  }
+  /** Yandere companions get jealous when another companion is spawned in, or
+      when the user picks up a different companion, and happy when the other
+      companion is despawned so she has the user to herself. Non-yandere
+      companions ignore it. Returns a report so the self-test can inspect it. */
+  function pixelJealousReact(reason, rival) {
+    const pers = S.personality || 'deredere';
+    if (pers !== 'yandere') return { ok: false, reason: 'not-yandere' };
+    if (!PIX.active) return { ok: false, reason: 'inactive' };
+    if (PIX.held || PIX.falling) return { ok: false, reason: 'held' };
+    if (PIX.chatOpen) return { ok: false, reason: 'chat' };
+    const raw = String(reason || '');
+    const kind = raw === 'pickup' ? 'pickup' : (raw === 'despawn' || raw === 'alone') ? 'alone' : 'spawn';
+    const key = jealousPoolKey(raw);
+    const pool = personaList(key, []);
+    if (!pool || !pool.length) return { ok: false, reason: 'no-line' };
+    const rivalName = String(rival || (kind === 'pickup' || kind === 'alone' ? 'her' : 'another companion')).slice(0, 40);
+    const line = fillVars(pick(pool), { rival: rivalName });
+    const now = performance.now();
+    // snap out of a nap, reading break or other busy animation so she protests
+    wake(false);
+    stopPixelRead();
+    stopPixelGreet();
+    PIX.sleeping = false;
+    PIX.walking = false;
+    PIX.falling = false;
+    PIX.nomUntil = 0;
+    PIX.annoyUntil = 0; PIX.annoyStart = 0;
+    PIX.pullUntil = 0; PIX.pullStart = 0;
+    PIX.lookUntil = 0; PIX.lookStart = 0;
+    PIX.headPatUntil = 0; PIX.headPatLeanX = 0; PIX.headPatLeanY = 0;
+    PIX.launchWaveUntil = 0;
+    PIX.waveUntil = 0;
+    // jealous = upset little frown; when the rival leaves she's beaming again
+    PIX.reactFace = { mouth: kind === 'alone' ? 'cat' : 'frown', blush: 'max' };
+    PIX.reactUntil = now + 3200;
+    hidePixelBubble();
+    pixelSay(line, { duration: 3200 });
+    // hold off ambient idle chatter so the reaction can be read first
+    clearTimeout(PIX.sayTimer);
+    PIX.sayTimer = setTimeout(pixelAmbientSay, 15000 + Math.random() * 8000);
+    if (window.desktop && typeof window.desktop.pixelTouch === 'function') {
+      try { window.desktop.pixelTouch(); } catch (e) { /* ignore */ }
+    }
+    PIX.lastJealous = {
+      reason: kind, rival: rivalName, line,
+      personality: pers, character: S.character || 'moe', at: Date.now(),
+    };
+    return { ok: true, line, reason: kind, rival: rivalName };
   }
 
   function pixelSay(text, opts = {}) {
@@ -6250,29 +6437,27 @@
   function pixelAmbientSay() {
     if (!PIX.active) return;
     clearTimeout(PIX.sayTimer);
+    let next = 13000 + Math.random() * 16000;
     if (PIX.duo) {
-      PIX.sayTimer = setTimeout(pixelAmbientSay, 5000);
-      return;
-    }
-    if (PIX.sleeping) {
+      next = 5000;
+    } else if (PIX.sleeping) {
       if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pick(personaList('pixelSleep', PIXEL_SLEEP_LINES)), { duration: 1900 });
-      PIX.sayTimer = setTimeout(pixelAmbientSay, 8000 + Math.random() * 7000);
-      return;
-    }
-    if (PIX.reading) {
+      next = 8000 + Math.random() * 7000;
+    } else if (PIX.reading) {
       if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pixelReadLine(), { duration: 2200 });
-      PIX.sayTimer = setTimeout(pixelAmbientSay, 8000 + Math.random() * 6000);
-      return;
-    }
-    if (isPixelSwimming(performance.now())) {
+      next = 8000 + Math.random() * 6000;
+    } else if (isPixelSwimming(performance.now())) {
       if (!PIX.held && !PIX.falling && !PIX.chatOpen) {
         pixelSay(Math.random() < 0.6 ? pixelPoolLine() : pickPixelLine(), { duration: 2200 });
       }
-      PIX.sayTimer = setTimeout(pixelAmbientSay, 9000 + Math.random() * 7000);
-      return;
+      next = 9000 + Math.random() * 7000;
+    } else if (!PIX.held && !PIX.falling && !PIX.chatOpen) {
+      pixelSay(pickPixelLine());
     }
-    if (!PIX.held && !PIX.falling && !PIX.chatOpen) pixelSay(pickPixelLine());
-    PIX.sayTimer = setTimeout(pixelAmbientSay, 13000 + Math.random() * 16000);
+    // pixelSay() may already have queued an ambient timer; replace it so only
+    // one chain runs (no stray timers talking over reactions later)
+    clearTimeout(PIX.sayTimer);
+    PIX.sayTimer = setTimeout(pixelAmbientSay, next);
   }
 
   function pixelFrame(now) {
@@ -7199,7 +7384,7 @@
     window.Moe = {
       state: S,
       doAction, say, wake, fallAsleep, startFocus, stopFocus, applyCompact, applyPixel, applyTheme, applySize,
-      aiActive, refreshAi: loadAiConfig, sendUserText,
+      aiActive, refreshAi: loadAiConfig, sendUserText, openIntent: parseOpenIntent,
       aiPickModel: pickAiModel, aiModelGone, aiProviders: () => AI_PROVIDERS,
       aiPrompt: () => aiSystemPrompt(),
       personalities: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, emoji: p.emoji, blurb: p.blurb, face: p.face || null, reactions: p.reactions || null })),
@@ -7242,6 +7427,8 @@
       setAppAwareness: (on) => applyAppAwareness(on),
       appReact: (info) => appReactNow(info || {}, { source: 'api' }),
       appReactLines: (companionId, category, personality) => appLinePool(companionId, category, personality).slice(),
+      pixelJealous: (reason, rival) => pixelJealousReact(reason, rival),
+      pixelJealousLines: (reason, rival) => personaList(jealousPoolKey(reason), []).map((l) => fillVars(l, { rival: rival || '{rival}' })).slice(),
       appReactCategories: () => ['aiOwn', 'aiRival', 'coding', 'game', 'video', 'social'],
       pixelBooks: CLAUDE_BOOKS.map((b) => ({ id: b.id, author: b.author, short: b.short })),
       pixelPoolLines: PIXEL_POOL_SPAWN_LINES.concat(PIXEL_POOL_LINES, PIXEL_POOL_PACK_LINES),
@@ -7294,6 +7481,7 @@
         mischief: !!S.mischief,
         appAwareness: S.appAwareness !== false,
         appReact: PIX.lastAppReact ? Object.assign({}, PIX.lastAppReact) : null,
+        jealous: PIX.lastJealous ? Object.assign({}, PIX.lastJealous) : null,
         shelf: !!S.bookshelf,
         pull: !!(PIX.pullUntil && performance.now() < PIX.pullUntil),
         pullT: (PIX.pullUntil && performance.now() < PIX.pullUntil) ? Math.round(performance.now() - PIX.pullStart) : 0,

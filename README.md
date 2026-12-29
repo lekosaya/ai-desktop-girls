@@ -17,7 +17,7 @@ talk through whichever companion is active using your own API key.
 
 **[Download the latest release](https://github.com/lekosaya/ai-desktop-girls/releases/latest)** —
 no installer, no admin rights and no dependencies to install. Grab
-`DeepSeek-Moe-v1.21.0-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
+`DeepSeek-Moe-v1.22.0-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
 double-click **`DeepSeek Moe.exe`**.
 
 1. Windows may show *"Windows protected your PC"* the first time because the app isn't code-signed —
@@ -142,6 +142,24 @@ sleeping/quietly busy she keeps her reaction for when she wakes up. Each compani
 each companion **remembers her own personality choice separately**, so switching between the three
 restores the dere you last picked for each one.
 
+**v1.22.0:** you can now **ask your companion to
+open a file, folder or app** right from chat (full panel or pixel mini chat), e.g. `open notepad`,
+`can you open my downloads folder?`, `launch the calculator app`, `open Claude`, `open up Spotify`,
+or `open C:/Users/you/notes.txt`. It works offline, with or without AI chat enabled, and resolves
+common app names, **Windows AppsFolder apps** (packaged/Store apps like Claude, Spotify, Paint,
+Settings, Snipping Tool and Terminal via `Get-StartApps` + `shell:AppsFolder`), app execution
+aliases, Start Menu shortcuts, registered exe entries and per-user installs, plus existing
+file/folder paths and standard folders (Desktop, Documents, Downloads, Pictures, Music, Videos,
+Home) locally in the desktop shell — nothing is passed through a shell command line. Success and
+failure both get an in-character reply. **Yandere jealousy:** a companion whose personality is
+set to **Yandere** now gets jealous when you spawn another companion into pixel mode (she protests
+in her speech bubble with an upset little frown + max blush — and a yandere guest reacts to the
+companion already there too) and when you pick up a different companion (the yandere companion
+left on the desktop frowns and protests while the one you grabbed keeps her own pickup lines).
+When you send the other companion home and it's just her again, she cheers up with a happy cat
+smile and a relieved line. Other personalities ignore it. Self-test expanded to **40 checks**
+covering AppsFolder/alias/classic-exe app resolution and yandere jealousy.
+
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
 | Claude — headpat in chat | Claude — pixel pet mode | Claude — pixel headpat |
@@ -224,7 +242,7 @@ whale icon in the system tray.
 
 | | |
 | --- | --- |
-| 🧡 **Three companions** — in **Settings → Companion** (or the pixel pet's right-click **Companion** submenu) choose **🐋 DeepSeek Moe** (blue-haired whale maid with fin ears, ahoge and a swishing whale tail), **🧡 Claude** (sunset-orange wavy hair with centre-parted bangs, amber eyes, a cream & orange ruffled Victorian-style dress with corset lacing, a black collar ribbon with orange asterisk brooch, a big black hair bow with a 12-petal orange asterisk flower, golden beads and tassels, and an orange hardcover book with a cream asterisk emblem) or **✨ Gemini** (a cheerful silver-haired helper with a short messy white bob and pale-blue tips, a small ahoge, big blue eyes behind thin black round glasses, a blue four-point star hair clip, a white long-sleeved collared shirt with a navy-blue ribbon tie, and a blue overall pinafore dress with white stripes at the hem and a tiny multicoloured "G" patch on the bib). Switching is instant and remembered: it swaps the whole vector character, labels, placeholders, window/tray title, chat voice, AI persona, color theme and pixel sprite. Claude's and Gemini's signature looks are fixed, so the Outfit menu is replaced by a note while they are selected (Moe's chosen outfit is kept). Neither of them has a plankton interaction: the dock's Plankton button is hidden and their pixel menu replaces *Feed plankton* with *Headpat her*; left-click her head (chat/panel/compact or pixel) to give her a headpat and watch her lean into your hand. | 💬 **Offline chat** — a hand-written personality with ~20 intents: greetings, jokes, whale facts / bookish facts, compliments, motivation, comfort, time/date, and she remembers your name — all spoken in the active companion's voice and in whichever personality you picked. |
+| 🧡 **Three companions** — in **Settings → Companion** (or the pixel pet's right-click **Companion** submenu) choose **🐋 DeepSeek Moe** (blue-haired whale maid with fin ears, ahoge and a swishing whale tail), **🧡 Claude** (sunset-orange wavy hair with centre-parted bangs, amber eyes, a cream & orange ruffled Victorian-style dress with corset lacing, a black collar ribbon with orange asterisk brooch, a big black hair bow with a 12-petal orange asterisk flower, golden beads and tassels, and an orange hardcover book with a cream asterisk emblem) or **✨ Gemini** (a cheerful silver-haired helper with a short messy white bob and pale-blue tips, a small ahoge, big blue eyes behind thin black round glasses, a blue four-point star hair clip, a white long-sleeved collared shirt with a navy-blue ribbon tie, and a blue overall pinafore dress with white stripes at the hem and a tiny multicoloured "G" patch on the bib). Switching is instant and remembered: it swaps the whole vector character, labels, placeholders, window/tray title, chat voice, AI persona, color theme and pixel sprite. Claude's and Gemini's signature looks are fixed, so the Outfit menu is replaced by a note while they are selected (Moe's chosen outfit is kept). Neither of them has a plankton interaction: the dock's Plankton button is hidden and their pixel menu replaces *Feed plankton* with *Headpat her*; left-click her head (chat/panel/compact or pixel) to give her a headpat and watch her lean into your hand. | 💬 **Offline chat** — a hand-written personality with ~20 intents: greetings, jokes, whale facts / bookish facts, compliments, motivation, comfort, time/date, and she remembers your name — all spoken in the active companion's voice and in whichever personality you picked. You can also ask her to **open an app, file or folder** (`open notepad`, `open my downloads folder`, `open C:/Users/you/notes.txt`) and she opens it locally for you. |
 | 🐋 **Floating desktop pet** — frameless, transparent, draggable and always-on-top by default. Empty transparent areas are click-through, so she never gets in the way of your desktop. | |
 | 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack, feed her plankton or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. For **Claude** and **Gemini**, left-clicking her **head** gives her a headpat instead: her head tilts and leans toward your cursor with happy closed eyes, a blush, floating hearts and a special headpat line (their docks have no Plankton button, and saying "plankton" in chat gets a polite "headpat instead!" refusal). | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
 | 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
@@ -286,6 +304,7 @@ You can drag the window by the title bar in full mode, or by grabbing Moe hersel
 | React to what I'm doing (app awareness, pixel) | Settings → **React to what I'm doing 🖥️**, or right-click the pixel pet → checkbox. On by default; comments in character on the foreground app/game/video site (own AI, rival AI, coding, game, YouTube, social). Local only — reads just the foreground process/title, never screenshots or typing | – |
 | Pixel duo — invite / send home | Right-click the pixel pet → *Invite Claude/Gemini/Moe to pixel mode 🐾*, then *Send Claude/Gemini/Moe home 🏠* to dismiss the guest | – |
 | Pixel duo — chat | Right-click → *Chat with Claude/Gemini/Moe 👋*; when both are spawned they also chat on their own every ~38–60 s | – |
+| Yandere jealousy (pixel) | With a companion set to **Yandere**: spawn another companion in, or pick up a different companion — she frowns and gets jealous in her bubble; send the other companion home and she's happy it's just her again | – |
 | Stand on a window (pixel) | Drag the pixel pet onto the top edge / tab of an open window and drop her there; she rides along when it moves and hops down when it closes or you drop her on open desktop | – |
 | Launch at startup (pixel mode) | Settings → **Launch at startup**, or tray menu → *Launch at startup (pixel mode)* | – |
 | Focus timer on/off | Focus button (right-click to change length) | `F` |
@@ -311,7 +330,8 @@ companion (DeepSeek Moe, Claude or Gemini).
 `i love you` · `cheer me up` · `i'm tired…` · `i'm sad` · `you're so cute` · `sing` · `dance` ·
 `it's dark in here` → she reacts · `pat` / `headpat` / `hug` / `boop` / `snack` / `play` · `plankton` (Moe feeds; Claude and Gemini politely decline) ·
 `start a focus session` · `stop the focus session` · `take a nap` · `wake up` ·
-`what time is it?` · `what can you do?`
+`open notepad` · `launch the calculator app` · `can you open my downloads folder?` ·
+`open C:/Users/you/notes.txt` · `what time is it?` · `what can you do?`
 
 She also reacts to the time of day (morning / afternoon / evening / late night), and her mood depends
 on how full and rested she is.
@@ -987,14 +1007,21 @@ The script:
    `launchAtStartup`), toggles the night theme,
    checks the Settings AI buttons aren't clipped, exercises the ✕ close prompt (tray vs quit options,
    Cancel / ✕ / Esc, Alt+F4 routing, the background option hiding to the tray and showing again),
-   hides/shows to the tray and verifies all 37 checks, saving captures to `docs/`.
+   checks the **open file or app** flow (`open notepad` / path / folder / AppsFolder app resolution
+   such as Paint, Settings, Terminal, Claude and Spotify through the desktop bridge and chat replies,
+   with all launches simulated in `--smoke`), checks **yandere jealousy** in pixel mode (a yandere
+   companion protests with a possessive line, bubble, upset frown and max blush when a buddy is
+   spawned in and when that buddy is picked up, beams with a happy cat smile when the buddy is sent
+   home, non-yandere companions ignore it, and a yandere buddy reacts when the primary companion is
+   picked up), hides/shows to the tray and verifies all 40 checks,
+   saving captures to `docs/`.
 
 Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 
 ### Sharing the portable build with a friend
 
 The easiest way to share is the GitHub **Release** (see the **Download & run** section above):
-the `DeepSeek-Moe-v1.21.0-win32-x64.zip` asset can be downloaded directly from the latest
+the `DeepSeek-Moe-v1.22.0-win32-x64.zip` asset can be downloaded directly from the latest
 release page. Or copy the whole `dist\DeepSeek Moe-win32-x64` folder — Windows 10/11 64-bit, no
 installer, no admin rights and no dependencies to install. The friend extracts it anywhere and runs
 `DeepSeek Moe.exe`; `README.txt` next to the exe has the same quick-start notes:

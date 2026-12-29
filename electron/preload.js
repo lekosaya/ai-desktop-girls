@@ -54,6 +54,10 @@ contextBridge.exposeInMainWorld('desktop', {
   getLaunchAtStartup: () => ipcRenderer.invoke('moe:get-launch-startup'),
   setLaunchAtStartup: (on) => ipcRenderer.invoke('moe:set-launch-startup', !!on),
 
+  /** Ask the shell to open a local file/folder or app by name (from chat). */
+  openTarget: (req) => ipcRenderer.invoke('moe:open-target',
+    typeof req === 'string' ? { query: req } : (req && typeof req === 'object' ? req : {})),
+
   /** Hide to the system tray (the app keeps running). */
   hideToTray: () => ipcRenderer.send('moe:hide'),
 

@@ -9,7 +9,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, shell, dia
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { execFile, spawn } = require('child_process');
+const { execFile, execFileSync, spawn } = require('child_process');
 
 const APP_NAME = 'DeepSeek Moe';
 const ROOT = path.join(__dirname, '..');
@@ -124,6 +124,28 @@ function petSend(pet, cmd, arg) {
   w.webContents.send('moe:command', cmd, arg);
 }
 
+// ---- yandere jealousy (v1.22.0)
+// The renderer decides whether it is yandere; main only tells the relevant
+// companion when another one is spawned in (buddy ready) or when the user
+// picks up a different companion (drag-start notifies the other pet).
+function companionLabel(id) {
+  return id === 'claude' ? 'Claude' : (id === 'gemini' ? 'Gemini' : 'Moe');
+}
+function notifyJealousSpawn() {
+  if (!buddyPet || !petActive(buddyPet) || !petActive(primaryPet)) return;
+  if (primaryPet.id === buddyPet.id) return;
+  const at = Date.now();
+  petSend(primaryPet, 'pixel-jealous', { reason: 'spawn', rival: companionLabel(buddyPet.id), at });
+  petSend(buddyPet, 'pixel-jealous', { reason: 'spawn', rival: companionLabel(primaryPet.id), at });
+}
+function notifyJealousPickup(pet) {
+  if (!pet || !petActive(pet)) return;
+  const other = pet === primaryPet ? buddyPet : (pet === buddyPet ? primaryPet : null);
+  if (!other || other === pet || !petActive(other)) return;
+  if (other.id === pet.id) return;
+  petSend(other, 'pixel-jealous', { reason: 'pickup', rival: companionLabel(pet.id), at: Date.now() });
+}
+
 // ---- pixel mischief (opt-in "annoy me for attention")
 // Opening: a random Windows app (Start-menu App Paths), a web page in the
 // default browser, or a small built-in "pay attention to me" page. Closing:
@@ -139,30 +161,660 @@ const MISCHIEF_URLS = [
   'https://www.youtube.com/', 'https://www.wikipedia.org/', 'https://www.google.com/',
   'https://www.reddit.com/', 'https://www.github.com/', 'https://www.spotify.com/',
 ];
-let appExeCache = {};
-function findAppExe(name) {
-  if (appExeCache[name] !== undefined) return appExeCache[name];
+// ---- open files / folders / apps from chat (v1.22.0) ------------------
+// User-requested "open notepad" / "open C:\path\file.txt" commands land here.
+// Resolution is local and conservative: existing paths + shell folders, a
+// curated set of common app aliases, Start Menu shortcuts, and the Windows
+// AppsFolder (Get-StartApps — packaged/Store apps like Claude, Spotify, Paint
+// and Settings have no Start Menu .lnk and only show up there). Nothing is
+// ever passed through a shell command line.
+let openHistory = [];
+let startMenuAppCache = null;
+let appsFolderCache = null;
+let appsFolderLoading = false;
+function pushOpenHistory(rec) {
+  openHistory.push(rec);
+  if (openHistory.length > 40) openHistory.shift();
+}
+function startMenuEntries() {
+  if (startMenuAppCache) return startMenuAppCache;
   const roots = [
-    { dir: process.env.APPDATA ? path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs') : '', maxDepth: 5 },
-    { dir: process.env.ProgramData ? path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs') : '', maxDepth: 5 },
-    { dir: process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps') : '', maxDepth: 3 },
-    { dir: process.env.WINDIR ? path.join(process.env.WINDIR, 'System32') : '', maxDepth: 1 },
-    { dir: process.env.ProgramFiles || '', maxDepth: 3 },
-    { dir: process.env['ProgramFiles(x86)'] || '', maxDepth: 3 },
-  ].filter((r) => r.dir);
-  const wanted = name.toLowerCase();
-  const stack = roots.map((r) => ({ dir: r.dir, depth: 0, maxDepth: r.maxDepth }));
+    process.env.APPDATA ? path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs') : '',
+    process.env.ProgramData ? path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs') : '',
+  ].filter(Boolean);
+  const out = [];
+  const stack = roots.slice();
   let visited = 0;
-  while (stack.length && visited < 4000) {
+  while (stack.length && visited < 2500) {
+    const dir = stack.pop();
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { continue; }
+    for (const ent of entries) {
+      if (++visited > 2500) break;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) stack.push(full);
+      else if (ent.isFile() && /\.(lnk|url)$/i.test(ent.name)) {
+        out.push({ name: ent.name.replace(/\.(lnk|url)$/i, ''), path: full });
+      }
+    }
+  }
+  startMenuAppCache = out;
+  return out;
+}
+function isJunkAppName(name) {
+  const n = String(name || '').trim().toLowerCase();
+  if (!n) return true;
+  if (/\buninstall\b/.test(n)) return true;
+  if (/^(?:read ?me|help|manual|manuals|documentation|online documentation|website|support|support center)$/.test(n)) return true;
+  if (/\b(?:help|read ?me|manual|manuals|documentation|online documentation|website|support center)$/.test(n)) return true;
+  return false;
+}
+const STATIC_APPS_FOLDER = [
+  { name: 'Settings', appId: 'windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel' },
+  { name: 'Calculator', appId: 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App' },
+  { name: 'Paint', appId: 'Microsoft.Paint_8wekyb3d8bbwe!App' },
+  { name: 'Notepad', appId: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' },
+  { name: 'Snipping Tool', appId: 'Microsoft.ScreenSketch_8wekyb3d8bbwe!App' },
+  { name: 'Terminal', appId: 'Microsoft.WindowsTerminal_8wekyb3d8bbwe!App' },
+  { name: 'File Explorer', appId: 'Microsoft.Windows.Explorer' },
+  { name: 'Control Panel', appId: 'Microsoft.Windows.ControlPanel' },
+  { name: 'Microsoft Store', appId: 'Microsoft.WindowsStore_8wekyb3d8bbwe!App' },
+  { name: 'Photos', appId: 'Microsoft.Windows.Photos_8wekyb3d8bbwe!App' },
+];
+const APPS_FOLDER_PS = '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-StartApps | ForEach-Object { [pscustomobject]@{ Name = $_.Name; AppID = $_.AppID } } | ConvertTo-Json -Compress';
+function powershellExe() {
+  return process.env.SystemRoot
+    ? path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    : 'powershell.exe';
+}
+function parseAppsFolderJson(raw) {
+  const out = [];
+  const seen = new Set();
+  const add = (name, appId) => {
+    const n = String(name || '').trim();
+    const id = String(appId || '').trim();
+    if (!n || !id || isJunkAppName(n)) return;
+    if (/^(?:https?|steam|ms-[a-z]+):/i.test(id)) return;       // websites / protocol handlers
+    if (/\.(?:chm|html?|txt|pdf)$/i.test(id)) return;           // help files
+    if (/^[A-Za-z]:[\\/]/.test(id) && !/\.(?:exe|lnk|bat|cmd)$/i.test(id)) return;
+    const key = n.toLowerCase() + '|' + id.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ name: n, appId: id });
+  };
+  try {
+    let parsed = JSON.parse(String(raw || '').replace(/^\uFEFF/, '').trim() || '[]');
+    if (!Array.isArray(parsed)) parsed = parsed ? [parsed] : [];
+    for (const it of parsed) {
+      if (it) add(it.Name, it.AppID);
+    }
+  } catch (e) { /* ignore malformed output */ }
+  return out;
+}
+function mergeAppsFolder(dynamic) {
+  const out = dynamic.slice();
+  const have = new Set(out.map((a) => a.appId.toLowerCase()));
+  for (const s of STATIC_APPS_FOLDER) {
+    if (!have.has(s.appId.toLowerCase())) out.push(s);
+  }
+  return out;
+}
+function appsFolderEntries() {
+  if (appsFolderCache) return appsFolderCache;
+  let dynamic = [];
+  if (process.platform === 'win32') {
+    try {
+      const raw = execFileSync(powershellExe(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', APPS_FOLDER_PS], {
+        encoding: 'utf8', windowsHide: true, timeout: 8000, maxBuffer: 4 * 1024 * 1024,
+      });
+      dynamic = parseAppsFolderJson(raw);
+    } catch (e) { dynamic = []; }
+  }
+  appsFolderCache = mergeAppsFolder(dynamic);
+  return appsFolderCache;
+}
+/** Load Get-StartApps in the background at startup so the first "open Claude"
+    request doesn't wait for PowerShell (~0.8 s); appsFolderEntries() still
+    loads synchronously as a fallback. */
+function prewarmAppsFolder() {
+  if (appsFolderCache || appsFolderLoading || process.platform !== 'win32') return;
+  appsFolderLoading = true;
+  try {
+    execFile(powershellExe(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', APPS_FOLDER_PS], {
+      encoding: 'utf8', windowsHide: true, timeout: 8000, maxBuffer: 4 * 1024 * 1024,
+    }, (err, stdout) => {
+      appsFolderLoading = false;
+      if (appsFolderCache) return;
+      appsFolderCache = mergeAppsFolder(err ? [] : parseAppsFolderJson(stdout));
+    });
+  } catch (e) { appsFolderLoading = false; }
+}
+function appNameScore(name, needle, tokens) {
+  const n = String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!n) return 0;
+  if (n === needle) return 100;
+  if (n.startsWith(needle)) return 85 - Math.min(15, n.length - needle.length);
+  if (n.includes(needle)) return 65;
+  if (tokens.length && tokens.every((t) => n.includes(t))) return 50;
+  if (needle.includes(n) && n.length >= 4 && tokens.every((t) => n.includes(t))) return 55;
+  return 0;
+}
+/** Best app by display name across the Windows AppsFolder (packaged/Store and
+    registered classic apps) and the classic Start Menu shortcuts. */
+function findAppMatch(query) {
+  const needle = String(query || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (needle.length < 2) return null;
+  const tokens = needle.split(' ').filter((t) => t.length > 1);
+  if (!tokens.length) return null;
+  let best = null;
+  const consider = (cand, name) => {
+    if (isJunkAppName(name)) return;
+    const score = appNameScore(name, needle, tokens);
+    if (!score) return;
+    cand.score = score;
+    if (!best || score > best.score ||
+        (score === best.score && cand.rank > best.rank) ||
+        (score === best.score && cand.rank === best.rank && cand.name.length < best.name.length)) {
+      best = cand;
+    }
+  };
+  for (const af of appsFolderEntries()) {
+    const id = af.appId;
+    let rank = 3;
+    if (/^[A-Za-z]:[\\/]/.test(id)) rank = 1;                    // raw exe path entry
+    else if (/^Microsoft\.AutoGenerated\./i.test(id)) rank = 2;
+    else if (/^\{[0-9A-Fa-f-]{36}\}\\/.test(id)) rank = 2;        // classic app under a known folder GUID
+    consider({ name: af.name, via: 'appsfolder', appId: id, rank }, af.name);
+  }
+  for (const sc of startMenuEntries()) {
+    consider({ name: sc.name, via: 'startmenu', path: sc.path, rank: 1 }, sc.name);
+  }
+  return best;
+}
+function findStartMenuMatch(query) {
+  const needle = String(query || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (needle.length < 2) return null;
+  const tokens = needle.split(' ').filter((t) => t.length > 1);
+  if (!tokens.length) return null;
+  let best = null;
+  for (const sc of startMenuEntries()) {
+    if (isJunkAppName(sc.name)) continue;
+    const score = appNameScore(sc.name, needle, tokens);
+    if (!score) continue;
+    if (!best || score > best.score || (score === best.score && sc.name.length < best.name.length)) {
+      best = { name: sc.name, path: sc.path, score };
+    }
+  }
+  return best;
+}
+const OPEN_APP_ALIASES = {
+  'notepad': { label: 'Notepad', exes: ['notepad.exe'] },
+  'notepad++': { label: 'Notepad++', exes: ['notepad++.exe'] },
+  'calculator': { label: 'Calculator', exes: ['calc.exe'] },
+  'calc': { label: 'Calculator', exes: ['calc.exe'] },
+  'paint': { label: 'Paint', apps: ['Paint'] },
+  'microsoft paint': { label: 'Paint', apps: ['Paint'] },
+  'ms paint': { label: 'Paint', apps: ['Paint'] },
+  'mspaint': { label: 'Paint', apps: ['Paint'] },
+  'cmd': { label: 'Command Prompt', exes: ['cmd.exe'] },
+  'command prompt': { label: 'Command Prompt', exes: ['cmd.exe'] },
+  'powershell': { label: 'PowerShell', exes: ['powershell.exe'] },
+  'windows powershell': { label: 'PowerShell', exes: ['powershell.exe'] },
+  'terminal': { label: 'Windows Terminal', exes: ['wt.exe'], apps: ['Terminal', 'Windows Terminal'], fallbackExes: ['cmd.exe'] },
+  'windows terminal': { label: 'Windows Terminal', exes: ['wt.exe'], apps: ['Windows Terminal', 'Terminal'] },
+  'wt': { label: 'Windows Terminal', exes: ['wt.exe'], apps: ['Terminal'] },
+  'explorer': { label: 'File Explorer', exes: ['explorer.exe'] },
+  'file explorer': { label: 'File Explorer', exes: ['explorer.exe'] },
+  'files': { label: 'File Explorer', exes: ['explorer.exe'] },
+  'my files': { label: 'File Explorer', exes: ['explorer.exe'] },
+  'task manager': { label: 'Task Manager', exes: ['taskmgr.exe'] },
+  'taskmgr': { label: 'Task Manager', exes: ['taskmgr.exe'] },
+  'snipping tool': { label: 'Snipping Tool', apps: ['Snipping Tool'] },
+  'snippingtool': { label: 'Snipping Tool', apps: ['Snipping Tool'] },
+  'control panel': { label: 'Control Panel', exes: ['control.exe'], apps: ['Control Panel'] },
+  'control': { label: 'Control Panel', exes: ['control.exe'], apps: ['Control Panel'] },
+  'settings': { label: 'Settings', apps: ['Settings'] },
+  'windows settings': { label: 'Settings', apps: ['Settings'] },
+  'system settings': { label: 'Settings', apps: ['Settings'] },
+  'wordpad': { label: 'WordPad', exes: ['wordpad.exe'] },
+  'browser': { label: 'Browser', exes: ['msedge.exe', 'chrome.exe', 'firefox.exe', 'brave.exe', 'opera.exe'], apps: ['Microsoft Edge'], fallbackLabel: 'Microsoft Edge' },
+  'default browser': { label: 'Browser', exes: ['msedge.exe', 'chrome.exe', 'firefox.exe', 'brave.exe', 'opera.exe'], apps: ['Microsoft Edge'], fallbackLabel: 'Microsoft Edge' },
+  'edge': { label: 'Microsoft Edge', apps: ['Microsoft Edge'] },
+  'microsoft edge': { label: 'Microsoft Edge', apps: ['Microsoft Edge'] },
+  'msedge': { label: 'Microsoft Edge', apps: ['Microsoft Edge'] },
+  'edge browser': { label: 'Microsoft Edge', apps: ['Microsoft Edge'] },
+  'chrome': { label: 'Google Chrome', exes: ['chrome.exe'], apps: ['Google Chrome'] },
+  'google chrome': { label: 'Google Chrome', exes: ['chrome.exe'], apps: ['Google Chrome'] },
+  'chrome browser': { label: 'Google Chrome', exes: ['chrome.exe'], apps: ['Google Chrome'] },
+  'firefox': { label: 'Firefox', exes: ['firefox.exe'], apps: ['Firefox'] },
+  'brave': { label: 'Brave', exes: ['brave.exe'], apps: ['Brave'] },
+  'opera': { label: 'Opera', apps: ['Opera', 'Opera GX Browser'] },
+  'opera gx': { label: 'Opera GX', apps: ['Opera GX Browser', 'Opera GX'] },
+  'opera gx browser': { label: 'Opera GX', apps: ['Opera GX Browser', 'Opera GX'] },
+  'opera browser': { label: 'Opera', apps: ['Opera', 'Opera GX Browser'] },
+  'discord': { label: 'Discord', exes: ['discord.exe'], apps: ['Discord'] },
+  'spotify': { label: 'Spotify', apps: ['Spotify'] },
+  'claude': { label: 'Claude', apps: ['Claude'] },
+  'claude desktop': { label: 'Claude', apps: ['Claude'] },
+  'claude ai': { label: 'Claude', apps: ['Claude'] },
+  'steam': { label: 'Steam', exes: ['steam.exe'], apps: ['Steam'] },
+  'vscode': { label: 'Visual Studio Code', exes: ['code.exe'], apps: ['Visual Studio Code'] },
+  'vs code': { label: 'Visual Studio Code', exes: ['code.exe'], apps: ['Visual Studio Code'] },
+  'visual studio code': { label: 'Visual Studio Code', exes: ['code.exe'], apps: ['Visual Studio Code'] },
+  'code': { label: 'Visual Studio Code', exes: ['code.exe'], apps: ['Visual Studio Code'] },
+  'word': { label: 'Microsoft Word', exes: ['winword.exe'], apps: ['Microsoft Word'] },
+  'microsoft word': { label: 'Microsoft Word', exes: ['winword.exe'], apps: ['Microsoft Word'] },
+  'excel': { label: 'Microsoft Excel', exes: ['excel.exe'], apps: ['Microsoft Excel'] },
+  'microsoft excel': { label: 'Microsoft Excel', exes: ['excel.exe'], apps: ['Microsoft Excel'] },
+  'powerpoint': { label: 'Microsoft PowerPoint', exes: ['powerpnt.exe'], apps: ['Microsoft PowerPoint'] },
+  'microsoft powerpoint': { label: 'Microsoft PowerPoint', exes: ['powerpnt.exe'], apps: ['Microsoft PowerPoint'] },
+};
+function normalizeAppKey(q) {
+  return String(q || '').trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/^(?:the|my|our|a|an)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+(?:app|application|program)$/i, '')
+    .replace(/\.exe$/i, '')
+    .trim().toLowerCase();
+}
+function expandUserPath(q) {
+  let out = String(q || '').trim();
+  if (/^~(?=$|[\\/])/.test(out)) out = os.homedir() + out.slice(1);
+  out = out.replace(/%([^%]+)%/g, (m, k) => {
+    if (process.env[k] !== undefined) return process.env[k];
+    const hit = Object.keys(process.env).find((x) => x.toLowerCase() === k.toLowerCase());
+    return hit ? process.env[hit] : m;
+  });
+  return out;
+}
+function pathOpenTarget(p) {
+  let st;
+  try { st = fs.statSync(p); } catch (e) { return null; }
+  const label = path.basename(p) || p;
+  if (st.isDirectory()) return { kind: 'folder', label, path: p };
+  const ext = path.extname(p).toLowerCase();
+  if (ext === '.exe' || ext === '.com') return { kind: 'app', label, path: p, exe: p };
+  if (ext === '.lnk' || ext === '.bat' || ext === '.cmd' || ext === '.url') return { kind: 'app', label, path: p, via: 'shell' };
+  return { kind: 'file', label, path: p };
+}
+function resolveFolderAlias(q) {
+  let n = String(q || '').trim().replace(/[?!]+$/g, '').replace(/\s+/g, ' ').toLowerCase();
+  n = n.replace(/^(?:the|my|our|a)\s+/, '').replace(/\s+(?:folder|directory)$/, '').trim();
+  const dirs = {
+    home: [os.homedir(), 'Home'],
+    'user folder': [os.homedir(), 'Home'],
+    profile: [os.homedir(), 'Home'],
+    'user profile': [os.homedir(), 'Home'],
+    desktop: [app.getPath('desktop'), 'Desktop'],
+    documents: [app.getPath('documents'), 'Documents'],
+    docs: [app.getPath('documents'), 'Documents'],
+    downloads: [app.getPath('downloads'), 'Downloads'],
+    pictures: [app.getPath('pictures'), 'Pictures'],
+    photos: [app.getPath('pictures'), 'Pictures'],
+    music: [app.getPath('music'), 'Music'],
+    videos: [app.getPath('videos'), 'Videos'],
+    movies: [app.getPath('videos'), 'Videos'],
+    temp: [app.getPath('temp'), 'Temp'],
+  };
+  const hit = dirs[n];
+  if (!hit) return null;
+  if (!fs.existsSync(hit[0])) return { ok: false, reason: 'not-found', query: q };
+  const r = pathOpenTarget(hit[0]);
+  if (r) r.label = hit[1];
+  return r;
+}
+function appMatchTarget(m) {
+  if (!m) return null;
+  if (m.via === 'appsfolder') {
+    const appId = m.appId;
+    if (/^[A-Za-z]:[\\/]/.test(appId)) {
+      const r = pathOpenTarget(appId);
+      if (r) {
+        r.label = m.name;
+        if (r.kind === 'app' && !r.exe && /\.exe$/i.test(appId)) r.exe = appId;
+        return r;
+      }
+    }
+    const gm = appId.match(/^\{([0-9A-Fa-f-]{36})\}\\(.+)$/);
+    if (gm) {
+      const bases = {
+        '6D809377-6AF0-444B-8957-A3773F02200E': process.env.ProgramFiles || '',
+        '7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E': process.env['ProgramFiles(x86)'] || '',
+        'F38BF404-1D43-42F2-9305-67DE0B28FC23': process.env.WINDIR || '',
+      };
+      const base = bases[gm[1].toUpperCase()];
+      if (base) {
+        const p = path.join(base, gm[2].replace(/\\/g, path.sep));
+        const r = pathOpenTarget(p);
+        if (r) {
+          r.label = m.name;
+          if (r.kind === 'app' && !r.exe && /\.exe$/i.test(p)) r.exe = p;
+          return r;
+        }
+      }
+    }
+    return { kind: 'app', label: m.name, path: 'shell:AppsFolder\\' + appId, via: 'appsfolder', appId };
+  }
+  return { kind: 'app', label: m.name, path: m.path, via: 'shell' };
+}
+function resolveAppAlias(q) {
+  const key = normalizeAppKey(q);
+  const alias = OPEN_APP_ALIASES[key];
+  if (!alias) return null;
+  // 1) fast executable lookup in System32 / Windows / WindowsApps
+  for (const exe of (alias.exes || [])) {
+    const found = findQuickExe(exe);
+    if (found) return { kind: 'app', label: alias.label, path: found, exe: found };
+  }
+  // 2) declared app names in AppsFolder / Start Menu (packaged apps like
+  //    Claude, Spotify, Paint, Settings, Opera GX, Edge…)
+  const appNames = (alias.apps || []).slice();
+  if (alias.fallbackLabel) appNames.push(alias.fallbackLabel);
+  let bestHit = null;
+  for (const nm of appNames) {
+    const hit = findAppMatch(nm);
+    if (hit && hit.score >= 85 && (!bestHit || hit.score > bestHit.score)) bestHit = hit;
+  }
+  const m1 = findAppMatch(key);
+  const m2 = alias.label ? findAppMatch(alias.label) : null;
+  const sc = (m1 && m2) ? (m2.score > m1.score ? m2 : m1) : (m1 || m2);
+  if (!bestHit || (sc && sc.score > bestHit.score)) {
+    if (sc && sc.score >= 65) bestHit = sc;
+  }
+  if (bestHit) {
+    const target = appMatchTarget(bestHit);
+    if (target) return target;
+  }
+  // 3) slower exe scan (Program Files / LocalAppData\Programs / Start Menu)
+  for (const exe of (alias.exes || []).concat(alias.fallbackExes || [])) {
+    const found = findAppExe(exe);
+    if (found) return { kind: 'app', label: alias.label, path: found, exe: found };
+  }
+  return { ok: false, reason: 'not-found', query: q };
+}
+function resolveGenericApp(q) {
+  const key = normalizeAppKey(q);
+  if (key.length < 2 || key.length > 80 || /[\\/]/.test(key)) return null;
+  // 1) AppsFolder / Start Menu display-name match
+  const sc = findAppMatch(key);
+  if (sc && sc.score >= 60) {
+    const target = appMatchTarget(sc);
+    if (target) return target;
+  }
+  // 2) executable search fallback for portable / unregistered apps
+  const compact = key.replace(/\s+/g, '');
+  const candidates = [];
+  candidates.push(compact + '.exe');
+  if (key.includes(' ')) {
+    candidates.push(key.replace(/\s+/g, '-') + '.exe');
+    candidates.push(key + '.exe');
+  }
+  for (const exe of candidates) {
+    const found = findQuickExe(exe) || findAppExe(exe);
+    if (found) return { kind: 'app', label: path.basename(found, path.extname(found)), path: found, exe: found };
+  }
+  // 3) loose name search (e.g. "modrinth" → Modrinth App.exe in LocalAppData)
+  const loose = findLooseAppExe(key);
+  if (loose) return { kind: 'app', label: path.basename(loose, path.extname(loose)), path: loose, exe: loose };
+  return null;
+}
+function looksLikeFileQuery(q) {
+  return /\.[a-z0-9]{1,8}$/i.test(String(q || '').trim());
+}
+function findFileInCommonDirs(query) {
+  const raw = String(query || '').trim();
+  const names = [raw];
+  const stripped = raw.replace(/^(?:my|our)\s+/i, '');
+  if (stripped && stripped !== raw) names.push(stripped);
+  const roots = ['desktop', 'documents', 'downloads', 'pictures', 'music', 'videos']
+    .map((k) => { try { return app.getPath(k); } catch (e) { return ''; } })
+    .filter((p) => p && fs.existsSync(p));
+  // direct lookups first (handles paths / filenames sitting in a common folder)
+  for (const base of roots.concat([os.homedir()])) {
+    for (const nm of names) {
+      const direct = path.join(base, nm);
+      try { if (fs.existsSync(direct)) return direct; } catch (e) { /* ignore */ }
+    }
+  }
+  const wanted = names.map((n) => n.toLowerCase());
+  const wantedNoExt = wanted.map((n) => n.replace(/\.[a-z0-9]{1,8}$/, ''));
+  const matches = [];
+  const stack = roots.map((dir) => ({ dir, depth: 0 }));
+  let visited = 0;
+  while (stack.length && visited < 1600) {
     const cur = stack.pop();
     let entries = [];
     try { entries = fs.readdirSync(cur.dir, { withFileTypes: true }); } catch (e) { continue; }
     for (const ent of entries) {
-      if (++visited > 4000) break;
+      if (++visited > 1600) break;
+      const full = path.join(cur.dir, ent.name);
+      if (ent.isDirectory()) {
+        if (cur.depth < 2 && !/^(node_modules|\.git|appdata|windows|program files|program files \(x86\))$/i.test(ent.name)) {
+          stack.push({ dir: full, depth: cur.depth + 1 });
+        }
+        continue;
+      }
+      const nl = ent.name.toLowerCase();
+      const nlNoExt = nl.replace(/\.[a-z0-9]{1,8}$/, '');
+      let hit = wanted.includes(nl);
+      for (let i = 0; !hit && i < wanted.length; i++) {
+        if (wantedNoExt[i].length >= 3 && (nlNoExt === wanted[i] || nlNoExt === wantedNoExt[i])) hit = true;
+      }
+      if (hit) matches.push(full);
+    }
+  }
+  if (!matches.length) return '';
+  if (matches.length === 1) return matches[0];
+  matches.sort((a, b) => {
+    try { return fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs; } catch (e) { return 0; }
+  });
+  return matches[0];
+}
+function resolveOpenTarget(rawQuery, kindHint) {
+  let q = String(rawQuery == null ? '' : rawQuery).trim();
+  while (q.length > 1 && /^(["']).*\1$/.test(q)) q = q.slice(1, -1).trim();
+  if (!q) return { ok: false, reason: 'empty' };
+  let explicit = (kindHint === 'file' || kindHint === 'folder' || kindHint === 'app') ? kindHint : 'auto';
+  const exp = expandUserPath(q);
+  if (path.isAbsolute(exp) || /^[A-Za-z]:[\\/]/.test(exp) || /^\\\\/.test(exp)) {
+    const r = pathOpenTarget(path.resolve(exp));
+    return r || { ok: false, reason: 'not-found', query: q };
+  }
+  const qClean = q.replace(/[?!.]+$/g, '').replace(/\s+/g, ' ').trim();
+  const folder = resolveFolderAlias(qClean);
+  if (folder) return folder;
+  const directAlias = resolveAppAlias(qClean);
+  if (directAlias) return directAlias;
+  let target = qClean;
+  const km = qClean.match(/^(?:(?:the|my|our)\s+)?(file|folder|directory|app|application|program)\s+(.+)$/i);
+  if (km) {
+    const kw = km[1].toLowerCase();
+    target = km[2].trim();
+    while (target.length > 1 && /^(["']).*\1$/.test(target)) target = target.slice(1, -1).trim();
+    if (kw === 'folder' || kw === 'directory') explicit = 'folder';
+    else if (kw === 'file') explicit = 'file';
+    else explicit = 'app';
+  }
+  if (!target) return { ok: false, reason: 'empty' };
+  if (explicit === 'folder') {
+    const fa = resolveFolderAlias(target);
+    if (fa) return fa;
+  }
+  const targetExp = expandUserPath(target);
+  if (path.isAbsolute(targetExp) || /^[A-Za-z]:[\\/]/.test(targetExp) || /^\\\\/.test(targetExp)) {
+    const r = pathOpenTarget(path.resolve(targetExp));
+    return r || { ok: false, reason: 'not-found', query: q };
+  }
+  if (/[\\/]/.test(targetExp)) {
+    for (const base of [process.cwd(), ROOT, os.homedir()]) {
+      const r = pathOpenTarget(path.resolve(base, targetExp));
+      if (r) return r;
+    }
+    return { ok: false, reason: 'not-found', query: q };
+  }
+  if (explicit === 'file' || explicit === 'folder') {
+    const found = findFileInCommonDirs(target);
+    if (found) {
+      const r = pathOpenTarget(found);
+      if (r) return r;
+    }
+    return { ok: false, reason: 'not-found', query: q, wanted: explicit };
+  }
+  if (explicit === 'app') {
+    const a = resolveAppAlias(target) || resolveGenericApp(target);
+    return a || { ok: false, reason: 'not-found', query: q, wanted: 'app' };
+  }
+  const alias = resolveAppAlias(target);
+  if (alias) return alias;
+  if (looksLikeFileQuery(target)) {
+    const found = findFileInCommonDirs(target);
+    if (found) {
+      const r = pathOpenTarget(found);
+      if (r) return r;
+    }
+    return { ok: false, reason: 'not-found', query: q };
+  }
+  const app = resolveGenericApp(target);
+  if (app) return app;
+  const found = findFileInCommonDirs(target);
+  if (found) {
+    const r = pathOpenTarget(found);
+    if (r) return r;
+  }
+  return { ok: false, reason: 'not-found', query: q };
+}
+function openLocalTarget(req) {
+  const query = req && typeof req === 'object' ? String(req.query == null ? '' : req.query) : String(req == null ? '' : req);
+  const hint = req && typeof req === 'object' ? String(req.kind || 'auto') : 'auto';
+  const resolved = resolveOpenTarget(query, hint);
+  if (!resolved || resolved.ok === false) {
+    const fail = Object.assign({ ok: false, kind: 'fail', query }, resolved || { reason: 'not-found' });
+    pushOpenHistory({ ok: false, kind: 'fail', query, reason: fail.reason || 'not-found', at: Date.now() });
+    return fail;
+  }
+  const out = { ok: true, kind: resolved.kind, label: resolved.label || query, path: resolved.path || '' };
+  if (resolved.via) out.via = resolved.via;
+  if (resolved.appId) out.appId = resolved.appId;
+  if (resolved.exe) out.exe = resolved.exe;
+  if (SMOKE) {
+    const rec = Object.assign({}, out, { simulated: true, query, at: Date.now() });
+    pushOpenHistory(rec);
+    return rec;
+  }
+  if (resolved.kind === 'app' && resolved.exe) {
+    try {
+      const child = execFile(resolved.exe, [], { detached: true, windowsHide: false }, () => {});
+      if (child && typeof child.unref === 'function') child.unref();
+      pushOpenHistory(Object.assign({}, out, { query, at: Date.now() }));
+      return out;
+    } catch (e) {
+      const fail = { ok: false, kind: 'app', label: out.label, reason: 'launch-failed', error: String(e && e.message || e) };
+      pushOpenHistory(Object.assign({}, fail, { query, at: Date.now() }));
+      return fail;
+    }
+  }
+  if (resolved.kind === 'app' && resolved.via === 'appsfolder' && resolved.appId) {
+    // Packaged / Store apps (Claude, Spotify, Paint, Settings…) launch through
+    // the shell's AppsFolder URI; explorer.exe hands off to the shell and exits
+    // (often with a non-zero code even on success, so its exit code is ignored).
+    try {
+      const explorer = path.join(process.env.WINDIR || 'C:\\Windows', 'explorer.exe');
+      const child = spawn(explorer, ['shell:AppsFolder\\' + resolved.appId], { detached: true, windowsHide: false, stdio: 'ignore' });
+      child.on('error', () => {});
+      if (child && typeof child.unref === 'function') child.unref();
+      pushOpenHistory(Object.assign({}, out, { query, at: Date.now() }));
+      return out;
+    } catch (e) {
+      const fail = { ok: false, kind: 'app', label: out.label, reason: 'launch-failed', error: String(e && e.message || e) };
+      pushOpenHistory(Object.assign({}, fail, { query, at: Date.now() }));
+      return fail;
+    }
+  }
+  return shell.openPath(resolved.path).then((err) => {
+    if (err) {
+      const fail = { ok: false, kind: out.kind, label: out.label, reason: 'launch-failed', error: err };
+      pushOpenHistory(Object.assign({}, fail, { query, at: Date.now() }));
+      return fail;
+    }
+    pushOpenHistory(Object.assign({}, out, { query, at: Date.now() }));
+    return out;
+  }).catch((e) => {
+    const fail = { ok: false, kind: out.kind, label: out.label, reason: 'launch-failed', error: String(e && e.message || e) };
+    pushOpenHistory(Object.assign({}, fail, { query, at: Date.now() }));
+    return fail;
+  });
+}
+
+let appExeCache = {};
+const dirExeCache = {};
+function dirExeMap(dir) {
+  const key = String(dir).toLowerCase();
+  if (dirExeCache[key]) return dirExeCache[key];
+  const map = new Map();
+  try {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.isDirectory() || !/\.exe$/i.test(ent.name)) continue;
+      map.set(ent.name.toLowerCase(), path.join(dir, ent.name));
+    }
+  } catch (e) { /* ignore */ }
+  dirExeCache[key] = map;
+  return map;
+}
+function findExeInDir(dir, name) {
+  if (!dir) return '';
+  return dirExeMap(dir).get(String(name).toLowerCase()) || '';
+}
+// Windows 11 ships Store apps (Notepad, Paint, Terminal, Spotify, Claude…) as
+// "app execution aliases" in %LOCALAPPDATA%\Microsoft\WindowsApps: 0-byte
+// reparse points that statSync/existsSync reject with EACCES, but lstat/readdir
+// see them and CreateProcess launches them fine.
+function findQuickExe(name) {
+  if (!/^[A-Za-z0-9 ._+-]+\.exe$/i.test(String(name || ''))) return '';
+  const dirs = [
+    process.env.WINDIR ? path.join(process.env.WINDIR, 'System32') : '',
+    process.env.WINDIR || '',
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps') : '',
+  ].filter(Boolean);
+  for (const dir of dirs) {
+    const hit = findExeInDir(dir, name);
+    if (hit) return hit;
+  }
+  return '';
+}
+function findAppExe(name) {
+  if (appExeCache[name] !== undefined) return appExeCache[name];
+  // Fast, reliable path for built-in Windows apps (no giant folder scan).
+  const quick = findQuickExe(name);
+  if (quick) {
+    appExeCache[name] = quick;
+    return quick;
+  }
+  const roots = [
+    { dir: process.env.APPDATA ? path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs') : '', maxDepth: 5 },
+    { dir: process.env.ProgramData ? path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs') : '', maxDepth: 5 },
+    { dir: process.env.WINDIR ? path.join(process.env.WINDIR, 'System32') : '', maxDepth: 1 },
+    { dir: process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps') : '', maxDepth: 3 },
+    { dir: process.env.ProgramFiles || '', maxDepth: 3 },
+    { dir: process.env['ProgramFiles(x86)'] || '', maxDepth: 3 },
+    // last (popped first): targeted scan of per-user installs (Opera GX,
+    // DeepSeek Harness, DeepAI Code, Steam Workshop Downloader…)
+    { dir: process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs') : '', maxDepth: 3 },
+  ].filter((r) => r.dir);
+  const wanted = String(name || '').toLowerCase();
+  const stack = roots.map((r) => ({ dir: r.dir, depth: 0, maxDepth: r.maxDepth }));
+  let visited = 0;
+  while (stack.length && visited < 5000) {
+    const cur = stack.pop();
+    let entries = [];
+    try { entries = fs.readdirSync(cur.dir, { withFileTypes: true }); } catch (e) { continue; }
+    for (const ent of entries) {
+      if (++visited > 5000) break;
       const full = path.join(cur.dir, ent.name);
       if (ent.isDirectory()) {
         if (cur.depth < cur.maxDepth) stack.push({ dir: full, depth: cur.depth + 1, maxDepth: cur.maxDepth });
-      } else if (ent.isFile() && ent.name.toLowerCase() === wanted) {
+      } else if (ent.name.toLowerCase() === wanted && !ent.isDirectory() &&
+                 (ent.isFile() || ent.isSymbolicLink() || (() => { try { return fs.lstatSync(full).isFile(); } catch (e) { return false; } })())) {
         appExeCache[name] = full;
         return full;
       }
@@ -170,6 +822,81 @@ function findAppExe(name) {
   }
   appExeCache[name] = '';
   return '';
+}
+/** Last-resort app lookup for apps installed without a Start Menu shortcut
+    (e.g. %LOCALAPPDATA%\Modrinth App\Modrinth App.exe): match an executable
+    whose name equals / starts with the query, preferring app folders whose
+    own name matches the query. Bounded so it stays fast. */
+function findLooseAppExe(query) {
+  const q = String(query || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  if (q.length < 3) return '';
+  const matchScore = (name) => {
+    const base = String(name || '').toLowerCase().replace(/\.exe$/i, '').replace(/[^a-z0-9]+/g, '');
+    if (!base) return 0;
+    if (base === q) return 100;
+    if (base.startsWith(q)) return 80 - Math.min(20, base.length - q.length);
+    if (base.length >= 4 && q.startsWith(base)) return 60 - Math.min(20, q.length - base.length);
+    if (q.length >= 4 && base.includes(q)) return 50;
+    return 0;
+  };
+  let best = null;
+  const considerFile = (full, name) => {
+    if (!/\.exe$/i.test(name)) return;
+    if (/^(?:unins|setup|install|update|updater|crash|reporter|helper|service|elevate|node|chrome_proxy|squirrel|vcredist|dxsetup)/i.test(name)) return;
+    const sc = matchScore(name);
+    if (!sc) return;
+    if (!best || sc > best.score || (sc === best.score && name.length < best.name.length)) {
+      best = { path: full, name, score: sc };
+    }
+  };
+  const scanDir = (dir, depth, maxDepth) => {
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const ent of entries) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        if (depth < maxDepth) scanDir(full, depth + 1, maxDepth);
+      } else considerFile(full, ent.name);
+    }
+  };
+  // per-user app folders whose own name matches the query (Modrinth App, …)
+  if (process.env.LOCALAPPDATA) {
+    try {
+      const base = process.env.LOCALAPPDATA;
+      for (const ent of fs.readdirSync(base, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue;
+        const dn = ent.name.toLowerCase().replace(/[^a-z0-9]+/g, '');
+        if (dn.length >= 3 && (dn.includes(q) || (dn.length >= 4 && q.includes(dn)))) {
+          scanDir(path.join(base, ent.name), 0, 1);
+        }
+      }
+    } catch (e) { /* ignore */ }
+  }
+  if (!best || best.score < 80) {
+    const roots = [
+      { dir: process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs') : '', maxDepth: 3 },
+      { dir: process.env.ProgramFiles || '', maxDepth: 2 },
+      { dir: process.env['ProgramFiles(x86)'] || '', maxDepth: 2 },
+    ].filter((r) => r.dir);
+    for (const r of roots) {
+      if (best && best.score >= 80) break;
+      let visited = 0;
+      const stack = [{ dir: r.dir, depth: 0 }];
+      while (stack.length && visited < 2500) {
+        const cur = stack.pop();
+        let entries = [];
+        try { entries = fs.readdirSync(cur.dir, { withFileTypes: true }); } catch (e) { continue; }
+        for (const ent of entries) {
+          if (++visited > 2500) break;
+          const full = path.join(cur.dir, ent.name);
+          if (ent.isDirectory()) {
+            if (cur.depth < r.maxDepth) stack.push({ dir: full, depth: cur.depth + 1 });
+          } else considerFile(full, ent.name);
+        }
+      }
+    }
+  }
+  return best ? best.path : '';
 }
 function pickMischiefTarget() {
   // 45% an installed app, 40% a web page in the default browser, 15% our own cute page
@@ -539,7 +1266,7 @@ function openPixelMenu(pet, payload) {
     checked: c.id === st.character,
     click: () => {
       // don't allow the same character in both pixel windows
-      if (buddyPet && buddyPet.id === c.id) dismissBuddy();
+      if (buddyPet && buddyPet.id === c.id) dismissBuddy({ quiet: true });
       send('character', c.id);
     },
   })) : [];
@@ -814,7 +1541,7 @@ function setCompact(compact) {
   if (!win || win.isDestroyed()) return;
   if (compact) {
     stopPixelLoop(primaryPet);
-    dismissBuddy();
+    dismissBuddy({ quiet: true });
     closeShelfFor(null);
     closeTelescopeFor(null);
     stopDuoChat(true);
@@ -1849,7 +2576,7 @@ function setPixel(on) {
     PIXEL.chatOpen = false;
     PIXEL.sleeping = false;
     stopPixelLoop(primaryPet);
-    dismissBuddy();
+    dismissBuddy({ quiet: true });
     closeShelfFor(null);
     closeTelescopeFor(null);
     stopDuoChat(true);
@@ -2173,15 +2900,21 @@ function inviteBuddy(requested) {
   DUO.nextAt = Date.now() + (SMOKE ? 45000 : 4500);
   return true;
 }
-function dismissBuddy() {
+function dismissBuddy(opts = {}) {
   const pet = buddyPet;
   if (!pet) return;
+  const quiet = !!(opts && opts.quiet);
+  const notify = !quiet && winState.pixel && petActive(primaryPet) && primaryPet.id !== pet.id;
   stopDuoChat(true);
   closeShelfFor(pet);
   closeTelescopeFor(pet);
   stopPixelLoop(pet);
   buddyPet = null;
   try { if (pet.win && !pet.win.isDestroyed()) pet.win.destroy(); } catch (e) { /* ignore */ }
+  // a yandere companion left alone is happy it's just her again
+  if (notify) {
+    petSend(primaryPet, 'pixel-jealous', { reason: 'despawn', rival: companionLabel(pet.id), at: Date.now() });
+  }
 }
 function petForChar(id) {
   if (primaryPet.id === id && petActive(primaryPet)) return primaryPet;
@@ -2477,7 +3210,7 @@ function createWindow() {
     refreshTray();
   });
   win.on('hide', () => {
-    dismissBuddy();
+    dismissBuddy({ quiet: true });
     closeShelfFor(null);
     closeTelescopeFor(null);
     stopDuoChat(true);
@@ -2522,6 +3255,9 @@ ipcMain.on('moe:ready', (e, payload) => {
       try { pet.win.showInactive(); } catch (err) { /* ignore */ }
     }
     DUO.nextAt = Date.now() + (SMOKE ? 45000 : 4500);
+    setTimeout(() => {
+      if (buddyPet === pet && pet.state.ready) notifyJealousSpawn();
+    }, SMOKE ? 300 : 450);
     return;
   }
   if (!win || win.isDestroyed()) return;
@@ -2619,7 +3355,7 @@ ipcMain.on('moe:set-character', (e, info) => {
   if (pet.buddy) { pet.id = id; pet.state.charId = id; return; }
   currentCharacter = { id, name, title };
   // a second window already playing this companion would duplicate her
-  if (buddyPet && buddyPet.id === id) dismissBuddy();
+  if (buddyPet && buddyPet.id === id) dismissBuddy({ quiet: true });
   refreshTray();
 });
 ipcMain.on('moe:pixel-menu', (e, payload) => {
@@ -2833,6 +3569,7 @@ ipcMain.on('moe:drag-start', (e, shiftX, shiftY) => {
     st.x = b.x; st.y = b.y;
     pixelTouch(pet);
     pixelNotifyWalk(pet);
+    notifyJealousPickup(pet);
     ensureWindowHelper();   // start warming the probe while she is being carried
   }
   if (!pet.buddy) winState.positions[modeKey()] = { x: b.x, y: b.y };
@@ -2905,6 +3642,9 @@ ipcMain.handle('moe:ai-set', (_e, patch) => {
 
 ipcMain.handle('moe:ai-chat', (_e, payload) => askDeepSeek(payload));
 ipcMain.handle('moe:ai-models', () => listAiModels());
+// v1.22.0: "open notepad" / "open C:\path\file" from chat — resolves and
+// opens a local app, file or folder (simulated during --smoke)
+ipcMain.handle('moe:open-target', (_e, req) => openLocalTarget(req));
 
 /* ------------------------------------------------------------- smoke test */
 /* Launched with `--smoke`: drives the real window via the same APIs the UI
@@ -3010,6 +3750,81 @@ async function runSmoke() {
       step: 'chat',
       info: await js(`(() => { const S = window.Moe.state; return { name: S.name, last: S.messages[S.messages.length - 1], speech: document.querySelector('#speech').textContent }; })()`),
     });
+
+    // --- ask her to open an app / file / folder (v1.22.0): natural-language
+    //     parser, main resolver + bridge, and chat round trip. --smoke never
+    //     launches real windows — openLocalTarget records simulated results.
+    const openInfo = {};
+    openInfo.parse = await js(`(() => {
+      const p = window.Moe.openIntent;
+      return {
+        plain: p('open notepad'),
+        polite: p('Moe, can you please open my downloads folder?'),
+        launch: p('launch the calculator app'),
+        path: p('open file C:/Windows/win.ini'),
+        quoted: p('open "C:/My Files/notes.txt"'),
+        notOpen: p('open up about your feelings'),
+        focus: p('start a focus session'),
+        casual: p('hello there'),
+        regular: p('what time is it?'),
+      };
+    })()`);
+    const openTestFile = path.join(ROOT, 'package.json');
+    openInfo.bridge = await js(`(async () => {
+      const app = await window.desktop.openTarget({ query: 'notepad' });
+      const calc = await window.desktop.openTarget({ query: 'the calculator app' });
+      const claude = await window.desktop.openTarget({ query: 'claude' });
+      const spotify = await window.desktop.openTarget({ query: 'spotify' });
+      const paint = await window.desktop.openTarget({ query: 'Paint' });
+      const settings = await window.desktop.openTarget({ query: 'settings' });
+      const terminal = await window.desktop.openTarget({ query: 'the terminal app' });
+      const file = await window.desktop.openTarget({ query: ${JSON.stringify(openTestFile)} });
+      const fileWord = await window.desktop.openTarget({ query: 'file ' + ${JSON.stringify(openTestFile)} });
+      const folder = await window.desktop.openTarget({ query: 'my downloads folder' });
+      const unknown = await window.desktop.openTarget({ query: 'zzzz-not-a-real-app-or-file-xyz' });
+      return { app, calc, claude, spotify, paint, settings, terminal, file, fileWord, folder, unknown };
+    })()`);
+    openInfo.parseUp = await js(`(() => { const p = window.Moe.openIntent; return { up: p('open up claude'), want: p('I want you to open Claude'), notUp: p('open up about your feelings') }; })()`);
+    await js(`window.Moe.sendUserText('open claude'); true`);
+    await sleep(1400);
+    openInfo.chatClaude = await js(`(() => {
+      const S = window.Moe.state;
+      const last = S.messages[S.messages.length - 1] || {};
+      return { who: last.who, text: last.text || '', speech: document.querySelector('#speech').textContent, ok: /Opening Claude|launching Claude|Claude is opening/i.test(last.text || '') };
+    })()`);
+    await js(`window.Moe.sendUserText('open notepad'); true`);
+    await sleep(1100);
+    openInfo.chatOpen = await js(`(() => {
+      const S = window.Moe.state;
+      const last = S.messages[S.messages.length - 1] || {};
+      return {
+        who: last.who, text: last.text || '', speech: document.querySelector('#speech').textContent,
+        ok: /Opening Notepad|launching Notepad|Notepad is opening/i.test(last.text || ''),
+      };
+    })()`);
+    await js(`window.Moe.sendUserText('open ' + ${JSON.stringify(openTestFile)}); true`);
+    await sleep(1100);
+    openInfo.chatFile = await js(`(() => {
+      const S = window.Moe.state;
+      const last = S.messages[S.messages.length - 1] || {};
+      return { who: last.who, text: last.text || '', ok: /package\\.json/i.test(last.text || '') };
+    })()`);
+    await js(`window.Moe.sendUserText('open zzzz-not-a-real-app-or-file-xyz'); true`);
+    await sleep(1300);
+    openInfo.chatFail = await js(`(() => {
+      const S = window.Moe.state;
+      const last = S.messages[S.messages.length - 1] || {};
+      return { who: last.who, text: last.text || '', ok: /couldn't find/i.test(last.text || '') };
+    })()`);
+    openInfo.history = openHistory.slice();
+    const folderApps = appsFolderEntries();
+    openInfo.appsFolder = {
+      count: folderApps.length,
+      hasClaude: folderApps.some((a) => a.name.toLowerCase() === 'claude'),
+      hasSpotify: folderApps.some((a) => a.name.toLowerCase() === 'spotify'),
+      hasPaint: folderApps.some((a) => a.name.toLowerCase() === 'paint'),
+    };
+    steps.push({ step: 'open', info: openInfo });
 
     // --- personality menu: pick another "dere" in Settings and check her voice changes
     const personaOpen = await js(`(async () => {
@@ -5177,6 +5992,109 @@ async function runSmoke() {
       return out;
     })();
 
+    // ---- v1.22.0: yandere jealousy. A yandere companion gets jealous when
+    // another companion is spawned in (buddy ready) and when the user picks up a
+    // different companion; non-yandere companions stay calm; a yandere buddy
+    // reacts when the primary companion is picked up.
+    pxMenu.jealous = await (async () => {
+      const out = {};
+      await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.Moe.setPersonality('yandere');
+        await wait(120);
+        const cv = document.querySelector('#pixelCanvas');
+        cv.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+        await wait(240);
+        return true;
+      })()`);
+      const tplJ = (lastPixelMenu && lastPixelMenu.template) || [];
+      const inviteJ = tplJ.find((i) => /^Invite Claude to pixel mode/i.test(i.label || ''));
+      out.hasInvite = !!inviteJ;
+      if (!inviteJ || typeof inviteJ.click !== 'function') return out;
+      inviteJ.click();
+      let waited = 0;
+      while ((!buddyPet || !buddyPet.state.ready) && waited < 12000) { await sleep(150); waited += 150; }
+      out.spawnMs = waited;
+      out.buddySpawned = !!buddyPet && buddyPet.state.ready === true;
+      if (!out.buddySpawned) return out;
+      await sleep(950);
+      out.spawn = await js(`(() => {
+        const s = window.Moe.pixelState();
+        const j = s.jealous || {};
+        const lines = window.Moe.pixelJealousLines('spawn', j.rival);
+        return {
+          personality: s.personality, reason: j.reason, rival: j.rival,
+          line: j.line || '', lineOk: lines.includes(j.line || ''),
+          bubble: s.bubble, bubbleText: s.bubbleText, bubbleMatches: s.bubbleText === j.line,
+          reaction: s.reaction,
+          faceOk: !!(s.reaction && s.reaction.blush === 'max' && s.reaction.mouth === 'frown'),
+        };
+      })()`);
+      out.buddyCalm = await buddyPet.win.webContents.executeJavaScript(`(() => {
+        const s = window.Moe.pixelState();
+        return { personality: s.personality, jealous: s.jealous };
+      })()`, true);
+      // simulate moe:drag-start picking up the other companion
+      notifyJealousPickup(buddyPet);
+      await sleep(420);
+      out.pickup = await js(`(() => {
+        const s = window.Moe.pixelState();
+        const j = s.jealous || {};
+        const lines = window.Moe.pixelJealousLines('pickup', j.rival);
+        return {
+          reason: j.reason, rival: j.rival, line: j.line || '',
+          lineOk: lines.includes(j.line || ''),
+          bubble: s.bubble, bubbleText: s.bubbleText, bubbleMatches: s.bubbleText === j.line,
+          reaction: s.reaction,
+          faceOk: !!(s.reaction && s.reaction.blush === 'max' && s.reaction.mouth === 'frown'),
+        };
+      })()`);
+      await js(`(async () => { window.Moe.setPersonality('deredere'); await new Promise((r) => setTimeout(r, 120)); return true; })()`);
+      out.deredereIgnore = await js(`(() => window.Moe.pixelJealous('pickup', 'Claude'))()`);
+      await buddyPet.win.webContents.executeJavaScript(`(async () => { window.Moe.setPersonality('yandere'); await new Promise((r) => setTimeout(r, 120)); return true; })()`, true);
+      notifyJealousPickup(primaryPet);
+      await sleep(420);
+      out.buddyPickup = await buddyPet.win.webContents.executeJavaScript(`(() => {
+        const s = window.Moe.pixelState();
+        const j = s.jealous || {};
+        const lines = window.Moe.pixelJealousLines('pickup', j.rival);
+        return {
+          personality: s.personality, reason: j.reason, rival: j.rival, line: j.line || '',
+          lineOk: lines.includes(j.line || ''),
+          bubble: s.bubble, bubbleText: s.bubbleText,
+          bubbleMatches: s.bubbleText === j.line, lineHasRival: /Moe/.test(j.line || ''),
+          reaction: s.reaction,
+          faceOk: !!(s.reaction && s.reaction.blush === 'max' && s.reaction.mouth === 'frown'),
+        };
+      })()`, true);
+      await buddyPet.win.webContents.executeJavaScript(`(() => { window.Moe.setPersonality('deredere'); return true; })()`, true);
+      // put the primary back into yandere mode, then despawn the buddy: now that
+      // it's just her again she's happy (smiling cat face + content line)
+      await js(`(async () => { window.Moe.setPersonality('yandere'); await new Promise((r) => setTimeout(r, 120)); return true; })()`);
+      dismissBuddy();
+      await sleep(450);
+      out.despawn = await js(`(() => {
+        const s = window.Moe.pixelState();
+        const j = s.jealous || {};
+        const lines = window.Moe.pixelJealousLines('despawn', j.rival);
+        return {
+          personality: s.personality, reason: j.reason, rival: j.rival, line: j.line || '',
+          lineOk: lines.includes(j.line || ''),
+          bubble: s.bubble, bubbleText: s.bubbleText, bubbleMatches: s.bubbleText === j.line,
+          reaction: s.reaction,
+          faceOk: !!(s.reaction && s.reaction.blush === 'max' && s.reaction.mouth === 'cat'),
+        };
+      })()`);
+      out.despawn.buddyGone = !buddyPet;
+      await js(`(() => { window.Moe.setPersonality('deredere'); return true; })()`);
+      out.home = await js(`(() => {
+        const s = window.Moe.pixelState();
+        return { character: s.character, active: s.active, pixel: s.pixel, personality: s.personality };
+      })()`);
+      out.home.buddyGone = !buddyPet;
+      return out;
+    })();
+
     pxMenu.backMoe = pxBackMoe;
 
     // ---- v1.17.0: standing on an open window (tab / title bar). Uses the
@@ -5486,6 +6404,7 @@ if (!gotLock) {
     app.setAppUserModelId('com.deepseekmoe.companion');
     createWindow();
     createTray();
+    prewarmAppsFolder();
   });
 
   app.on('activate', () => { if (!win) createWindow(); else showWindow(); });

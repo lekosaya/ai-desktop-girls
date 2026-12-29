@@ -17,7 +17,7 @@ talk through whichever companion is active using your own API key.
 
 **[Download the latest release](https://github.com/lekosaya/ai-desktop-girls/releases/latest)** —
 no installer, no admin rights and no dependencies to install. Grab
-`DeepSeek-Moe-v1.20.0-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
+`DeepSeek-Moe-v1.21.0-win32-x64.zip` (~140 MB), extract the whole folder anywhere and
 double-click **`DeepSeek Moe.exe`**.
 
 1. Windows may show *"Windows protected your PC"* the first time because the app isn't code-signed —
@@ -134,6 +134,13 @@ or Discord/Reddit and other social apps, and stays quiet during naps, chats, hea
 stargazing and duo conversations. Also in the pixel right-click menu and Settings →
 **React to what I'm doing 🖥️**. It reads only the foreground app/window name locally (no screenshots,
 no typing, no network, nothing stored) and can be switched off any time.
+**v1.21.0:** app-awareness reactions **no longer have cooldowns** — she reacts right away whenever
+your foreground app changes, even if it's the same app again or another app in the same category.
+The only thing that still holds her back is being busy, especially the **nap blocker**: while she is
+sleeping/quietly busy she keeps her reaction for when she wakes up. Each companion also has her own
+**default personality** now — **Moe → Deredere**, **Claude → Yandere**, **Gemini → Dandere** — and
+each companion **remembers her own personality choice separately**, so switching between the three
+restores the dere you last picked for each one.
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 
@@ -221,7 +228,7 @@ whale icon in the system tray.
 | 🐋 **Floating desktop pet** — frameless, transparent, draggable and always-on-top by default. Empty transparent areas are click-through, so she never gets in the way of your desktop. | |
 | 🤚 **Petting & reactions** — click Moe (or use the dock) to pat, hug, boop, share a snack, feed her plankton or play. She blushes, bounces, wags her ahoge, waves her whale tail and giggles with synthesized sound effects. For **Claude** and **Gemini**, left-clicking her **head** gives her a headpat instead: her head tilts and leans toward your cursor with happy closed eyes, a blush, floating hearts and a special headpat line (their docks have no Plankton button, and saying "plankton" in chat gets a polite "headpat instead!" refusal). | ⏳ **Focus sessions** — a built-in pomodoro timer (15 / 25 / 45 / 60 min, right-click the Focus button to change). She studies along with you, then throws a little celebration. |
 | 😴 **Living idle behaviour** — she blinks, breathes, sways her hair and ears, gives her whale tail a happy swish every few seconds (faster when she's pleased, slow while napping), follows your cursor with her head and eyes, hums to herself, gets hungry and sleepy over time, and dozes off with floating 💤 when you're away. | 🎨 **Make her yours** — Day / Night theme, three sizes, custom name for you, sound toggle, "always on top" and "start in compact mode" options. |
-| 🎭 **Personality menu** — in **Settings → Personality** pick which kind of *dere* Moe is: **Deredere** (the default: sweet, sunny, openly affectionate classic Moe), **Tsundere** (prickly outside, soft inside, "b-baka!"), **Kuudere** (cool, calm, deadpan and quietly caring), **Dandere** (shy, stammering, easily flustered), **Himedere** (a princess who expects praise and headpats) or **Yandere** (sweetly, comically obsessive). Her choice is remembered and switches her voice everywhere: offline chat replies, the dock buttons (pat/hug/boop/snack/plankton/play — for Claude plankton is replaced by headpat), idle murmurs, the greeting, pixel-pet babble/pickup/wake/sleep lines, plankton lines for Moe and headpat lines for Claude, and the AI system prompt when AI chat is on. **She also wears each dere's own resting facial expression and interaction reactions** (Tsundere's fake-annoyed "Hmph" pout with narrowed averted eyes and angled brows — including an annoyed glare when booped and a mega-blushing flustered pout for pats/hugs — Kuudere's cool half-lidded deadpan with no blush, Dandere's worried brows, huge blush and wavy mouth, Himedere's smug half-lidded eyes, arched brow and cat-smirk, Yandere's heart-highlight eyes and fang-y grin) in chat mode, while big emotional reactions (happy, loved, excited, wince, sleep) still show the shared expressions. On the pixel pet the **classic chibi pixel eyes always stay the same**; personality and reactions change her mouth and blush (plus her body motion), and smiling/closing her eyes for a headpat. Switching plays an in-character line so you hear the new voice straight away. | 🚪 **Close prompt** — clicking the ✕ in the title bar (or pressing Alt+F4 / the taskbar close button) asks whether to **leave Moe running in the background** (she hides in the system tray and keeps going) or to **close her completely**, with Cancel / `Esc` to back out. In pixel-pet mode Alt+F4 shows the same choice as a native dialog. |
+| 🎭 **Personality menu** — in **Settings → Personality** pick which kind of *dere* each companion is: **Deredere** (Moe's default: sweet, sunny, openly affectionate classic Moe), **Tsundere** (prickly outside, soft inside, "b-baka!"), **Kuudere** (cool, calm, deadpan and quietly caring), **Dandere** (shy, stammering, easily flustered), **Himedere** (a princess who expects praise and headpats) or **Yandere** (Claude's default: sweetly, comically obsessive). Gemini's default is **Dandere** (shy, stammering, easily flustered). Each companion remembers her own choice independently — switch back and she keeps the personality you picked for her — and it switches her voice everywhere: offline chat replies, the dock buttons (pat/hug/boop/snack/plankton/play — for Claude plankton is replaced by headpat), idle murmurs, the greeting, pixel-pet babble/pickup/wake/sleep lines, plankton lines for Moe and headpat lines for Claude, and the AI system prompt when AI chat is on. **She also wears each dere's own resting facial expression and interaction reactions** (Tsundere's fake-annoyed "Hmph" pout with narrowed averted eyes and angled brows — including an annoyed glare when booped and a mega-blushing flustered pout for pats/hugs — Kuudere's cool half-lidded deadpan with no blush, Dandere's worried brows, huge blush and wavy mouth, Himedere's smug half-lidded eyes, arched brow and cat-smirk, Yandere's heart-highlight eyes and fang-y grin) in chat mode, while big emotional reactions (happy, loved, excited, wince, sleep) still show the shared expressions. On the pixel pet the **classic chibi pixel eyes always stay the same**; personality and reactions change her mouth and blush (plus her body motion), and smiling/closing her eyes for a headpat. Switching plays an in-character line so you hear the new voice straight away. | 🚪 **Close prompt** — clicking the ✕ in the title bar (or pressing Alt+F4 / the taskbar close button) asks whether to **leave Moe running in the background** (she hides in the system tray and keeps going) or to **close her completely**, with Cancel / `Esc` to back out. In pixel-pet mode Alt+F4 shows the same choice as a native dialog. |
 | 📊 **Bond, snacks & energy** — a tiny tamagotchi layer: pats and playtime raise your bond level; snacks and plankton keep her full; naps restore energy. Mood drives her facial expression. | 🐾 **Pixel pet mode** — a tiny pixel-art chibi (drawn live on a 38 × 48 pixel canvas, whole-device-pixel scaling) who walks along the bottom of your desktop, stops now and then to say something in a mini speech bubble, and can be picked up and dragged anywhere: she says one of her pickup lines when you lift her, her eyes look down and glance around while she's in the air, and when you drop her she floats back down to the bottom. Grab her **by her ahoge** (the loose strand on top of her head) and she instead dangles from it — the ahoge stretches, her body hangs below and sways, her legs dangle — with her own set of ahoge complaints. Grab her **by her whale tail** and she flips upside down instead: her tail is centred above her as the handle — a little longer than her normal tail and clearly visible from the fluke under the cursor down to her feet — and her whole body hangs below it feet-up, swinging from side to side like a pendulum while she protests with a handful of tail lines. After 40 s without interaction she sits down and naps right there (closed eyes, floating `z z`, occasional sleepy bubble); a click or drag wakes her. **Double-click her** to open a little chat box right above her head — type and she answers in the box and her speech bubble without leaving pixel mode. **Right-click her** for a menu of every pixel interaction: boop her, feed her plankton (Moe: she munches with little teal specks drifting toward her mouth), chat, let her nap or wake her up, pick an outfit or personality, open the full panel, or hide her to the tray. Switch on **Settings → Annoy me for attention 😜** (or tick it in that menu) and she will also occasionally stop, tap the taskbar with a little cursor-click animation and open an app or browser tab — or close the current foreground app/tab — to get your attention (off by default; *Tap the taskbar now 👆* in that menu triggers it immediately). With Claude you can also *Spawn bookshelf 📚* — a little wooden shelf beside her that she reaches up to and pulls new books from (Hegel, Goethe, Woolf, Austen, Kant, Plato…), each with its own cover colour and title line before she sits down to read it. With Moe you can *Spawn pool 🏊* — an inflatable paddling pool she stays in and swims around, with ripples, her tail wagging and a rubber duck (props stay out until put away and are remembered between sessions). Only the sprite itself catches the mouse — the space around her is click-through. When **Claude** is the active companion the pixel pet is drawn as her own orange-haired sprite (amber eyes, cream & orange dress, black bow + orange asterisk flower, hugging her book, with wave poses); her tail/ahoge grabs are disabled since she has neither, so she is simply picked up and set down with her own pickup lines. Her pixel menu swaps *Feed plankton* for *Headpat her*, and **left-clicking her head** (rather than her body) gives her a headpat: her whole body (book, dress, hair and head together) leans toward the cursor, her eyes close happily, she blushes with tiny floating pixel hearts and says a headpat line; double-clicking her head still opens the mini chat, and clicking her body still boops her. There is no plankton eating or nom pose for Claude. |
 | 🧥 **Outfit menu** — in **Settings → Outfit** dress Moe up: **Classic Maid** (the default navy dress, white apron and frilly headdress), **Cozy Winter** (a warm cream duffle jacket with fluffy fur trim and wooden toggles, coral scarf and a big blue pompom beanie that covers her ahoge), **Summer Breeze** (a wide straw sun hat with a sky-blue ribbon and a white & sky-blue sundress — the hat hides her ahoge too) or **Magical Girl** (a pink starry dress with a golden star tiara and wing clips, a big back bow, a pink brooch bow and a star wand that waves with her arm). Switching outfits swaps just her clothes — hair, fin ears, tail and expressions stay — plays an outfit line, is remembered in your local save and is mentioned to the AI chat model. The **pixel pet wears the chosen outfit too** (mini beanie + coat, sun hat + sundress, magical dress + wand); **right-click the pixel pet** to pick her outfit (and personality) right there from the pixel menu. The outfit picker is Moe-only: Claude wears her signature cream & orange dress and Gemini her white shirt, blue overall dress, glasses and star clip in every mode. | 🖥️ **Real desktop integration** — system tray menu, hide-to-tray, three window modes (pixel pet / floating pet / full panel), window position remembered per mode, single instance, everything stored locally. |
 | ✨ **Optional AI chat (any OpenAI-compatible API)** — in **Settings → AI chat**, switch it on, pick a **Quick setup** provider (DeepSeek, OpenRouter free models, Google Gemini free tier, Groq free tier, or local Ollama), paste the key and press *Test connection*. Ordinary chat messages are then answered by that model (the active companion's persona prompt — including the personality you picked — your name and recent chat history go along with them) and shown in her speech bubble. Switching between Moe, Claude and Gemini swaps the system prompt too, so the model answers as the active companion when she is on screen. Off by default; local commands (focus timer, nap, pat, name memory, …) still run locally, and if the API is unreachable she falls back to her offline replies with a short explanation. | 🔐 **Your key stays with the shell** — the API key is kept in `ai-config.json` in the app's data folder and never handed to the page (the UI only shows a masked hint). Model name and base URL are free text, so any OpenAI-compatible provider works; local servers (`localhost` / `127.0.0.1`, e.g. Ollama) need no key. |
@@ -534,11 +541,13 @@ dist/                    Build output (git-ignored; created by the build script)
     - `game` — curated game executables plus well-known game title patterns.
     `appInfoForPet(pet, info)` adds `own` (her own AI app: Moe→DeepSeek, Claude→Claude,
     Gemini→Gemini), `rival` (any other AI app) and `companion`.
-  - **Cooldowns + delivery:** `maybeReactToApp(info)` enforces a 45 s global cooldown, 180 s
-    per-category and per-app cooldowns, and sends `pixel-react-app` via `petSend` to the primary
-    pixel pet (and, in duo mode, a follow-up to the buddy 1.5 s later). `appWatchState` records the
-    last checked app / reaction for the smoke test. `moe:app-watch` (preload `desktop.appWatch`)
-    sets `appWatchEnabled`; the reaction command is sent outbound to the renderer.
+  - **Delivery (no cooldowns, v1.21.0):** `maybeReactToApp(info)` has **no global, category or
+    per-app cooldown** — every foreground change is sent as `pixel-react-app` via `petSend` to the
+    primary pixel pet (and, in duo mode, a follow-up to the buddy 1.5 s later). The renderer's
+    quiet-state guard (most importantly the **nap/sleep blocker**) is what holds a reaction back
+    while she is napping, reading, chatting, held, etc. `appWatchState` records the last checked
+    app / reaction for the smoke test. `moe:app-watch` (preload `desktop.appWatch`) sets
+    `appWatchEnabled`; the reaction command is sent outbound to the renderer.
   - **Renderer:** `APP_LINES` holds per-companion (`moe`, `claude`, `gemini`) line packs for
     `aiOwn`, `aiRival`, `coding`, `game`, `video`, `social`, each with base deredere lines and
     personality overrides (`persona.yandere/rival` includes "Why are you using {app} instead of
@@ -648,9 +657,13 @@ dist/                    Build output (git-ignored; created by the build script)
   facts, songs, weather, time, date, question fallbacks). Every line goes through `lineFrom(key)` /
   `personaList(key, base)`, which look up the current personality's pack first; a `switch` line is
   said when you pick a new personality. The choice is stored as `personality` in
-  `localStorage` (`deepseek-moe:v1`) and validated on load (unknown ids fall back to deredere;
-  *Reset Moe* restores the default). `window.Moe` exposes `personalities`, `personalityPackage`,
-  `getPersonality`, `setPersonality`, `aiPrompt` and `faceState` for debugging and the self-test.
+  `localStorage` (`deepseek-moe:v1`) and validated on load. Since v1.21.0 the saved `personalities`
+  map holds one choice per companion, with signature defaults `moe → deredere`,
+  `claude → yandere`, `gemini → dandere` (`PERSONALITY_DEFAULTS` / `defaultPersonalityFor`).
+  `applyCharacter()` restores that companion's saved pick (or her default the first time), the
+  old single `personality` value is migrated for the current companion, and *Reset Moe* restores
+  the defaults. `window.Moe` exposes `personalities`, `personalityPackage`, `getPersonality`,
+  `setPersonality`, `aiPrompt` and `faceState` for debugging and the self-test.
 * **Personality facial expressions** – every `PERSONALITIES` entry has a `face` config
   (`eyes` / `mouth` / `blush` / `brows`) that is layered over `BASE_FACE` for calm base states
   (`idle`, `focused`, `hungry`) in `applyState()`, while transient moods (`happy`, `loved`,
@@ -881,7 +894,9 @@ The script:
    and the bounding-box headpat lean with her back hair moving with her head — then switches back
    to Moe and confirms her Plankton button, prompt, cleared headpat state and hidden Claude/Gemini
    layers are restored), checks the
-   Personality menu (six cards, Deredere selected by default, clicking Tsundere persists
+   Personality menu (six cards, Deredere selected for Moe by default, the default map is Moe
+   deredere / Claude yandere / Gemini dandere, switching to Claude and Gemini applies their own
+   defaults and per-companion memory restores each one's pick, clicking Tsundere persists
    the choice, plays a switch line, answers a greeting in tsundere voice and changes the AI prompt,
    checks the resting `data-eyes`/`data-mouth`/`data-blush`/`data-brows` face for every personality
    — Tsundere's `tsun`/`pout`/`angry`, Kuudere's `cool`/`neutral`/`none`/`calm`, etc. — and that
@@ -933,7 +948,8 @@ The script:
    classifier for DeepSeek/Harness/Claude/Claude Code/Gemini/Google AI Studio/Codex/ChatGPT/DeepAI
    Code/VS Code/terminal/games/YouTube/Twitch/Discord/Reddit/ignored apps, own-vs-rival ownership
    per companion, the real main→renderer `pixel-react-app` path with capture
-   `34-pixel-app-react.png`, and cooldown blocking a repeat), and then switches back to Claude; invokes
+   `34-pixel-app-react.png`, and no-cooldown rapid reactions — the same app twice in a row and an
+   immediate different app both react), and then switches back to Claude; invokes
    the Claude-only *Read her book 📖* item (her sitting reading pose draws the
    open book pages, the canvas animates over time as the page turns, the reading line shows in her
    bubble, the menu flips to *Stop reading 📖*, and a click stands her back up to the *Read her
@@ -978,7 +994,7 @@ Options: `-ElectronVersion 45.8.2`, `-OutDir <path>`, `-SkipSmoke`.
 ### Sharing the portable build with a friend
 
 The easiest way to share is the GitHub **Release** (see the **Download & run** section above):
-the `DeepSeek-Moe-v1.20.0-win32-x64.zip` asset can be downloaded directly from the latest
+the `DeepSeek-Moe-v1.21.0-win32-x64.zip` asset can be downloaded directly from the latest
 release page. Or copy the whole `dist\DeepSeek Moe-win32-x64` folder — Windows 10/11 64-bit, no
 installer, no admin rights and no dependencies to install. The friend extracts it anywhere and runs
 `DeepSeek Moe.exe`; `README.txt` next to the exe has the same quick-start notes:

@@ -33,7 +33,7 @@
   }
 
   /* ------------------------------------------------------------- companions */
-  const APP_VERSION = '1.20.0';
+  const APP_VERSION = '1.21.0';
   const CHARACTERS = [
     {
       id: 'moe', name: 'Moe', title: 'DeepSeek Moe', emoji: '🐋', heart: '💙', storeEmoji: '🍡',
@@ -95,6 +95,15 @@
     return s;
   }
 
+  // Each companion has her own signature "dere" default: Moe is the classic
+  // sweetheart, Claude is sweetly possessive, and Gemini is shy and soft.
+  // The user can still pick any personality per companion; the app remembers
+  // each companion's chosen personality separately.
+  const PERSONALITY_DEFAULTS = { moe: 'deredere', claude: 'yandere', gemini: 'dandere' };
+  function defaultPersonalityFor(charId) {
+    return PERSONALITY_DEFAULTS[charId] || 'deredere';
+  }
+
   /* ---------------------------------------------------------------- storage */
   const STORE_KEY = 'deepseek-moe:v1';
   const store = {
@@ -135,6 +144,7 @@
   };
 
   const S = Object.assign({}, DEFAULTS, {
+    personalities: Object.assign({}, PERSONALITY_DEFAULTS),
     sleeping: false,
     focus: { active: false, endAt: 0, total: 0, timer: 0, doneTimer: 0 },
     idleSince: Date.now(),
@@ -154,41 +164,72 @@
 
   function loadState() {
     const saved = store.read();
-    if (!saved || typeof saved !== 'object') return;
-    for (const k of Object.keys(DEFAULTS)) {
-      if (k in saved && saved[k] !== undefined && saved[k] !== null) S[k] = saved[k];
+    if (saved && typeof saved === 'object') {
+      for (const k of Object.keys(DEFAULTS)) {
+        if (k in saved && saved[k] !== undefined && saved[k] !== null) S[k] = saved[k];
+      }
+      S.bond = clamp(Number(S.bond) || 0, 0, 9999);
+      S.fed = clamp(Number(S.fed) || 0, 0, 10);
+      S.energy = clamp(Number(S.energy) || 0, 0, 10);
+      S.name = String(S.name || 'friend').slice(0, 20);
+      S.mischief = !!S.mischief;
+      S.appAwareness = S.appAwareness !== false;
+      S.bookshelf = !!S.bookshelf;
+      S.pool = !!S.pool;
+      S.telescope = !!S.telescope;
+      S.book = Math.round(clamp(Number(S.book) || 0, 0, CLAUDE_BOOKS.length - 1));
+      S.focusDur = [15, 25, 45, 60].includes(Number(S.focusDur)) ? Number(S.focusDur) : 25;
+      S.character = CHARACTERS.some((c) => c.id === S.character) ? S.character : 'moe';
+      S.outfit = OUTFITS.some((o) => o.id === S.outfit) ? S.outfit : 'maid';
+      if (!Array.isArray(S.messages)) S.messages = [];
+      // gentle offline decay: she gets a little hungry / sleepy while you're away
+      if (S.lastSeen) {
+        const mins = clamp((Date.now() - S.lastSeen) / 60000, 0, 60 * 24);
+        S.fed = clamp(S.fed - Math.floor(mins / 25), 0, 10);
+        S.energy = clamp(S.energy - Math.floor(mins / 12), 0, 10);
+      }
     }
-    S.bond = clamp(Number(S.bond) || 0, 0, 9999);
-    S.fed = clamp(Number(S.fed) || 0, 0, 10);
-    S.energy = clamp(Number(S.energy) || 0, 0, 10);
-    S.name = String(S.name || 'friend').slice(0, 20);
-    S.mischief = !!S.mischief;
-    S.appAwareness = S.appAwareness !== false;
-    S.bookshelf = !!S.bookshelf;
-    S.pool = !!S.pool;
-    S.telescope = !!S.telescope;
-    S.book = Math.round(clamp(Number(S.book) || 0, 0, CLAUDE_BOOKS.length - 1));
-    S.focusDur = [15, 25, 45, 60].includes(Number(S.focusDur)) ? Number(S.focusDur) : 25;
     S.character = CHARACTERS.some((c) => c.id === S.character) ? S.character : 'moe';
-    S.personality = PERSONALITIES.some((p) => p.id === S.personality) ? S.personality : 'deredere';
-    S.outfit = OUTFITS.some((o) => o.id === S.outfit) ? S.outfit : 'maid';
-    if (!Array.isArray(S.messages)) S.messages = [];
-    // gentle offline decay: she gets a little hungry / sleepy while you're away
-    if (S.lastSeen) {
-      const mins = clamp((Date.now() - S.lastSeen) / 60000, 0, 60 * 24);
-      S.fed = clamp(S.fed - Math.floor(mins / 25), 0, 10);
-      S.energy = clamp(S.energy - Math.floor(mins / 12), 0, 10);
+    // Per-companion personality memory (v1.21.0). Older saves only had one
+    // global `personality`; carry a non-default choice over for that companion,
+    // and give every other companion her own signature default.
+    const savedMap = (saved && saved.personalities && typeof saved.personalities === 'object') ? saved.personalities : null;
+    const map = {};
+    for (const c of CHARACTERS) {
+      const pick = savedMap && PERSONALITIES.some((p) => p.id === savedMap[c.id]) ? savedMap[c.id] : '';
+      map[c.id] = pick || defaultPersonalityFor(c.id);
     }
+    if (!savedMap && saved && typeof saved === 'object') {
+      const legacy = saved.personality;
+      if (legacy && legacy !== 'deredere' && PERSONALITIES.some((p) => p.id === legacy)) map[S.character] = legacy;
+    }
+    S.personalities = map;
+    S.personality = map[S.character] || defaultPersonalityFor(S.character);
   }
 
   function saveState() {
+    const mapOut = Object.assign({}, S.personalities || {});
+    if (IS_BUDDY) {
+      // The primary window owns the other companions' entries; only keep our
+      // own companion's personality in sync with whatever it last saved.
+      const cur = store.read();
+      if (cur && cur.personalities && typeof cur.personalities === 'object') {
+        for (const c of CHARACTERS) {
+          if (c.id === BUDDY_CHAR) continue;
+          if (PERSONALITIES.some((p) => p.id === cur.personalities[c.id])) mapOut[c.id] = cur.personalities[c.id];
+        }
+      }
+    }
     store.write({
       name: S.name, theme: S.theme, size: S.size, sound: S.sound,
       alwaysOnTop: S.alwaysOnTop, startCompact: S.startCompact,
       mischief: !!S.mischief,
       appAwareness: S.appAwareness !== false,
       bookshelf: !!S.bookshelf, pool: !!S.pool, telescope: !!S.telescope, book: Math.round(Number(S.book) || 0),
-      character: (IS_BUDDY && PRIMARY_SAVED_CHAR) ? PRIMARY_SAVED_CHAR : S.character, personality: S.personality, outfit: S.outfit,
+      character: (IS_BUDDY && PRIMARY_SAVED_CHAR) ? PRIMARY_SAVED_CHAR : S.character,
+      personality: (IS_BUDDY && PRIMARY_SAVED_CHAR && mapOut[PRIMARY_SAVED_CHAR]) ? mapOut[PRIMARY_SAVED_CHAR] : S.personality,
+      personalities: mapOut,
+      outfit: S.outfit,
       bond: S.bond, fed: S.fed, energy: S.energy, focusDur: S.focusDur,
       messages: S.messages.slice(-40), lastSeen: Date.now(),
     });
@@ -2680,6 +2721,8 @@
     const P = PERSONALITIES.find((p) => p.id === id) || PERSONALITIES[0];
     const changed = S.personality !== P.id;
     S.personality = P.id;
+    if (!S.personalities || typeof S.personalities !== 'object') S.personalities = {};
+    S.personalities[S.character] = P.id;
     syncPersonaGrid();
     saveState();
     if (opts.silent) {
@@ -2715,7 +2758,10 @@
     if (el.brandName) el.brandName.textContent = C.title;
     if (el.nameHint) el.nameHint.textContent = `What should ${C.name} call you?`;
     if (el.sizeHint) el.sizeHint.textContent = `How big ${C.name} is`;
-    if (el.personaHint) el.personaHint.textContent = `Which kind of dere is ${C.name} today? Changes how she talks, reacts, chatters in pixel pet mode and her resting facial expression. Deredere is the classic sweet ${C.name}.`;
+    if (el.personaHint) {
+      const defP = PERSONALITIES.find((p) => p.id === defaultPersonalityFor(C.id)) || PERSONALITIES[0];
+      el.personaHint.textContent = `Which kind of dere is ${C.name} today? Changes how she talks, reacts, chatters in pixel pet mode and her resting facial expression. ${C.name}'s default is ${defP.name}. Each companion remembers her own personality.`;
+    }
     if (el.outfitIntro) el.outfitIntro.hidden = !C.outfit;
     if (el.outfitGrid) el.outfitGrid.hidden = !C.outfit;
     if (el.claudeOutfitNote) el.claudeOutfitNote.hidden = !!C.outfit;
@@ -2782,7 +2828,12 @@
     if (IS_BUDDY && id !== BUDDY_CHAR) return;
     const C = CHARACTERS.find((c) => c.id === id) || CHARACTERS[0];
     const changed = S.character !== C.id;
+    const prevPersonality = S.personality;
     S.character = C.id;
+    if (!S.personalities || typeof S.personalities !== 'object') S.personalities = {};
+    const savedP = PERSONALITIES.some((p) => p.id === S.personalities[C.id]) ? S.personalities[C.id] : '';
+    S.personalities[C.id] = savedP || defaultPersonalityFor(C.id);
+    S.personality = S.personalities[C.id];
     if (el.char) {
       el.char.dataset.character = C.id;
       el.char.dataset.outfit = S.outfit || 'maid';
@@ -2791,6 +2842,8 @@
     stopVectorHeadpat();
     syncCharacterGrid();
     syncCharacterUi();
+    syncPersonaGrid();
+    if (S.personality !== prevPersonality && (S.state === 'idle' || S.state === 'focused' || S.state === 'hungry')) applyState(S.state);
     saveState();
     if (!IS_BUDDY && window.desktop && typeof window.desktop.setCharacter === 'function') {
       try { window.desktop.setCharacter({ id: C.id, name: C.name, title: C.title }); } catch (e) { /* ignore */ }
@@ -2950,6 +3003,7 @@
     clearTimeout(S.flashTimer); clearTimeout(S.motionTimer); clearTimeout(S.bubbleTimer);
     store.clear();
     Object.assign(S, DEFAULTS, {
+      personalities: Object.assign({}, PERSONALITY_DEFAULTS),
       messages: [],
       sleeping: false, focus: { active: false, endAt: 0, total: 0, timer: 0, doneTimer: 0 },
       idleSince: Date.now(), typing: false, cooldowns: {}, flashTimer: 0, motionTimer: 0, motion: null,
@@ -7062,6 +7116,7 @@
       // persisting the primary window's chosen character in shared storage
       PRIMARY_SAVED_CHAR = S.character;
       S.character = BUDDY_CHAR;
+      S.personality = (S.personalities && S.personalities[BUDDY_CHAR]) || defaultPersonalityFor(BUDDY_CHAR);
     }
 
     // move the character SVG into the stage host

@@ -1015,8 +1015,11 @@ function helperRequest(cmd, timeoutMs) {
    pixel mode and the "React to what I'm doing" setting are both on. Here we
    classify that into a small category (own/rival AI app, coding tool, game,
    video site, social site or ignored) and forward an in-character reaction
-   request to the pixel companion(s), with global/per-category cooldowns.
-   Nothing is screenshotted, typed, stored or sent over the network. */
+   request to the pixel companion(s). There are no reaction cooldowns — she
+   reacts to each foreground change right away unless she is quietly napping
+   or busy (the renderer suppresses reactions while she sleeps, reads, chats,
+   is held, etc.). Nothing is screenshotted, typed, stored or sent over the
+   network. */
 const APP_OWN_AI = { moe: 'deepseek', claude: 'claude', gemini: 'gemini' };
 const APP_IGNORE_PROCS = new Set([
   'explorer', 'searchhost', 'searchapp', 'startmenuexperiencehost', 'shellexperiencehost',
@@ -1150,13 +1153,7 @@ let appWatcher = null;
 let appWatcherBuf = '';
 let appWatcherReady = false;
 let appWatcherBrokenUntil = 0;
-const APP_COOLDOWN = { global: 45000, category: 180000, app: 180000 };
-const appWatchState = { lastGlobalAt: 0, lastCategoryAt: {}, lastAppAt: {}, lastChecked: null, lastReaction: null, reactions: 0 };
-function resetAppWatchCooldowns() {
-  appWatchState.lastGlobalAt = 0;
-  appWatchState.lastCategoryAt = {};
-  appWatchState.lastAppAt = {};
-}
+const appWatchState = { lastChecked: null, lastReaction: null, reactions: 0 };
 function stopAppWatcher() {
   const h = appWatcher;
   appWatcher = null;
@@ -1245,14 +1242,6 @@ function maybeReactToApp(info, opts = {}) {
   if (!info) return { sent: false, reason: 'unclassified' };
   if (!appWatchEnabled && !opts.force) return { sent: false, reason: 'disabled' };
   const now = Number.isFinite(opts.now) ? opts.now : Date.now();
-  if (!opts.ignoreCooldown) {
-    if (now - appWatchState.lastGlobalAt < APP_COOLDOWN.global) return { sent: false, reason: 'cooldown', info };
-    if (now - (appWatchState.lastCategoryAt[info.category] || 0) < APP_COOLDOWN.category) return { sent: false, reason: 'cooldown-category', info };
-    if (now - (appWatchState.lastAppAt[info.appId] || 0) < APP_COOLDOWN.app) return { sent: false, reason: 'cooldown-app', info };
-    appWatchState.lastGlobalAt = now;
-    appWatchState.lastCategoryAt[info.category] = now;
-    appWatchState.lastAppAt[info.appId] = now;
-  }
   const targets = [];
   if (petActive(primaryPet)) targets.push(primaryPet);
   if (buddyPet && petActive(buddyPet) && buddyPet !== primaryPet) targets.push(buddyPet);
@@ -3033,12 +3022,21 @@ async function runSmoke() {
       const act = grid ? grid.querySelector('button.active') : null;
       const gr = grid ? grid.getBoundingClientRect() : null;
       const cards = btns.map((b) => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), inGrid: r.left >= gr.left - 1.5 && r.right <= gr.right + 1.5 }; });
+      const S = window.Moe.state;
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      const sm = stored.personalities || {};
+      const pm = S.personalities || {};
       return {
         modalOpen: !!modal && !modal.hidden,
         opts: btns.map((b) => b.dataset.v),
         labels: btns.map((b) => { const s = b.querySelector('strong'); return s ? s.textContent : ''; }),
         defaultActive: act ? act.dataset.v : '',
         exposed: (window.Moe.personalities || []).map((p) => p.id),
+        defaults: {
+          current: window.Moe.getPersonality(), moe: pm.moe, claude: pm.claude, gemini: pm.gemini,
+          storedMoe: sm.moe, storedClaude: sm.claude, storedGemini: sm.gemini,
+          hint: (document.querySelector('#personaHint') || {}).textContent || '',
+        },
         cards,
         gridOk: cards.length === 6 && cards.every((c) => c.w >= 100 && c.h >= 44 && c.inGrid),
       };
@@ -3244,6 +3242,10 @@ async function runSmoke() {
       res.claude = {
         id: window.Moe.getCharacter(), stored: stored.character, dataChar: document.querySelector('#char').dataset.character,
         brand: document.querySelector('#brandName').textContent, title: document.title,
+        defaultPersonality: S.personality, personaActive: (document.querySelector('#setPersona button.active') || {}).dataset.v,
+        personaMap: S.personalities && S.personalities.claude, storedPersonality: stored.personality,
+        storedPersona: stored.personalities && stored.personalities.claude,
+        personaHint: (document.querySelector('#personaHint') || {}).textContent || '',
         active: (document.querySelector('#setChar button.active') || {}).dataset.v,
         button: claudeBtn.getAttribute('aria-pressed'),
         hairBackShown: cs('#claudeHairBack') !== 'none', hairFrontShown: cs('#claudeHairFront') !== 'none', bodyShown: cs('#claudeBody') !== 'none',
@@ -3263,6 +3265,10 @@ async function runSmoke() {
         planktonBtnHidden: getComputedStyle(document.querySelector('[data-act="plankton"]')).display === 'none',
         actionLabels: Array.from(document.querySelectorAll('.action-btn')).filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.textContent.trim()),
       };
+      // the legacy deredere checks below exercise Claude's classic sweet lines;
+      // her own default (yandere) was captured just above first
+      window.Moe.setPersonality('deredere');
+      await wait(100);
       document.querySelector('[data-act="pat"]').click();
       await wait(420);
       const patLast = S.messages[S.messages.length - 1] || {};
@@ -3360,6 +3366,10 @@ async function runSmoke() {
       const res = {
         id: window.Moe.getCharacter(), stored: stored.character, dataChar: document.querySelector('#char').dataset.character,
         brand: document.querySelector('#brandName').textContent, title: document.title,
+        defaultPersonality: S.personality, personaActive: (document.querySelector('#setPersona button.active') || {}).dataset.v,
+        personaMap: S.personalities && S.personalities.gemini, storedPersonality: stored.personality,
+        storedPersona: stored.personalities && stored.personalities.gemini,
+        personaHint: (document.querySelector('#personaHint') || {}).textContent || '',
         active: (document.querySelector('#setChar button.active') || {}).dataset.v,
         button: gemBtn.getAttribute('aria-pressed'),
         hairBackShown: cs('#geminiHairBack') !== 'none', hairFrontShown: cs('#geminiHairFront') !== 'none', bodyShown: cs('#geminiBody') !== 'none',
@@ -3382,6 +3392,10 @@ async function runSmoke() {
         planktonBtnHidden: getComputedStyle(document.querySelector('[data-act="plankton"]')).display === 'none',
         actionLabels: Array.from(document.querySelectorAll('.action-btn')).filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.textContent.trim()),
       };
+      // capture Gemini's dandere default above, then use deredere for the
+      // legacy Gemini voice/headpat lines below
+      window.Moe.setPersonality('deredere');
+      await wait(100);
       document.querySelector('[data-act="pat"]').click();
       await wait(420);
       const patLast = S.messages[S.messages.length - 1] || {};
@@ -3473,12 +3487,40 @@ async function runSmoke() {
         headpatCleared: document.querySelector('#char').dataset.headpat === undefined,
         lastText: last,
         lastLineOk: /Moe is back|miss her|whale/i.test(last) && !/Claude|book|Gemini/i.test(last),
+        personality: window.Moe.getPersonality(),
+        personaActive: (document.querySelector('#setPersona button.active') || {}).dataset.v,
+        storedPersonality: stored.personality,
+        storedPersona: stored.personalities && stored.personalities.moe,
       };
       document.querySelector('#btnSettingsDone').click();
       await wait(200);
       return res;
     })()`);
-    steps.push({ step: 'character', info: Object.assign({}, charOpen, { gemini: charGemini, back: charBack }) });
+    // per-companion personality memory: switching companions restores the
+    // personality each one last had (defaults: Moe deredere / Claude yandere /
+    // Gemini dandere; here all three were set to deredere by the voice tests).
+    const charPersonas = await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = {};
+      window.Moe.setCharacter('claude'); await wait(120);
+      out.claudeRestored = window.Moe.getPersonality();
+      window.Moe.setPersonality('tsundere'); await wait(80);
+      window.Moe.setCharacter('moe'); await wait(120);
+      out.moeRestored = window.Moe.getPersonality();
+      window.Moe.setCharacter('gemini'); await wait(120);
+      out.geminiRestored = window.Moe.getPersonality();
+      window.Moe.setCharacter('claude'); await wait(120);
+      out.claudeMemory = window.Moe.getPersonality();
+      out.claudeActive = (document.querySelector('#setPersona button.active') || {}).dataset.v;
+      const stored = JSON.parse(localStorage.getItem('deepseek-moe:v1') || '{}');
+      out.map = Object.assign({}, stored.personalities || {});
+      out.storedPersonality = stored.personality;
+      window.Moe.setPersonality('deredere'); await wait(80);
+      window.Moe.setCharacter('moe'); await wait(120);
+      out.finalPersonality = window.Moe.getPersonality();
+      return out;
+    })()`);
+    steps.push({ step: 'character', info: Object.assign({}, charOpen, { gemini: charGemini, back: charBack, personas: charPersonas }) });
 
     // --- optional DeepSeek AI chat, exercised against a local mock endpoint
     //     (the self-test itself never touches the internet)
@@ -4685,7 +4727,8 @@ async function runSmoke() {
     // yandere rival-AI lines), reactions for own AI / rival AI / coding / game /
     // YouTube / social, sleeping + disabled suppression, main's classifier and
     // own-vs-rival logic, the actual main->renderer pixel-react-app path,
-    // cooldowns, and captures Moe reacting to DeepSeek opening.
+    // no-cooldown rapid reactions (including the same app twice in a row) and
+    // captures Moe reacting to DeepSeek opening.
     const appAware = {};
     appAware.renderer = await js(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -4848,8 +4891,9 @@ async function runSmoke() {
       geminiOwn: (() => { const x = appOwn('gemini', appCls.gemini); return { own: x.own, rival: x.rival }; })(),
       geminiCodex: (() => { const x = appOwn('gemini', appCls.codex); return { own: x.own, rival: x.rival }; })(),
     };
-    // actual main -> renderer pixel-react-app path, then cooldown blocks a repeat
-    resetAppWatchCooldowns();
+    // actual main -> renderer pixel-react-app path. Cooldowns were removed in
+    // v1.21.0: an immediate repeat of the same app and an immediate different
+    // app both send fresh reactions (only renderer quiet states like naps block).
     appAware.send = maybeReactToApp(appCls.deepseek, { force: true });
     await sleep(400);
     appAware.mainSend = await js(`(() => {
@@ -4864,7 +4908,30 @@ async function runSmoke() {
       };
     })()`);
     await capture('34-pixel-app-react.png');
-    appAware.cooldown = maybeReactToApp(appCls.vscode);
+    appAware.repeat = maybeReactToApp(appCls.deepseek);
+    await sleep(360);
+    appAware.repeatSend = await js(`(() => {
+      const s = window.Moe.pixelState();
+      const ownLines = (window.Moe.appReactLines('moe', 'aiOwn', 'deredere') || []).map((l) => l.replace(/\\{app\\}/g, 'DeepSeek'));
+      return {
+        bubbleShown: s.bubble === true,
+        lineOk: s.bubble === true && ownLines.includes(s.bubbleText),
+        recordOk: !!(s.appReact && s.appReact.source === 'main' && s.appReact.label === 'DeepSeek' && s.appReact.category === 'ai'),
+        reaction: !!s.reaction, personality: s.personality,
+      };
+    })()`);
+    appAware.repeatOther = maybeReactToApp(appCls.vscode);
+    await sleep(360);
+    appAware.repeatOtherSend = await js(`(() => {
+      const s = window.Moe.pixelState();
+      const codingLines = (window.Moe.appReactLines('moe', 'coding', 'deredere') || []).map((l) => l.replace(/\\{app\\}/g, 'VS Code'));
+      return {
+        bubbleShown: s.bubble === true,
+        lineOk: s.bubble === true && codingLines.includes(s.bubbleText),
+        recordOk: !!(s.appReact && s.appReact.source === 'main' && s.appReact.label === 'VS Code' && s.appReact.category === 'coding'),
+        reaction: !!s.reaction,
+      };
+    })()`);
     pxMenu.appAware = appAware;
 
     // ---- duo pixel mode: invite Claude, verify she spawns as a second pixel
@@ -5380,6 +5447,17 @@ async function runSmoke() {
     win.show();
     await sleep(250);
     steps.push({ step: 'tray-hide-show', hidden, shownAgain: win.isVisible() });
+
+    // leave the smoke profile with the fresh per-companion defaults so repeat
+    // runs of the self-test still start from Moe deredere / Claude yandere /
+    // Gemini dandere
+    await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.Moe.setCharacter('claude'); await wait(80); window.Moe.setPersonality('yandere'); await wait(60);
+      window.Moe.setCharacter('gemini'); await wait(80); window.Moe.setPersonality('dandere'); await wait(60);
+      window.Moe.setCharacter('moe'); await wait(80); window.Moe.setPersonality('deredere'); await wait(80);
+      return true;
+    })()`);
 
     // --- persisted files
     steps.push({

@@ -1,7 +1,9 @@
-# App awareness — design plan (shipped in v1.20.0)
+# App awareness — design plan (shipped in v1.20.0; cooldowns removed in v1.21.0)
 
-> **Status (v1.20.0):** phase 1 is implemented — local foreground watcher
-> (`assets/app-watcher.ps1`), main classifier + own/rival logic + cooldowns,
+> **Status (v1.21.0):** phase 1 is implemented — local foreground watcher
+> (`assets/app-watcher.ps1`), main classifier + own/rival logic, **no reaction
+> cooldowns (v1.21.0 — only renderer quiet states like the nap/sleep blocker hold
+> a reaction back)**,
 > Settings toggle + pixel-menu checkbox ("React to what I'm doing 🖥️"), base line
 > packs for all three companions × six categories plus personality overrides
 > (including yandere rival-AI jealousy lines), duo follow-up support, and a
@@ -70,12 +72,13 @@ label, isOwn, isRival }`:
 
 ## 3. Reaction scheduling (main + renderer)
 
-- **Transitions only, with cooldowns:** react when the foreground app *changes* to a
-  new relevant app. Global cooldown ~45 s; per-category cooldown ~180 s; same app
-  re-focus within 2 min stays silent. A quick alt-tab flurry counts as one event.
+- **Transitions, no cooldowns (v1.21.0):** react whenever the foreground app *changes*
+  to a new relevant app — immediate repeats of the same app and quick category flips
+  are all allowed (v1.20.0's 45 s global / 180 s category+app cooldowns were removed).
 - **Quiet conditions:** no reaction during the first 8 s after pixel mode opens /
-  startup greeting, while held, falling, napping, chatting (mini chat or duo chat),
-  reading, pulling a book, stargazing, or mischief. Skip if the pet is hidden to tray
+  startup greeting, while held, falling, **napping (the one blocker kept with the
+  cooldown removal)**, chatting (mini chat or duo chat), reading, pulling a book,
+  stargazing, or mischief. Skip if the pet is hidden to tray
   or on another display than the foreground window? (default: still react, it's the
   same desktop).
 - Main sends a new renderer command `pixel-react-app` with
@@ -118,7 +121,8 @@ APP_LINES[companionId] = {
   Explorer/own app) and verify categories, `own`/`rival` flags and ignored entries.
 - Renderer smoke: send `pixel-react-app` for each companion × category with synthetic
   payloads; verify the bubble line is in the correct pool, yandere rival lines contain
-  the jealous tone, cooldown blocks a second immediate reaction, quiet states suppress
+  the jealous tone, immediate repeats/different apps are no longer blocked by
+  cooldowns, quiet states suppress
   reactions, and the setting persists (`stored.appAwareness`).
 - Optional manual probe mode (`--app-probe`) printing classified foreground changes to
   the console for the user to verify on their real desktop.

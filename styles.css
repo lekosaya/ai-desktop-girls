@@ -1723,6 +1723,27 @@ body.compact .app-frame { min-height: 0; height: 100%; }
 body.compact .main { grid-template-rows: minmax(0, 1fr); }
 body.compact .stage-col { min-height: 0; }
 
+/* compact mode is only 400px wide, so the <=480px responsive rule above would
+   otherwise re-show the text labels on the last three buttons (Plankton, Play,
+   Focus) and squash them into their icons. Keep every compact dock button
+   icon-only and the same round 40px size, whichever companion is active. */
+body.compact .action-grid .action-btn,
+body.compact .action-grid .action-btn:nth-child(n+5) {
+  grid-column: auto;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font-size: 0;
+  gap: 0;
+  flex: 0 0 40px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+body.compact .action-grid .action-btn .ico { font-size: 19px; }
+/* the active companion's hidden buttons stay hidden in compact mode too */
+html[data-character="claude"] body.compact .action-btn[data-act="plankton"],
+html[data-character="gemini"] body.compact .action-btn[data-act="plankton"] { display: none; }
+
 /* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   .char-body, .ahoge, .hair-back, .ear-l, .ear-r, .side-bow, .whale-tail, .hand, .eye, #shadow, .stage-glow { animation: none !important; }

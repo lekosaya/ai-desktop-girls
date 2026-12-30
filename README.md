@@ -158,7 +158,10 @@ companion already there too) and when you pick up a different companion (the yan
 left on the desktop frowns and protests while the one you grabbed keeps her own pickup lines).
 When you send the other companion home and it's just her again, she cheers up with a happy cat
 smile and a relieved line. Other personalities ignore it. Self-test expanded to **40 checks**
-covering AppsFolder/alias/classic-exe app resolution and yandere jealousy.
+covering AppsFolder/alias/classic-exe app resolution and yandere jealousy. **v1.22.1-dev (compact dock fix):** in compact mode the last three dock buttons (Plankton, Play,
+Focus) no longer spill their text labels and overlap each other — every compact dock button stays
+a uniform 40px icon-only circle for all three companions, and the self-test now checks the dock
+layout (icon-only, 40px, 19px icons, no overlap).
 
 ![DeepSeek Moe — full panel](docs/screenshot-panel.png)
 

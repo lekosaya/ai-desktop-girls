@@ -4469,7 +4469,30 @@ async function runSmoke() {
     await sleep(800);
     steps.push({
       step: 'compact',
-      info: await js(`(() => ({ compact: document.body.classList.contains('compact'), viewport: [window.innerWidth, window.innerHeight], panelHidden: getComputedStyle(document.querySelector('.panel-col')).display === 'none', scrollH: document.documentElement.scrollHeight }))()`),
+      info: await js(`(() => {
+        const grid = document.querySelector('.action-grid');
+        const btns = [...document.querySelectorAll('.action-btn')].filter((b) => getComputedStyle(b).display !== 'none');
+        const rects = btns.map((b) => b.getBoundingClientRect());
+        const ico = btns.map((b) => { const i = b.querySelector('.ico'); return i ? getComputedStyle(i).fontSize : ''; });
+        const overlap = rects.some((r, i) => rects.some((q, j) => j > i && r.left < q.right - 0.5 && q.left < r.right - 0.5 && r.top < q.bottom - 0.5 && q.top < r.bottom - 0.5));
+        return {
+          compact: document.body.classList.contains('compact'),
+          viewport: [window.innerWidth, window.innerHeight],
+          panelHidden: getComputedStyle(document.querySelector('.panel-col')).display === 'none',
+          scrollH: document.documentElement.scrollHeight,
+          dock: {
+            count: btns.length,
+            display: getComputedStyle(grid).display,
+            iconOnly: btns.every((b) => getComputedStyle(b).fontSize === '0px'),
+            all40: rects.every((r) => Math.round(r.width) === 40 && Math.round(r.height) === 40),
+            icons19: ico.every((f) => f === '19px'),
+            overlap,
+            gridW: Math.round(grid.getBoundingClientRect().width),
+            gridH: Math.round(grid.getBoundingClientRect().height),
+            labelsHidden: btns.every((b) => { const s = b.querySelector('span:not(.ico)'); return !s || getComputedStyle(s).fontSize === '0px' || s.getBoundingClientRect().width === 0; }),
+          },
+        };
+      })()`),
       bounds: win.getBounds(),
     });
     await sleep(400);
